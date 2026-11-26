@@ -1,0 +1,25 @@
+# qt-graphkit
+
+A Python-scriptable graph view component built on [NodeGraphQt](https://github.com/jchanvfx/NodeGraphQt).
+It knows nothing about where a graph comes from: each source plugs in as an adapter —
+codegraph in Neo4j first, then other Neo4j content, FreeCAD's parametric object graph, and later
+a hybrid CAD/CAM graph shared live between FreeCAD and LinuxCNC. Hosts embed the same widget:
+the standalone app [qt-graphkit-app](../qt-graphkit-app), then FreeCAD and LinuxCNC plug-ins.
+
+Status: Phase 1a skeleton. Design and task list: see `docs/decisions.md`.
+
+## Development
+
+```
+uv sync                 # Python 3.13 + PySide6 6.11.3 (dev binding) + tools
+uv run pytest           # offscreen Qt
+uv run ruff check && uv run ruff format --check .
+uv run lint-imports     # layer and Qt-import rules
+uv run pre-commit install
+```
+
+The package installs no Qt binding; the host provides one (PySide6, PyQt5 or PyQt6).
+
+## License
+
+LGPL-2.1-or-later. See [LICENSE](LICENSE).

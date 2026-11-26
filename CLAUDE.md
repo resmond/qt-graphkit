@@ -1,0 +1,29 @@
+# qt-graphkit
+
+Python-scriptable, source-agnostic graph view component on NodeGraphQt. Hosts: the standalone
+app (`~/qt-graphkit-app`), later FreeCAD and LinuxCNC plug-ins.
+Design doc and phased task list (the plan of record):
+https://claude.ai/artifact/CgX62Bsf13sPmqfjKStLvo — decisions are mirrored in `docs/decisions.md`.
+
+## Layout (src/qt_graphkit)
+| Package | Holds | May import |
+|---|---|---|
+| `model/` | graph, nodes, edges, ports, type registry | nothing else from the package; **no Qt** |
+| `sources/` | `GraphSource` protocol (query, subscribe, apply, describe), adapters | `model`, `_qt` |
+| `view/` | NodeGraphQt binding, model-to-view sync, layout | `model`, `_qt`, NodeGraphQt |
+| `api/`, `widgets/` | scripting facade; embeddable `GraphWidget`, property panel | everything below |
+| `_qt.py` | the single Qt import point (QtPy) + `check_bindings()` | qtpy |
+
+## Rules for Claude
+1. Import Qt only from `qt_graphkit._qt`. Never import `qtpy`, `PySide6`, `PyQt5`, `PyQt6` or `Qt`
+   elsewhere. Only `view/` may import NodeGraphQt, and via `view/_engine.py`.
+2. `uv run lint-imports`, `uv run ruff check`, `uv run ruff format --check .` and `uv run pytest`
+   must pass before every commit (pre-commit runs the first three).
+3. Don't add a Qt binding to `[project].dependencies`; hosts supply it. PySide6 is a dev dependency only.
+4. Adapters that import host-only modules (`FreeCAD`, `hal`, `linuxcnc`) live in the plug-in repos,
+   not here.
+5. Queries are bounded: never load a whole source graph into the view (1,000 NodeGraphQt nodes took
+   7.8 s in the 2026-11-26 spike).
+6. Prior work: `~/src/QtGraphology` (tag `experiment-2025-05`). Read it for reference; don't copy
+   code from it without an explicit decision.
+7. Commit with a clear message after each working change.

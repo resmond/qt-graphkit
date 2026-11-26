@@ -1,0 +1,81 @@
+[project]
+name = "qt-graphkit"
+version = "0.0.1"
+description = "Python-scriptable, source-agnostic graph view component on NodeGraphQt for Qt hosts (standalone, FreeCAD, LinuxCNC)."
+readme = "README.md"
+license = "LGPL-2.1-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Richard Esmond" }]
+# 3.11 keeps Debian 12 (LinuxCNC hosts) possible; development uses 3.13 like FreeCAD's env.
+requires-python = ">=3.11"
+dependencies = [
+    "qtpy>=2.4.3",
+    # Pinned: view engine (see docs/decisions.md D5). Imports Qt through Qt.py.
+    "NodeGraphQt==0.6.44",
+    # NodeGraphQt 0.6.44 imports distutils, removed in Python 3.12; setuptools provides it.
+    "setuptools",
+]
+# No Qt binding here on purpose: each host supplies one (PySide6, PyQt5, PyQt6).
+
+[project.optional-dependencies]
+neo4j = ["neo4j>=6.4"]
+plots = ["pyqtgraph>=0.14"]
+
+[dependency-groups]
+dev = [
+    # Development binding, matched to FreeCAD's pixi env (PySide6 / Qt 6.11.3).
+    "PySide6-Essentials==6.11.3",
+    "pytest>=8",
+    "pytest-qt>=4.4",
+    "ruff>=0.11",
+    "import-linter>=2.1",
+    "pre-commit>=4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.importlinter]
+root_package = "qt_graphkit"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: api/widgets above view/sources above model"
+type = "layers"
+layers = [
+    "qt_graphkit.api | qt_graphkit.widgets",
+    "qt_graphkit.view | qt_graphkit.sources",
+    "qt_graphkit.model",
+]
+
+[[tool.importlinter.contracts]]
+name = "model is pure Python: no Qt, no NodeGraphQt"
+type = "forbidden"
+source_modules = ["qt_graphkit.model"]
+forbidden_modules = ["qt_graphkit._qt", "qtpy", "Qt", "PySide6", "PyQt5", "PyQt6", "NodeGraphQt", "pyqtgraph"]
+
+[[tool.importlinter.contracts]]
+name = "Qt only through qt_graphkit._qt"
+type = "forbidden"
+# Direct imports only: the allowed route is <module> -> qt_graphkit._qt -> qtpy.
+allow_indirect_imports = true
+source_modules = ["qt_graphkit.model", "qt_graphkit.sources", "qt_graphkit.view", "qt_graphkit.api", "qt_graphkit.widgets"]
+forbidden_modules = ["qtpy", "Qt", "PySide6", "PyQt5", "PyQt6"]
+
+[[tool.importlinter.contracts]]
+name = "NodeGraphQt only inside view"
+type = "forbidden"
+source_modules = ["qt_graphkit.model", "qt_graphkit.sources", "qt_graphkit.api", "qt_graphkit.widgets"]
+forbidden_modules = ["NodeGraphQt"]
