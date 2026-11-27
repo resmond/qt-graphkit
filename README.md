@@ -4,7 +4,7 @@ A Python-scriptable graph view component built on [NodeGraphQt](https://github.c
 It knows nothing about where a graph comes from: each source plugs in as an adapter —
 codegraph in Neo4j first, then other Neo4j content, FreeCAD's parametric object graph, and later
 a hybrid CAD/CAM graph shared live between FreeCAD and LinuxCNC. Hosts embed the same widget:
-the standalone app [qt-graphkit-app](../qt-graphkit-app), then FreeCAD and LinuxCNC plug-ins.
+the standalone app [qt-graphkit-app](https://github.com/resmond/qt-graphkit-app), then FreeCAD and LinuxCNC plug-ins.
 
 Status: Phase 1a skeleton. Design and task list: see `docs/decisions.md`.
 
