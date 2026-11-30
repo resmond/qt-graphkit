@@ -1,0 +1,197 @@
+"""Keep a NodeGraphQt scene in step with a model ``Graph``, incrementally.
+
+``ViewSync`` subscribes to the graph and applies each ``GraphChange`` to the scene: nodes are
+created with their type's ports, colour and title; edges become port connections; removals
+undo exactly what was added. The model stays the source of truth - the scene is a projection
+of it, so nothing here pushes onto NodeGraphQt's undo stack (``push_undo=False``).
+
+NodeGraphQt connects ports, not typed edges: two edges between the same pair of ports share
+one drawn connection. The sync counts edges per port pair, so a connection is removed only
+when its last edge goes.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+
+from qt_graphkit.model import Edge, Graph, GraphChange, Node, NodeType, PortDirection, TypeRegistry
+from qt_graphkit.view._engine import NodeGraphQt
+
+IDENTIFIER = "qt_graphkit"
+
+
+class GraphkitNodeItem(NodeGraphQt.qgraphics.node_base.NodeItem):
+    """NodeGraphQt's node item regenerates its tooltip on every layout (adding ports,
+    enabling); this one supplies the model's text whenever it does."""
+
+    graphkit_tooltip: str = ""
+
+    def _tooltip_disable(self, state):
+        if self.graphkit_tooltip:
+            self.setToolTip(self.graphkit_tooltip)
+        else:
+            super()._tooltip_disable(state)
+
+
+class GraphkitNode(NodeGraphQt.BaseNode):
+    """One generic scene node; its ports, title and colour come from the model's NodeType."""
+
+    __identifier__ = IDENTIFIER
+    NODE_NAME = "node"
+
+    def __init__(self, qgraphics_item=None):
+        super().__init__(qgraphics_item or GraphkitNodeItem)
+
+
+NODE_TYPE = f"{IDENTIFIER}.{GraphkitNode.__name__}"
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    c = color.lstrip("#")
+    if len(c) == 3:
+        c = "".join(ch * 2 for ch in c)
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+class ViewSync:
+    def __init__(
+        self,
+        graph: Graph,
+        types: TypeRegistry | None = None,
+        node_graph: NodeGraphQt.NodeGraph | None = None,
+        auto_layout: bool = True,
+    ) -> None:
+        self.graph = graph
+        self.types = types or TypeRegistry()
+        self.node_graph = node_graph or NodeGraphQt.NodeGraph()
+        if NODE_TYPE not in self.node_graph.registered_nodes():
+            self.node_graph.register_node(GraphkitNode)
+        self.auto_layout = auto_layout
+        self._scene: dict[str, GraphkitNode] = {}  # model node id -> scene node
+        self._model_of: dict[str, str] = {}  # scene node id -> model node id
+        self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
+        self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
+        self._unsubscribe = graph.subscribe(self.apply)
+        # Show what the graph already holds.
+        self.apply(
+            GraphChange(
+                added_nodes=list(graph.nodes.values()), added_edges=list(graph.edges.values())
+            )
+        )
+
+    # ---- reading -----------------------------------------------------------------------
+    def scene_node(self, node_id: str) -> GraphkitNode:
+        return self._scene[node_id]
+
+    def selected_ids(self) -> list[str]:
+        """Model ids of the nodes selected in the scene."""
+        return [
+            self._model_of[n.id] for n in self.node_graph.selected_nodes() if n.id in self._model_of
+        ]
+
+    def connection_count(self) -> int:
+        return len(self._pair_count)
+
+    # ---- applying changes --------------------------------------------------------------
+    def apply(self, change: GraphChange) -> None:
+        for edge_id in change.removed_edges:
+            self._remove_edge(edge_id)
+        for node_id in change.removed_nodes:
+            self._remove_node(node_id)
+        added = [self._add_node(n) for n in change.added_nodes]
+        for node in change.updated_nodes:
+            self._update_node(node)
+        for edge in change.added_edges:
+            self._add_edge(edge)
+        if added and self.auto_layout:
+            self.layout(added)
+
+    def layout(self, nodes: Iterable[GraphkitNode] | None = None) -> None:
+        nodes = list(nodes) if nodes is not None else list(self._scene.values())
+        if nodes:
+            self.node_graph.auto_layout_nodes(nodes=nodes)
+
+    def close(self) -> None:
+        self._unsubscribe()
+
+    def _add_node(self, node: Node) -> GraphkitNode:
+        if node.id in self._scene:  # re-added: treat as an update
+            self._update_node(node)
+            return self._scene[node.id]
+        t = self.types.node_type(node.type)
+        scene = self.node_graph.create_node(
+            NODE_TYPE, name=node.label, selected=False, push_undo=False
+        )
+        self._style(scene, t, node)
+        for p in t.ports:
+            if p.direction is PortDirection.IN:
+                scene.add_input(p.name, multi_input=p.multi)
+            else:
+                scene.add_output(p.name, multi_output=p.multi)
+        self._scene[node.id] = scene
+        self._model_of[scene.id] = node.id
+        return scene
+
+    def _update_node(self, node: Node) -> None:
+        scene = self._scene.get(node.id)
+        if scene is None:
+            self._add_node(node)
+            return
+        if scene.name() != node.label:
+            # set_name() / set_color() push onto NodeGraphQt's undo stack; display must not.
+            scene.set_property("name", node.label, push_undo=False)
+        self._style(scene, self.types.node_type(node.type), node)
+
+    def _style(self, scene: GraphkitNode, t: NodeType, node: Node) -> None:
+        if color := t.style.get("color"):
+            scene.set_property("color", (*_rgb(color), 255), push_undo=False)
+        props = ", ".join(f"{k}={v}" for k, v in list(node.properties.items())[:6])
+        scene.view.graphkit_tooltip = f"{t.title}: {node.label}" + (f"\n{props}" if props else "")
+        scene.view._tooltip_disable(scene.disabled())
+
+    def _remove_node(self, node_id: str) -> None:
+        scene = self._scene.pop(node_id, None)
+        if scene is None:
+            return
+        self._model_of.pop(scene.id, None)
+        self.node_graph.delete_node(scene, push_undo=False)
+
+    def _ports(self, edge: Edge) -> tuple | None:
+        src, dst = self._scene.get(edge.source), self._scene.get(edge.target)
+        if src is None or dst is None:
+            return None
+        st, dt = (
+            self.types.node_type(self.graph.node(edge.source).type),
+            self.types.node_type(self.graph.node(edge.target).type),
+        )
+        out_name = edge.source_port or next(
+            p.name for p in st.ports if p.direction is PortDirection.OUT
+        )
+        in_name = edge.target_port or next(
+            p.name for p in dt.ports if p.direction is PortDirection.IN
+        )
+        return src.outputs()[out_name], dst.inputs()[in_name]
+
+    def _add_edge(self, edge: Edge) -> None:
+        if edge.id in self._edge_ports:
+            self._remove_edge(edge.id)
+        ports = self._ports(edge)
+        if ports is None:
+            return
+        out_port, in_port = ports
+        if self._pair_count[ports] == 0:
+            out_port.connect_to(in_port, push_undo=False, emit_signal=False)
+        self._pair_count[ports] += 1
+        self._edge_ports[edge.id] = ports
+
+    def _remove_edge(self, edge_id: str) -> None:
+        ports = self._edge_ports.pop(edge_id, None)
+        if ports is None:
+            return
+        self._pair_count[ports] -= 1
+        if self._pair_count[ports] <= 0:
+            del self._pair_count[ports]
+            out_port, in_port = ports
+            if out_port.node().id in self._model_of and in_port.node().id in self._model_of:
+                out_port.disconnect_from(in_port, push_undo=False, emit_signal=False)

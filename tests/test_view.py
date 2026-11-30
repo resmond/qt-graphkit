@@ -1,0 +1,107 @@
+"""ViewSync: the NodeGraphQt scene follows the model graph incrementally (offscreen)."""
+
+import pytest
+
+from qt_graphkit.model import (
+    Edge,
+    Graph,
+    GraphChange,
+    Node,
+    NodeType,
+    PortDirection,
+    PortSpec,
+    TypeRegistry,
+)
+from qt_graphkit.view import ViewSync
+
+TYPES = TypeRegistry(
+    [
+        NodeType("Class", style={"color": "#3a7"}),
+        NodeType(
+            "Function",
+            ports=(PortSpec("callers", PortDirection.IN), PortSpec("calls", PortDirection.OUT)),
+        ),
+    ]
+)
+
+
+@pytest.fixture
+def graph(qapp):
+    g = Graph()
+    g.add_node(Node("pad", "Class", "PartDesign::Pad", {"file": "FeaturePad.h"}))
+    g.add_node(Node("extrude", "Class", "PartDesign::FeatureExtrude"))
+    g.add_edge(Edge("inh", "INHERITS", "pad", "extrude"))
+    return g
+
+
+def connected(sync, a, b):
+    out = next(iter(sync.scene_node(a).outputs().values()))
+    return any(p.node() is sync.scene_node(b) for p in out.connected_ports())
+
+
+def test_existing_content_is_shown_with_style(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    assert len(sync.node_graph.all_nodes()) == 2
+    pad = sync.scene_node("pad")
+    assert pad.name() == "PartDesign::Pad"
+    assert tuple(pad.color()[:3]) == (0x33, 0xAA, 0x77)  # "#3a7" = #33aa77
+    assert "file=FeaturePad.h" in pad.view.toolTip()
+    assert connected(sync, "pad", "extrude")
+    assert sync.node_graph.undo_stack().count() == 0  # display never touches undo
+
+
+def test_incremental_add_update_remove(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    with graph.batch():
+        graph.add_node(Node("pocket", "Class", "PartDesign::Pocket"))
+        graph.add_edge(Edge("inh2", "INHERITS", "pocket", "extrude"))
+    assert connected(sync, "pocket", "extrude")
+    graph.add_node(Node("pocket", "Class", "Pocket (renamed)"))
+    assert sync.scene_node("pocket").name() == "Pocket (renamed)"
+    graph.remove_node("extrude")
+    assert {n.name() for n in sync.node_graph.all_nodes()} == {
+        "PartDesign::Pad",
+        "Pocket (renamed)",
+    }
+    assert sync.connection_count() == 0
+
+
+def test_two_edges_on_one_port_pair_share_a_connection(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    graph.add_edge(Edge("uses", "USES_TYPE", "pad", "extrude"))  # same default ports
+    assert sync.connection_count() == 1
+    graph.remove_edge("inh")
+    assert connected(sync, "pad", "extrude")  # still needed by "uses"
+    graph.remove_edge("uses")
+    assert not connected(sync, "pad", "extrude")
+
+
+def test_explicit_ports_from_the_node_type(qapp):
+    g = Graph()
+    g.add_node(Node("a", "Function"))
+    g.add_node(Node("b", "Function"))
+    g.add_edge(Edge("c", "CALLS", "a", "b"))
+    sync = ViewSync(g, TYPES, auto_layout=False)
+    a, b = sync.scene_node("a"), sync.scene_node("b")
+    assert list(a.inputs()) == ["callers"] and list(a.outputs()) == ["calls"]
+    assert any(p.node() is b for p in a.outputs()["calls"].connected_ports())
+
+
+def test_selection_maps_back_to_model_ids(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    sync.scene_node("extrude").set_selected(True)
+    assert sync.selected_ids() == ["extrude"]
+
+
+def test_close_stops_following(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    sync.close()
+    graph.add_node(Node("late", "Class"))
+    assert len(sync.node_graph.all_nodes()) == 2
+
+
+def test_auto_layout_places_new_nodes(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=True)
+    positions = {tuple(n.pos()) for n in sync.node_graph.all_nodes()}
+    assert len(positions) == 2  # laid out, not stacked on one spot
+    sync.apply(GraphChange())  # empty change is a no-op
