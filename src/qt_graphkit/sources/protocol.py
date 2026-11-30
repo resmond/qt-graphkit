@@ -1,0 +1,111 @@
+"""The ``GraphSource`` protocol every data source implements (design doc: Graph sources).
+
+Four operations:
+  describe()   what the source holds: node/edge types, named queries, capabilities
+  query(q)     a BOUNDED subgraph (every query carries a limit; results say if truncated)
+  subscribe(f) change events, for live sources (FreeCAD, LinuxCNC); others say they can't
+  apply(edit)  write-back, where the source allows it; others say they can't
+
+Sources without live changes or write-back report it in ``capabilities`` and raise
+``NotSupported`` if asked anyway, so the view can disable those features up front.
+Threading is not this module's concern: a source is called synchronously here; running it
+off the GUI thread is done by a wrapper (Phase 1d).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from enum import Flag, auto
+from types import MappingProxyType
+from typing import Any, Protocol, runtime_checkable
+
+from qt_graphkit.model import Direction, GraphChange, Subgraph, TypeRegistry
+
+DEFAULT_LIMIT = 300  # nodes per query until the Phase 1b size test sets the real default
+
+
+class Capability(Flag):
+    QUERY = auto()
+    SUBSCRIBE = auto()
+    APPLY = auto()
+
+
+class NotSupported(RuntimeError):
+    """The source cannot do this (no live changes, no write-back, unknown named query)."""
+
+
+@dataclass(frozen=True)
+class QuerySpec:
+    """A named query a source offers, e.g. codegraph's "callers" with parameter "symbol"."""
+
+    name: str
+    title: str = ""
+    params: tuple[str, ...] = ()
+    doc: str = ""
+
+
+@dataclass(frozen=True)
+class SourceDescription:
+    name: str
+    types: TypeRegistry
+    capabilities: Capability = Capability.QUERY
+    queries: tuple[QuerySpec, ...] = ()
+
+    def query_spec(self, name: str) -> QuerySpec:
+        for q in self.queries:
+            if q.name == name:
+                return q
+        raise NotSupported(f"source {self.name!r} has no named query {name!r}")
+
+
+@dataclass(frozen=True)
+class GraphQuery:
+    """What to fetch. Either a neighbourhood (seeds + depth) or a named query with params.
+
+    ``limit`` bounds the number of nodes returned; a source that stops at the limit sets
+    ``Subgraph.truncated``.
+    """
+
+    seeds: tuple[str, ...] = ()
+    depth: int = 1
+    direction: Direction = "both"
+    edge_types: frozenset[str] | None = None
+    node_types: frozenset[str] | None = None
+    named: str | None = None
+    params: Mapping[str, Any] = field(default_factory=dict)
+    limit: int = DEFAULT_LIMIT
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
+        if self.limit < 1:
+            raise ValueError("limit must be at least 1")
+        if self.depth < 0:
+            raise ValueError("depth must be 0 or more")
+        if self.named is None and not self.seeds:
+            raise ValueError("a query needs seeds or a named query")
+
+
+@dataclass(frozen=True)
+class GraphEdit:
+    """A change to write back: set properties on a node (more kinds when a source needs them)."""
+
+    node_id: str
+    properties: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
+
+
+Unsubscribe = Callable[[], None]
+
+
+@runtime_checkable
+class GraphSource(Protocol):
+    def describe(self) -> SourceDescription: ...
+
+    def query(self, q: GraphQuery) -> Subgraph: ...
+
+    def subscribe(self, listener: Callable[[GraphChange], None]) -> Unsubscribe: ...
+
+    def apply(self, edit: GraphEdit) -> None: ...
