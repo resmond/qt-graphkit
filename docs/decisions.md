@@ -67,3 +67,5 @@ Why: the size test (D8) shows NodeGraphQt is adequate once layout is our own; Qt
 not import at `main` or at its archive tag, so reviving it (option B) would start with repairing
 its import structure and then maintaining about 17,800 lines. Only `view/` knows the engine, so
 the choice can be revisited later, e.g. from the host evaluation harnesses.
+QtGraphology is not archived on GitHub (owner's choice, 2026-11-30): it is expected to be
+re-evaluated back into the stack within weeks, and archiving then unarchiving would only add noise.
