@@ -133,3 +133,13 @@ dropped. `SourceDescription.gui_thread` marks a source that must only be called 
 thread (FreeCAD documents are not thread-safe); the widget then calls it inline instead of on
 the worker. `SourceDescription.node_editable` refines `editable` per node (FreeCAD's read-only
 modes and expression-bound properties differ per object); the panel asks `can_edit_node`.
+
+## D15. Unique scene names: label, then "label [Type]", then "label [id]" — 2026-12-01
+NodeGraphQt requires unique node names and silently renames a twin "name 1" (scanning every
+node to do so). Real sources have twins: codegraph's many `execute()` methods, and in LinuxCNC
+HAL a signal and a component both called `charge-pump`. `ViewSync` keeps the names itself: a
+node shows its label; a second node with the same label shows "label [Type title]"; a third of
+the same type "label [node id]" (ids are unique). Names are claimed and released as nodes come
+and go, so no shown node is renamed under the user; `ViewSync.shown_name(id)` returns it.
+Labels in the model are unchanged; sources may still choose distinct labels where that reads
+better (qt-graphkit-linuxcnc labels modules "loadrt pid" and functions "pid.0.do-pid-calcs()").

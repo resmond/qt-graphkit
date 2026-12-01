@@ -148,3 +148,28 @@ def test_cycles_and_self_loops_are_shown(qapp):
         for k, (s, t) in enumerate(pairs):
             g.add_edge(Edge(f"e{k}", "CALLS", s, t))
     assert all(connected(sync, s, t) for s, t in pairs)
+
+
+def test_twin_labels_get_distinct_names_not_numbers(qapp):
+    # D15: NodeGraphQt would show a second "execute()" as "execute() 1"
+    g = Graph()
+    sync = ViewSync(g, TYPES, auto_layout=False)
+    g.add_node(Node("f1", "Function", "execute()"))
+    g.add_node(Node("c1", "Class", "execute()"))
+    g.add_node(Node("f2", "Function", "execute()"))
+    g.add_node(Node("f4", "Function", "execute()"))
+    names = {i: sync.scene_node(i).name() for i in ("f1", "c1", "f2", "f4")}
+    assert names == {
+        "f1": "execute()",
+        "c1": "execute() [Class]",
+        "f2": "execute() [Function]",
+        "f4": "execute() [f4]",  # type taken too: the id, which is unique
+    }
+    assert sync.shown_name("f4") == "execute() [f4]"
+    g.remove_node("f1")  # the others keep their names (no renaming under the user)
+    assert sync.scene_node("c1").name() == "execute() [Class]"
+    g.add_node(Node("f3", "Function", "execute()"))  # the freed plain name is reused
+    assert sync.scene_node("f3").name() == "execute()"
+    g.add_node(Node("c1", "Class", "run()"))  # relabel: frees "execute() [Class]"
+    assert sync.scene_node("c1").name() == "run()"
+    assert sync.node_graph.undo_stack().count() == 0

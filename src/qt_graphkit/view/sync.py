@@ -83,6 +83,10 @@ class ViewSync:
         self.auto_layout = auto_layout
         self._scene: dict[str, GraphkitNode] = {}  # model node id -> scene node
         self._model_of: dict[str, str] = {}  # scene node id -> model node id
+        # Shown names, kept unique here (D15): NodeGraphQt would otherwise rename a twin
+        # "name 1", scanning every node to do so.
+        self._shown_name: dict[str, str] = {}  # model node id -> name in the scene
+        self._name_owner: dict[str, str] = {}  # name in the scene -> model node id
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
         self._selection_listeners: list[Callable[[list[str]], None]] = []
@@ -182,7 +186,7 @@ class ViewSync:
             return self._scene[node.id]
         t = self.types.node_type(node.type)
         scene = self.node_graph.create_node(
-            NODE_TYPE, name=node.label, selected=False, push_undo=False
+            NODE_TYPE, name=self._claim_name(node, t), selected=False, push_undo=False
         )
         self._style(scene, t, node)
         for p in t.ports:
@@ -199,10 +203,35 @@ class ViewSync:
         if scene is None:
             self._add_node(node)
             return
-        if scene.name() != node.label:
+        t = self.types.node_type(node.type)
+        name = self._claim_name(node, t)
+        if scene.name() != name:
             # set_name() / set_color() push onto NodeGraphQt's undo stack; display must not.
-            scene.set_property("name", node.label, push_undo=False)
-        self._style(scene, self.types.node_type(node.type), node)
+            scene.set_property("name", name, push_undo=False)
+        self._style(scene, t, node)
+
+    def _claim_name(self, node: Node, t: NodeType) -> str:
+        """The node's name in the scene: its label, or for a second node with the same label,
+        "label [Type]", then "label [id]" (D15). Unique, so NodeGraphQt never renames it."""
+        self._release_name(node.id)
+        for candidate in (node.label, f"{node.label} [{t.title}]", f"{node.label} [{node.id}]"):
+            name = " ".join(candidate.split())  # as NodeGraphQt normalises names
+            if name and name not in self._name_owner:
+                break
+        else:
+            name = node.id
+        self._name_owner[name] = node.id
+        self._shown_name[node.id] = name
+        return name
+
+    def _release_name(self, node_id: str) -> None:
+        name = self._shown_name.pop(node_id, None)
+        if name is not None and self._name_owner.get(name) == node_id:
+            del self._name_owner[name]
+
+    def shown_name(self, node_id: str) -> str:
+        """The name a node has in the scene (its label, unless another node has it too)."""
+        return self._shown_name[node_id]
 
     def _style(self, scene: GraphkitNode, t: NodeType, node: Node) -> None:
         if color := t.style.get("color"):
@@ -215,6 +244,7 @@ class ViewSync:
         scene = self._scene.pop(node_id, None)
         if scene is None:
             return
+        self._release_name(node_id)
         self._model_of.pop(scene.id, None)
         self.node_graph.delete_node(scene, push_undo=False)
 
