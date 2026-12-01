@@ -2,62 +2,68 @@
 # Schema: cadcam-kg core/schema/code_analysis.yaml and targets/freecad/schema/freecad.yaml.
 # Checked against the live database 2026-11-30: every label below has its key and text.
 # Read-only: no [write] table (codegraph's facts are rebuilt by each cg-load).
+# Schema 0.4 (2026-12-01): several projects share the database (freecad, openscad,
+# nodegraphqt); fact nodes are keyed by uid ("<project>:<usr|id|path|name>") and the code
+# queries take $project (default below; a source can set another, e.g. openscad).
 
 format = "qt-graphkit/neo4j-mapping/1"
 name = "codegraph"
 exclude_labels = ["KgDoc"]  # cadcam-kg's documentation layer
 
+[defaults]
+project = "freecad"
+
 [[labels]]
 label = "Function"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#a06030"
 
 [[labels]]
 label = "Class"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#b0703a"
 
 [[labels]]
 label = "Namespace"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#7a6040"
 
 [[labels]]
 label = "Field"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#906848"
 
 [[labels]]
 label = "Variable"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#906848"
 
 [[labels]]
 label = "Type"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#906848"
 
 [[labels]]
 label = "Enum"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#906848"
 
 [[labels]]
 label = "External"
-key = "usr"
+key = "uid"
 text = "name"
 color = "#5a5a5a"
 
 [[labels]]
 label = "Symbol"
-key = "usr"
+key = "uid"
 text = "qname"
 color = "#a06030"
 
@@ -89,32 +95,32 @@ color = "#2a5a95"
 
 [[labels]]
 label = "PyFunc"
-key = "id"
+key = "uid"
 color = "#5a7ab0"
 
 [[labels]]
 label = "PyClass"
-key = "id"
+key = "uid"
 color = "#4a6aa0"
 
 [[labels]]
 label = "PyModule"
-key = "id"
+key = "uid"
 color = "#3a5a90"
 
 [[labels]]
 label = "PyExternal"
-key = "id"
+key = "uid"
 color = "#5a5a5a"
 
 [[labels]]
 label = "File"
-key = "path"
+key = "uid"
 color = "#6a6a6a"
 
 [[labels]]
 label = "Module"
-key = "name"
+key = "uid"
 color = "#6a6a6a"
 
 [[labels]]
@@ -188,7 +194,7 @@ title = "Class by name"
 params = ["name"]
 doc = "A defined C++ class by qualified name."
 cypher = '''
-MATCH (n:Class) WHERE n.qname = $name AND n.def RETURN n LIMIT $limit'''
+MATCH (n:Class {project: $project}) WHERE n.qname = $name AND n.def RETURN n LIMIT $limit'''
 
 [[queries]]
 name = "search"
@@ -196,7 +202,7 @@ title = "Find symbols"
 params = ["text"]
 doc = "Defined C++ symbols whose name contains text."
 cypher = '''
-MATCH (n:Symbol) WHERE n.def AND n.qname CONTAINS $text
+MATCH (n:Symbol {project: $project}) WHERE n.def AND n.qname CONTAINS $text
 RETURN n ORDER BY size(n.qname), n.qname LIMIT $limit'''
 
 [[queries]]
@@ -205,7 +211,7 @@ title = "Callers of a function"
 params = ["qname"]
 doc = "A function (all overloads) and its callers."
 cypher = '''
-MATCH (f:Function) WHERE f.qname = $qname
+MATCH (f:Function {project: $project}) WHERE f.qname = $qname
 OPTIONAL MATCH (c:Function)-[:CALLS]->(f)
 WITH collect(DISTINCT f) + collect(DISTINCT c) AS ns
 UNWIND ns AS n RETURN DISTINCT n LIMIT $limit'''
@@ -216,7 +222,7 @@ title = "A class, its methods and their callers"
 params = ["name"]
 doc = "The Phase 1d milestone view: a class, its member functions and who calls them."
 cypher = '''
-MATCH (k:Class) WHERE k.qname = $name AND k.def
+MATCH (k:Class {project: $project}) WHERE k.qname = $name AND k.def
 OPTIONAL MATCH (k)-[:CONTAINS]->(m:Function)
 OPTIONAL MATCH (c:Function)-[:CALLS]->(m)
 WITH collect(DISTINCT k) + collect(DISTINCT m) + collect(DISTINCT c) AS ns

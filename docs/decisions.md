@@ -143,3 +143,14 @@ the same type "label [node id]" (ids are unique). Names are claimed and released
 and go, so no shown node is renamed under the user; `ViewSync.shown_name(id)` returns it.
 Labels in the model are unchanged; sources may still choose distinct labels where that reads
 better (qt-graphkit-linuxcnc labels modules "loadrt pid" and functions "pid.0.do-pid-calcs()").
+
+## D16. Mapping query defaults; codegraph keyed on uid (schema 0.4) — 2026-12-01
+codegraph's database now holds several projects (FreeCAD, OpenSCAD, NodeGraphQt): its fact
+nodes carry `project` and are unique by `uid` (`<project>:<usr|id|path|name>`), while `usr`,
+`id`, `path` and `name` repeat across projects. The codegraph preset keys those labels on
+`uid` (node ids stay stable and are unique across projects; on a graph from before 0.4 the
+key is missing and the source falls back to element ids, as for any unkeyed node). Mapping
+files gain a `[defaults]` table: parameters every named query gets unless given. The
+codegraph preset's code queries filter by `$project`, default `freecad`, so the Query menu
+does not ask for it; a source overrides defaults (`Neo4jSource(..., defaults=...)`, in the
+app `query_defaults = {project = "openscad"}`) and an explicit query parameter overrides both.

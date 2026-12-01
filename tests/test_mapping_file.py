@@ -79,3 +79,21 @@ def test_codegraph_preset_is_a_read_only_mapping_file():
     assert PRESETS["codegraph"] is CODEGRAPH
     assert not CODEGRAPH.write and "KgDoc" in CODEGRAPH.exclude_labels
     assert len(CODEGRAPH.labels) == 22 and len(CODEGRAPH.queries) == 7
+
+
+def test_query_defaults(tmp_path):
+    # D16: parameters every named query gets unless given (codegraph: project = "freecad")
+    from qt_graphkit.sources.presets import CODEGRAPH
+
+    assert CODEGRAPH.defaults == {"project": "freecad"}
+    assert {m.key for m in CODEGRAPH.labels if m.label in ("Function", "File", "PyModule")} == {
+        "uid"
+    }
+    base = {"format": FORMAT, "name": "x", "labels": [{"label": "A", "key": "k"}]}
+    assert mapping_from_dict(base | {"defaults": {"n": 3, "on": True}}).defaults == {
+        "n": 3,
+        "on": True,
+    }
+    for bad in ({"limit": 1}, {"x": [1]}, {"bad name": "a"}):
+        with pytest.raises(MappingError, match="defaults"):
+            mapping_from_dict(base | {"defaults": bad})

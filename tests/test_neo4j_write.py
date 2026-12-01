@@ -127,3 +127,20 @@ def test_storable_values(value):
 def test_unstorable_values(value):
     with pytest.raises(TypeError):
         check_value("p", value)
+
+
+def test_named_queries_get_defaults_then_source_then_explicit(driver, monkeypatch):
+    from qt_graphkit.sources import GraphQuery
+    from qt_graphkit.sources.presets import CODEGRAPH
+
+    seen = []
+    for defaults, params, expected in [
+        (None, {"name": "Part::Feature"}, "freecad"),  # the mapping's default
+        ({"project": "openscad"}, {"name": "Node"}, "openscad"),  # the source's
+        ({"project": "openscad"}, {"name": "X", "project": "nodegraphqt"}, "nodegraphqt"),
+    ]:
+        s = Neo4jSource("bolt://fake", ("u", "p"), CODEGRAPH, defaults=defaults)
+        monkeypatch.setattr(s, "_run", lambda cypher, **p: seen.append(p) or [])
+        monkeypatch.setattr(s, "_edges", lambda *a: ())
+        s.query(GraphQuery(named="class", params=params))
+        assert seen[-1]["project"] == expected and seen[-1]["limit"] > 0

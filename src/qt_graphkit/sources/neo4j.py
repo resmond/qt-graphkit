@@ -76,6 +76,8 @@ class Neo4jMapping:
     queries: tuple[NamedQuery, ...] = ()
     hidden_properties: frozenset[str] = field(default_factory=frozenset)
     write: Mapping[str, frozenset[str]] = field(default_factory=dict)  # label -> properties
+    # parameters every named query gets unless given, e.g. {"project": "freecad"} (D16)
+    defaults: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         write = {k: frozenset(v) for k, v in dict(self.write).items()}
@@ -211,13 +213,16 @@ class Neo4jSource:
         mapping: Neo4jMapping,
         database: str = "neo4j",
         writable: bool = False,
+        defaults: Mapping[str, Any] | None = None,
     ) -> None:
+        """``defaults`` override the mapping's own query defaults (e.g. another project)."""
         from neo4j import GraphDatabase  # optional extra: qt-graphkit[neo4j]
 
         user, pw = auth() if callable(auth) else auth
         self._driver = GraphDatabase.driver(uri, auth=(user, pw))
         self.uri, self.database, self.mapping = uri, database, mapping
         self.writable = writable and bool(mapping.write)
+        self.defaults = {**mapping.defaults, **(defaults or {})}
         self._eid: dict[str, str] = {}  # model node id -> Neo4j elementId
         self._lock = threading.Lock()
         self._description = SourceDescription(
@@ -374,7 +379,8 @@ class Neo4jSource:
         missing = [p for p in nq.spec.params if p not in q.params]
         if missing:
             raise ValueError(f"query {q.named!r} needs {missing}")
-        rows = self._run(nq.cypher, limit=q.limit + 1, **dict(q.params))
+        params = {**self.defaults, **dict(q.params)}
+        rows = self._run(nq.cypher, **(params | {"limit": q.limit + 1}))
         truncated = len(rows) > q.limit
         nodes = {}
         for row in rows[: q.limit]:

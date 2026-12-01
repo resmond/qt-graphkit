@@ -6,6 +6,9 @@ without code. Read with ``load_mapping(path)``; every problem is reported with i
     exclude_labels = ["KgDoc"]           # never shown
     hidden_properties = ["embedding"]    # not in the property panel
 
+    [defaults]                           # optional: parameters every named query gets unless
+    project = "freecad"                  # given (a source may override them; D16)
+
     [[labels]]                           # most specific first
     label = "Person"                     # Neo4j label
     type = "Person"                      # node type in the view (default: label)
@@ -52,6 +55,7 @@ TOP = {
     "relationships",
     "queries",
     "write",
+    "defaults",
 }
 LABEL = {"label", "type", "key", "text", "color"}
 REL = {"relationship", "type", "title", "color"}
@@ -76,7 +80,13 @@ def _check(where: str, data: Any, allowed: set[str], required: set[str]) -> None
         if k in {"params", "exclude_labels", "hidden_properties"}:
             if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
                 raise MappingError(f"{where}.{k}: expected a list of strings")
-        elif k not in {"labels", "relationships", "queries", "write"} and not isinstance(v, str):
+        elif k not in {
+            "labels",
+            "relationships",
+            "queries",
+            "write",
+            "defaults",
+        } and not isinstance(v, str):
             raise MappingError(f"{where}.{k}: expected a string")
 
 
@@ -128,6 +138,12 @@ def mapping_from_dict(data: Mapping[str, Any], where: str = "mapping") -> Neo4jM
         isinstance(v, list) and all(isinstance(x, str) for x in v) for v in write.values()
     ):
         raise MappingError(f"{where}: write: expected label = [property, ...]")
+    defaults = data.get("defaults", {})
+    if not isinstance(defaults, Mapping) or not all(
+        _NAME.match(k) and k != "limit" and isinstance(v, str | int | float | bool)
+        for k, v in defaults.items()
+    ):
+        raise MappingError(f"{where}: defaults: expected name = string, number or boolean")
     try:
         return Neo4jMapping(
             name=data["name"],
@@ -137,6 +153,7 @@ def mapping_from_dict(data: Mapping[str, Any], where: str = "mapping") -> Neo4jM
             queries=tuple(queries),
             hidden_properties=frozenset(data.get("hidden_properties", ())),
             write={k: frozenset(v) for k, v in write.items()},
+            defaults=dict(defaults),
         )
     except ValueError as exc:
         raise MappingError(f"{where}: {exc}") from exc
