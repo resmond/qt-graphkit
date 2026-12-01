@@ -13,7 +13,7 @@ when its last edge goes.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from qt_graphkit.model import (
     Edge,
@@ -81,6 +81,8 @@ class ViewSync:
         self._model_of: dict[str, str] = {}  # scene node id -> model node id
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
+        self._selection_listeners: list[Callable[[list[str]], None]] = []
+        self.node_graph.node_selection_changed.connect(self._notify_selection)
         self._unsubscribe = graph.subscribe(self.apply)
         # Show what the graph already holds.
         self.apply(
@@ -113,6 +115,31 @@ class ViewSync:
 
         self.node_graph.node_double_clicked.connect(relay)
         return lambda: self.node_graph.node_double_clicked.disconnect(relay)
+
+    def on_selection_changed(self, callback: Callable[[list[str]], None]) -> Callable[[], None]:
+        """Call ``callback(selected model ids)`` whenever the selection changes - by mouse or by
+        ``select()``. (NodeGraphQt itself signals only mouse-driven selection.)"""
+        self._selection_listeners.append(callback)
+        return lambda: (
+            self._selection_listeners.remove(callback)
+            if callback in self._selection_listeners
+            else None
+        )
+
+    def _notify_selection(self, *_args) -> None:
+        ids = self.selected_ids()
+        for callback in list(self._selection_listeners):
+            callback(ids)
+
+    def select(self, node_ids: Iterable[str], replace: bool = True) -> None:
+        """Select nodes in the scene by model id (unknown ids are ignored)."""
+        wanted = set(node_ids)
+        for model_id, scene in self._scene.items():
+            if model_id in wanted:
+                scene.set_selected(True)
+            elif replace:
+                scene.set_selected(False)
+        self._notify_selection()
 
     # ---- applying changes --------------------------------------------------------------
     def apply(self, change: GraphChange) -> None:

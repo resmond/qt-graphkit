@@ -52,10 +52,12 @@ root_package = "qt_graphkit"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: api/widgets above view/sources above model"
+name = "Layers: api above widgets above view/sources above model"
 type = "layers"
+# api above widgets (decision D10): the scripting facade wraps a GraphWidget.
 layers = [
-    "qt_graphkit.api | qt_graphkit.widgets",
+    "qt_graphkit.api",
+    "qt_graphkit.widgets",
     "qt_graphkit.view | qt_graphkit.sources",
     "qt_graphkit.model",
 ]
@@ -77,5 +79,8 @@ forbidden_modules = ["qtpy", "Qt", "PySide6", "PyQt5", "PyQt6"]
 [[tool.importlinter.contracts]]
 name = "NodeGraphQt only inside view"
 type = "forbidden"
+# Direct imports only: widgets/api reach NodeGraphQt through view (the design), never by name,
+# so swapping the engine touches view/ alone.
+allow_indirect_imports = true
 source_modules = ["qt_graphkit.model", "qt_graphkit.sources", "qt_graphkit.api", "qt_graphkit.widgets"]
 forbidden_modules = ["NodeGraphQt"]

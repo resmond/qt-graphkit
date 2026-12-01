@@ -69,3 +69,14 @@ its import structure and then maintaining about 17,800 lines. Only `view/` knows
 the choice can be revisited later, e.g. from the host evaluation harnesses.
 QtGraphology is not archived on GitHub (owner's choice, 2026-11-30): it is expected to be
 re-evaluated back into the stack within weeks, and archiving then unarchiving would only add noise.
+
+## D10. `api` above `widgets`; engine rule counts direct imports only — 2026-11-30
+The layers contract now stacks `api` above `widgets` (it had them as independent siblings).
+`GraphWidget` does the wiring - double-click to `Explorer.expand`, selection to the property
+panel, status text - and the `Graphkit` facade wraps a `GraphWidget`. Why: both need the same
+wiring, and the facade must drive the widget the user sees ("select these nodes"); as siblings,
+the wiring would be duplicated or the facade could not name the widget. Hosts still use only
+`api` and `widgets`.
+"NodeGraphQt only inside view" now forbids direct imports only (`allow_indirect_imports`), like
+the Qt-import rule: `widgets` and `api` reach NodeGraphQt through `view` by design, and a direct
+import outside `view/` still breaks the contract (checked with a probe module).

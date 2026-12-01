@@ -11,7 +11,8 @@ https://claude.ai/artifact/CgX62Bsf13sPmqfjKStLvo — decisions are mirrored in 
 | `model/` | graph, nodes, edges, ports, type registry | nothing else from the package; **no Qt** |
 | `sources/` | `GraphSource` protocol (query, subscribe, apply, describe), adapters | `model`, `_qt` |
 | `view/` | NodeGraphQt binding, model-to-view sync, layout | `model`, `_qt`, NodeGraphQt |
-| `api/`, `widgets/` | scripting facade; embeddable `GraphWidget`, property panel | everything below |
+| `widgets/` | embeddable `GraphWidget` (scene, property panel, status; double-click expands) | `view`, `sources`, `model`, `_qt` |
+| `api/` | `Graphkit` scripting facade, wraps a `GraphWidget` (D10) | everything below, incl. `widgets` |
 | `_qt.py` | the single Qt import point (QtPy) + `check_bindings()` | qtpy |
 
 ## Rules for Claude

@@ -1,0 +1,98 @@
+"""GraphWidget and PropertyPanel: wiring of expand, selection, status (offscreen)."""
+
+import pytest
+
+from qt_graphkit.model import Edge, Graph, Node, NodeType, TypeRegistry
+from qt_graphkit.sources import InMemorySource, SourceDescription
+from qt_graphkit.widgets import GraphWidget, PropertyPanel, describe_expansion, describe_load
+
+
+def hub_source(callers=5):
+    g = Graph()
+    g.add_node(Node("hub", "Function", "Part::Feature::execute", {"file": "PartFeature.cpp"}))
+    for k in range(callers):
+        g.add_node(Node(f"c{k}", "Function", f"caller{k}"))
+        g.add_edge(Edge(f"e{k}", "CALLS", f"c{k}", "hub"))
+    return InMemorySource(g, TypeRegistry([NodeType("Function", style={"color": "#a63"})]))
+
+
+@pytest.fixture
+def widget(qtbot):
+    w = GraphWidget(hub_source(), limit=2)
+    qtbot.addWidget(w)
+    return w
+
+
+def test_needs_a_source(qtbot):
+    w = GraphWidget()
+    qtbot.addWidget(w)
+    assert w.status.text() == "no source"
+    with pytest.raises(RuntimeError, match="no source"):
+        w.load(["hub"])
+
+
+def test_load_and_status(widget):
+    widget.load(["hub"], depth=0)
+    assert widget.status.text() == "1 node shown"
+    assert widget.sync.types.has_node_type("Function")  # types taken from the source
+
+
+def test_double_click_expands_in_batches_and_reports(widget, qtbot):
+    widget.load(["hub"], depth=0)
+    with qtbot.waitSignal(widget.expanded) as sig:
+        widget.sync.node_graph.node_double_clicked.emit(widget.sync.scene_node("hub"))
+    assert len(sig.args[0].added) == 2
+    assert widget.status.text() == "Part::Feature::execute: +2, 3 more - double-click again"
+    for _ in range(2):
+        widget.sync.node_graph.node_double_clicked.emit(widget.sync.scene_node("hub"))
+    assert widget.status.text().endswith("all shown") and len(widget.graph) == 6
+    widget.expand("hub")
+    assert widget.status.text() == "Part::Feature::execute: nothing more to show"
+
+
+def test_selection_fills_the_property_panel(widget, qtbot):
+    widget.load(["hub"], depth=0)
+    with qtbot.waitSignal(widget.selection_changed) as sig:
+        widget.select(["hub"])
+    assert sig.args[0] == ["hub"]
+    rows = dict(widget.properties.rows())
+    assert rows["label"] == "Part::Feature::execute" and rows["file"] == "PartFeature.cpp"
+    widget.select([])
+    assert widget.properties.rowCount() == 0
+
+
+def test_hide_selected(widget):
+    widget.load(["hub"], depth=1, direction="in")  # limit 2 counts the seed: hub + c0
+    assert widget.status.text().startswith("2 nodes shown - limit reached")
+    widget.select(["c0"])
+    widget.hide_selected()
+    assert "c0" not in widget.graph and widget.status.text() == "1 node shown"
+
+
+def test_status_texts():
+    from qt_graphkit.model import Subgraph
+    from qt_graphkit.sources import Expansion
+
+    sub = Subgraph(nodes=(Node("a", "X"),), truncated=True, total=1204)
+    assert describe_load(sub, 300) == "300 nodes shown - limit reached: 1,204 matched"
+    exp = Expansion("a", ("b",), True, None, False)
+    assert describe_expansion(exp, "A") == "A: +1, more - double-click again"
+
+
+def test_property_panel_alone(qtbot):
+    p = PropertyPanel()
+    qtbot.addWidget(p)
+    p.show_node(Node("x", "Class", "X", {"b": 2, "a": 1}))
+    assert p.rows() == [("id", "x"), ("type", "Class"), ("label", "X"), ("a", "1"), ("b", "2")]
+
+
+def test_source_without_types_keeps_the_widgets_types(qtbot):
+    class Bare(InMemorySource):
+        def describe(self):
+            return SourceDescription("bare", TypeRegistry())
+
+    reg = TypeRegistry([NodeType("Function")])
+    w = GraphWidget(types=reg)
+    qtbot.addWidget(w)
+    w.set_source(Bare(Graph()))
+    assert w.sync.types is reg
