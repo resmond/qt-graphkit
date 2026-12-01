@@ -1,5 +1,6 @@
 # codegraph's Neo4j as qt-graphkit sees it (format: qt_graphkit/sources/mapping_file.py).
-# Schema: cadcam-kg core/schema/code_analysis.yaml and targets/freecad/schema/freecad.yaml.
+# Schema: codegraph's graph model (codegraph packages/store/src/codegraph_store/model.py) and
+# its FreeCAD type lift (packages/freecad-types).
 # Checked against the live database 2026-11-30: every label below has its key and text.
 # Read-only: no [write] table (codegraph's facts are rebuilt by each cg-load).
 # Schema 0.4 (2026-12-01): several projects share the database (freecad, openscad,
@@ -8,7 +9,7 @@
 
 format = "qt-graphkit/neo4j-mapping/1"
 name = "codegraph"
-exclude_labels = ["KgDoc"]  # cadcam-kg's documentation layer
+exclude_labels = ["KgDoc"]  # documentation nodes some deployments load beside the facts
 
 [defaults]
 project = "freecad"

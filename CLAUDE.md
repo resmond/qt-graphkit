@@ -2,8 +2,8 @@
 
 Python-scriptable, source-agnostic graph view component on NodeGraphQt. Hosts: the standalone
 app (`~/src/qt-graphkit-app`), later FreeCAD and LinuxCNC plug-ins.
-Design doc and phased task list (the plan of record):
-https://claude.ai/artifact/CgX62Bsf13sPmqfjKStLvo — decisions are mirrored in `docs/decisions.md`.
+Design doc and phased task list (the plan of record): `docs/plan.md` (imported 2026-12-01 from
+the original shared doc; keep it current here). Decisions are recorded in `docs/decisions.md`.
 
 ## Layout (src/qt_graphkit)
 | Package | Holds | May import |

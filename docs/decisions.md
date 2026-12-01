@@ -1,6 +1,7 @@
 # Decisions
 
-Plan of record: https://claude.ai/artifact/CgX62Bsf13sPmqfjKStLvo (design doc and task list).
+Plan of record: [plan.md](plan.md) (design doc and task list; imported 2026-12-01 from the original
+shared doc).
 Each entry: the decision, then why. Dates are when decided.
 
 ## D1. Names — 2026-11-26
@@ -86,7 +87,7 @@ import outside `view/` still breaks the contract (checked with a probe module).
 to the view is a `Neo4jMapping`: label to node type (most specific label first), key and display
 property per label, excluded labels, and named Cypher queries. codegraph's mapping is a preset
 (`sources/presets/codegraph.py`, checked against the live database: every mapped label has its
-key and text property; cadcam-kg's `:KgDoc` layer is excluded). Node ids are `"<type>:<key>"`
+key and text property; documentation nodes labelled `:KgDoc` are excluded). Node ids are `"<type>:<key>"`
 (e.g. `Function:<usr>`), not Neo4j elementIds, so ids in scripts and saved views survive a
 `cg-load`; the source caches elementIds and looks up an unknown id by its key. Neighbourhood
 queries return a bounded page plus the total and skip shown nodes, as `InMemorySource` does

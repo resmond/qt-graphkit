@@ -1,0 +1,260 @@
+# qt-graphkit: design and task list (plan of record)
+
+> Started 2026-11-26 as a shared design doc; imported here on 2026-12-01 and maintained in this
+> file from now on. Decisions are recorded in [decisions.md](decisions.md). Machine-specific
+> details from the original were left out.
+
+Build one Python-scriptable graph view component on NodeGraphQt, which knows nothing about where a graph comes from. Each data source plugs in as an adapter: codegraph in Neo4j first, then other Neo4j content, FreeCAD's parametric object graph, and later a hybrid CAD/CAM graph shared live between FreeCAD and LinuxCNC. Each host wraps the same component: a standalone app first, then FreeCAD and LinuxCNC plug-ins.
+
+Two repos start now: the **component** and a **standalone app** that hosts and tests it. The first milestone is the app showing a codegraph subgraph from Neo4j, driven from a Python console.
+
+A spike on 2026-11-26 tested NodeGraphQt against FreeCAD's Qt only; LinuxCNC's Qt is a deferred to-do (Phase 4). It found two constraints that shape the design. NodeGraphQt 0.6.44 runs under PySide6 6.11.3 (FreeCAD's version) only with `setuptools` installed, and building 1,000 nodes took 7.8 s, against 0.5 s for 100.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Hosts
+    app[Standalone app]
+    fc[FreeCAD plug-in]
+    lc[LinuxCNC plug-in]
+  end
+  subgraph qt-graphkit
+    api[api: Graphkit facade]
+    widgets[widgets: GraphWidget, property panel]
+    view[view: NodeGraphQt binding, layout]
+    sources[sources: GraphSource protocol, adapters]
+    model[model: graph, nodes, edges, types - no Qt]
+  end
+  app --> api & widgets
+  fc --> api & widgets
+  lc --> api & widgets
+  api --> widgets
+  widgets --> view & sources
+  view --> model
+  sources --> model
+  src1[(codegraph Neo4j)] & src2[(generic Neo4j)] & src3[(FreeCAD document)] & src4[(LinuxCNC HAL)] & src5[(hybrid CAD/CAM)] -.-> sources
+```
+
+Dependencies point inward. Hosts use only `api` and `widgets`. `view` is the one layer that knows NodeGraphQt. `model` knows nothing above it, and every adapter implements the same `GraphSource` protocol.
+
+## Graph sources
+
+Every source implements one `GraphSource` protocol with four operations. **query** returns a bounded subgraph, never the whole graph. **subscribe** delivers change events. **apply** writes edits back. **describe** reports the node and edge types. Sources without write-back or live changes say so, and the view disables those features.
+
+| Source | Phase | Reads via | Live changes | Writes back |
+| --- | --- | --- | --- | --- |
+| codegraph (Neo4j) | 1 | `neo4j` driver 6.x, Cypher over Bolt | No: refreshes after each index run | Annotations only, through codegraph's annotation store |
+| Generic Neo4j | 2 | Same driver; the user supplies Cypher; a mapping file turns labels into node types | No (polling optional) | Off by default; opt-in per mapping |
+| FreeCAD object graph | 3 | `App.Document` objects, `InList`/`OutList`, expression links | Yes: FreeCAD document observer | Yes: property edits and links, inside FreeCAD's undo transactions |
+| LinuxCNC | 4 | `hal` module (components, pins, signals) and `linuxcnc.stat()` | Yes: polling userspace status, never inside realtime threads | Limited: HAL `setp`/`net` and `linuxcnc.command()`, behind explicit confirmation |
+| Hybrid CAD/CAM graph | 5 | To be designed: one model shared by the FreeCAD and LinuxCNC adapters | Yes | Yes |
+
+Sources run their I/O off the GUI thread and hand results to the view through Qt signals, so a slow query or a busy machine never freezes the host.
+
+## Hosts
+
+The hosts split across two Qt generations, so the component must import Qt only through a shim and never name a binding directly.
+
+| Host | Qt / binding | Python | How it embeds the component | Phase |
+| --- | --- | --- | --- | --- |
+| Standalone app | PySide6 (pin to FreeCAD's 6.11.x for parity) | uv-managed 3.13 | `QMainWindow`: graph view, source picker, property panel, Python console | 1 |
+| FreeCAD plug-in | PySide6 6.11.3, Qt 6.11.3 (checked in FreeCAD's pixi env); the env also ships QtPy 2.4.3 | 3.13.18 (pixi env) | Addon with a dock widget; uses FreeCAD's own Python and Qt, no second copy | 3 |
+| LinuxCNC plug-in | 2.9.10 (stable): PyQt5. Master: moving to `qtpy`, with a `-force_pyqt=6` option | Debian's system Python (version still to verify) | QtVCP embedded tab or panel | 4 |
+
+The component installs no Qt binding of its own; each host provides one. NodeGraphQt imports Qt through Qt.py 2.x, and the component's own code uses the same layer. Whether NodeGraphQt runs under PyQt5 and PyQt6 is untested; that work is deferred to Phase 4.
+
+## Repos
+
+There are two repos: `qt-graphkit` for the component and `qt-graphkit-app` for the standalone app. Plug-ins get their own repos when their phase starts.
+
+| Repo | Holds | Depends on |
+| --- | --- | --- |
+| `qt-graphkit` (component) | `model/`: graph, node, edge, port, type registry, in pure Python with no Qt. `sources/`: the `GraphSource` protocol, an in-memory source, and the Neo4j adapter as an optional `[neo4j]` extra. `view/`: NodeGraphQt binding, model-to-view sync, layout, level of detail. `api/`: the scripting facade. `widgets/`: the embeddable `GraphWidget` and property panel. Tests use pytest and pytest-qt, offscreen. | NodeGraphQt, Qt.py; a Qt binding supplied by the host |
+| `qt-graphkit-app` (standalone) | Main window, source picker, Python console, example scripts, packaging | `qt-graphkit` (local path dependency through uv), PySide6 |
+| FreeCAD and LinuxCNC plug-ins (later) | Host glue, plus the adapters that import host-only modules (`FreeCAD`, `hal`, `linuxcnc`) | `qt-graphkit`, the host |
+
+Dependency rules: `model` imports nothing else from the package; `sources` imports `model`; `view` imports `model` but never a concrete source; `api` and `widgets` sit on top. Adapters that need a host's own modules never live in the component.
+
+**Effect on codegraph.** Its UI is now this component, so codegraph's layout drops `apps/ui` and becomes option B from its `docs/decisions.md`, backend only. Codegraph keeps the Neo4j schema, the indexer and the annotation store. qt-graphkit's codegraph preset reads that schema.
+
+## Prior work: QtGraphology
+
+[QtGraphology](https://github.com/resmond/QtGraphology) is the 2025 start on the same goal. It is kept apart from the new repos: archived intact, readable for reference, and nothing copied over without a deliberate decision.
+
+| Fact | Detail (checked 2026-11-26) |
+| --- | --- |
+| Origin | A copy, not a GitHub fork, of [OdenGraphQt](https://github.com/hueyyeng/OdenGraphQt) 0.7.x, itself a PySide6 fork of NodeGraphQt. Renamed on 2025-03-07. |
+| History | 24 commits, 2025-03-07 to 2025-05-16, one branch (`main`), no tags |
+| Your changes | About 1,400 lines changed across 106 files after the rename: mostly type hints, plus the `distutils` import removed (the Python 3.12 issue that NodeGraphQt 0.6.44 still has) |
+| Size and Qt | 66 Python files, about 17,800 lines. Imports PySide6 directly (35 imports), not through QtPy. |
+| Upstream activity | OdenGraphQt's last push was 2024-04-02 (0.7.4); NodeGraphQt is at 0.6.44. |
+| License gap | The code is MIT, Copyright (c) 2017 Johnny Chan. The repo has no LICENSE file, though `pyproject.toml` points at `LICENSE.md`. MIT requires that notice to ship with the code. Fixed 2026-11-26: LICENSE.md added and pushed. |
+| Ideas worth keeping | The README's goals match this plan, plus PyQtGraph for charts of machine and instrument data. Now planned: its ConsoleWidget in Phase 1c, live plots in Phase 4. |
+
+**Options for the old repo**
+
+- **A. Archive and reference only.** Tag the final state, add the LICENSE file and a "superseded" note to the README, then archive it on GitHub (read-only). qt-graphkit's `view/` uses NodeGraphQt 0.6.44 from PyPI.
+- **B. Archive, then revive it as qt-graphkit's view engine.** Same tag and archive branch first. Then clean up `main`: drop the IDE files, egg-info and old packaging, add the LICENSE, switch the 35 PySide6 imports to QtPy, add tests. qt-graphkit's `view/` depends on it instead of NodeGraphQt. It stays MIT, so fixes can flow back to NodeGraphQt and OdenGraphQt. The cost is maintaining about 17,800 lines.
+- **C. Turn it into the qt-graphkit repo itself.** Not recommended: it mixes the experiment into the new code, which is what we want to avoid.
+
+**Recommendation.** Do A's first steps now under either option: tag, archive branch, LICENSE fix. Choose between A and B after the Phase 1b size test runs both NodeGraphQt 0.6.44 and QtGraphology on the same graphs. `view/` is the only package that changes either way.
+
+**Decided 2026-11-30: option A** (qt-graphkit D9). The size test showed NodeGraphQt 0.6.44 is adequate with qt-graphkit's own layout, and QtGraphology does not import at `main` or at the archive tag. Its README now says it is superseded. It stays unarchived on GitHub, by choice: it is expected to be re-evaluated back into the stack within weeks, and an archive followed by an unarchive would only add noise.
+
+Archival keeps everything without polluting search: tag `experiment-2025-05` and branch `archive/2025-experiment`, both at commit `3d3894d`. Old code is then read with `git show experiment-2025-05:<path>` or a separate worktree, never copied into the new repos wholesale. Prepared on 2026-11-26, together with an MIT `LICENSE.md` and a README origin note; pushed to GitHub the same day.
+
+## Risks and open questions
+
+The biggest risk is graph size. The view must show bounded, query-scoped subgraphs, never all of codegraph.
+
+| Risk or question | What we know | Plan |
+| --- | --- | --- |
+| Graph size | NodeGraphQt built 1,000 nodes in 7.8 s (spike, offscreen). FreeCAD has 4,681 C++ files, so codegraph will hold far more symbols than that. | Every query has a node limit. Expand on demand (neighbours of the selection). Show collapsed groups (file, class) at low zoom. Re-measure on a real window. |
+| NodeGraphQt maintenance | 0.6.44 still imports `distutils`, which Python 3.12 removed; it runs only with `setuptools` installed. | Pin the version. Keep NodeGraphQt behind `view/`, so a fork or a replacement view touches one package. |
+| Qt binding split | FreeCAD: PySide6 6.11. LinuxCNC 2.9: PyQt5; master is moving to qtpy and PyQt6. | One Qt shim. Test the component under PySide6 in CI now; add PyQt5 and PyQt6 in Phase 4. Decided: QtPy for our code, since FreeCAD and LinuxCNC master already ship it. All our Qt imports go through one internal module, enforced by import-linter, so switching shims later means rewriting that one module. NodeGraphQt keeps Qt.py inside view/; a startup check fails with a clear message if the two pick different bindings. |
+| Realtime in LinuxCNC | HAL realtime threads must not wait on Python or a GUI. | The adapter only reads status and HAL values from userspace, at a set rate. "Realtime" here means a live view, not code in the servo thread. |
+| Hybrid CAD/CAM graph | No shared model exists yet. | Phase 5 starts with a design doc: which process owns the graph, how FreeCAD and LinuxCNC exchange changes, and how conflicts resolve. |
+| Names | Names: `qt-graphkit` and `qt-graphkit-app`. | Decided 2026-11-26. Python import names: qt\_graphkit and qt\_graphkit\_app. Plain graphkit is taken on PyPI. Check the Qt trademark guidelines before publishing to PyPI. |
+| License | NodeGraphQt is MIT. PySide6 is LGPL-3.0 or GPL-2.0. FreeCAD is LGPL-2.1+ and LinuxCNC is GPL-2. | Decided: LGPL-2.1-or-later for the component and the app. It matches FreeCAD and can be used under the GPL-2 in LinuxCNC. Before Phase 4, check whether the LinuxCNC files involved are GPL-2.0-only or or-later. |
+| Console | The options are a simple built-in REPL or `qtconsole` (a Jupyter kernel: heavier, richer). | Decided: try PyQtGraph's ConsoleWidget (embeddable, no Jupyter kernel) in Phase 1c; fall back to a built-in REPL if it doesn't fit. |
+
+## Task list
+
+The phases run in order. Phase 1 ends when the standalone app shows a codegraph subgraph from Neo4j, driven from its console.
+
+### Phase 0: decisions
+
+- [x] Names: qt-graphkit and qt-graphkit-app (decided 2026-11-26)
+- [x] License: LGPL-2.1-or-later for the component and the app (decided 2026-11-26)
+- [x] Qt shim: QtPy (decided 2026-11-26)
+- [x] Console: try PyQtGraph's ConsoleWidget first, with a built-in REPL as fallback (decided 2026-11-26)
+- [ ] Codegraph: record option B, backend only (no `apps/ui`), and the facts/annotations choice in its `docs/decisions.md`
+- [x] QtGraphology: pushed 2026-11-26 (tag `experiment-2025-05`, branch `archive/2025-experiment`, LICENSE commit); option A chosen 2026-11-30 (qt-graphkit decision D9); README marked superseded
+- [x] PyQtGraph: ConsoleWidget in Phase 1c; live plots in Phase 4 as an optional \[plots\] extra (decided 2026-11-26)
+
+### Phase 1a: component repo skeleton
+
+- [x] `git init`, uv project, `src/` layout, LGPL-2.1-or-later license file
+- [x] `CLAUDE.md` and `docs/decisions.md`, seeded from this doc
+- [x] pytest + pytest-qt running offscreen; ruff; `import-linter` contracts for the dependency rules; pre-commit
+- [x] Pin NodeGraphQt 0.6.44 and add `setuptools` for its `distutils` import
+- [x] `qt_graphkit/_qt.py` as the only Qt import point (QtPy), an import-linter rule banning direct `qtpy`, `Qt`, `PySide6` and `PyQt5` imports elsewhere, and a startup check that QtPy and NodeGraphQt's Qt.py (and PyQtGraph's layer, once used) picked the same binding
+
+Phase 1a done 2026-11-26: qt-graphkit (commit 8b80498) and qt-graphkit-app (commit 0b662e9), pushed the same day as public repos: github.com/resmond/qt-graphkit and github.com/resmond/qt-graphkit-app. Tests, ruff and the four import rules pass. The app opens a window with a console dock and shows the bindings check: QtPy and PyQtGraph both on PySide6.
+
+**Paused 2026-11-26 after Phase 1a.** Work switched to codegraph's first overnight parse of FreeCAD, which feeds Phase 1d. Phase 1b resumes next.
+
+**Resumed 2026-11-30.** The dataset Phase 1d connects to is loaded: codegraph's facts for FreeCAD 226841e6cd and the lifted FreeCAD type system (object, extension, view-provider and property types, workbenches), refreshed nightly. Phase 1b's model and `GraphSource` protocol with an in-memory source landed in qt-graphkit commit 72b542e (20 tests, import rules kept).
+
+### Phase 1b: core model and view
+
+- [x] `model/`: graph, node, edge, port and type registry, with unit tests and no Qt
+- [x] `sources/`: the `GraphSource` protocol (query, subscribe, apply, describe) and an in-memory source
+- [x] `view/`: map the model into NodeGraphQt; incremental add/remove; node-type styling
+- [x] Size test: time 100, 1,000 and 5,000 nodes in a real window, for both NodeGraphQt 0.6.44 and QtGraphology; set the default node limit from the result
+- [x] Expand-on-demand: show the neighbours of the selected node
+- [x] `api/`: scripting facade (open a source, query, select, listen for changes)
+- [x] `widgets/`: `GraphWidget` and property panel, embeddable in any `QWidget`
+
+**View sync done 2026-11-30** (qt-graphkit 77bf524): the NodeGraphQt scene follows the model incrementally, never writes NodeGraphQt's undo stack, keeps the model's tooltip through NodeGraphQt's redraws, and reference-counts edges that share a port pair. Preliminary offscreen timing for the size test, 3-ary tree:
+
+| Nodes | Create + connect | NodeGraphQt auto-layout |
+| --- | --- | --- |
+| 100 | 0.25 s | 0.20 s |
+| 1,000 | 2.64 s | 16.6 s |
+| 2,000 | 5.44 s | 74.9 s |
+
+Creating nodes is linear and about 3x faster than the spike (7.8 s per 1,000). Auto-layout grows roughly quadratically and adds an undo entry, so the size test should treat layout separately: qt-graphkit likely needs its own layout that sets positions directly.
+
+**Layout done 2026-11-30** (qt-graphkit 4806cbc): a layered layout in `model/` (pure Python) replaces NodeGraphQt's auto-layout. The algorithm takes 58 ms for 5,000 nodes. Applying positions in the scene now takes 0.56 s for 1,000 nodes (was 16.6 s) and 1.47 s for 2,000 (was 74.9 s), with no undo entries. At 5,000 nodes it still takes 7.2 s, almost all inside Qt moving scene items and redrawing pipes; neither the scene index nor the scene rectangle is the cause. That is left for the size test in a real window.
+
+**Size test done 2026-11-30** (qt-graphkit c8688d4, `scripts/size_test.py`, real window on Wayland, NodeGraphQt 0.6.44):
+
+| Nodes | Build | Layout | First paint | Repaint, fit all | Repaint, 100% |
+| --: | --: | --: | --: | --: | --: |
+| 100 | 0.47 s | 0.10 s | 0.04 s | 12 ms | 11 ms |
+| 1,000 | 4.11 s | 0.81 s | 0.22 s | 33 ms | 11 ms |
+| 5,000 | 23.4 s | 11.5 s | 0.97 s | 817 ms | 14 ms |
+
+The default node limit stays 300 (about 1.5 s to appear), with about 1,000 as the ceiling until the view has level of detail. QtGraphology could not be measured: neither `main` nor the tag `experiment-2025-05` imports, because the 2025 type-hint refactor left circular imports. Option A or B for the old repo is still open; the measurements favour A, since B would first need QtGraphology's imports repaired.
+
+**Expand-on-demand done 2026-11-30.** An `Explorer` in `sources/` (no Qt) shows the next batch of a node's neighbours that are not yet on screen, at most the query limit, with their edges to what is already shown. Expanding again pages through the rest, and each result reports the total and what remains. In the view, a double-click reports the node's model id, so the `GraphWidget` can wire double-click to expand.
+
+**Phase 1b complete 2026-11-30.** `GraphWidget` combines the scene, a property panel and a status line: double-click expands a node, selection fills the panel, and the status says what is shown and what is left. The `Graphkit` facade in `api/` wraps a `GraphWidget` for scripts and the app's console. Decision D10 stacks `api` above `widgets` (they had been independent siblings), because the facade must drive the widget the user sees. 54 tests pass. Next is Phase 1c: the app's main window and console.
+
+### Phase 1c: standalone app
+
+- [x] `git init` and uv project depending on the component by local path
+- [x] Main window: graph view, source picker, property panel, console (PyQtGraph ConsoleWidget; PyQtGraph DockArea for the panel layout is optional)
+- [x] Example scripts run from the console and from the command line
+
+**Phase 1c done 2026-11-30** (qt-graphkit-app). The window holds the `GraphWidget`, a Source menu (a built-in PartDesign demo for now) and a View menu (layout, expand, hide). Its console offers `gk`, which drives the same graph the user sees, and two example scripts run from the console or the command line (`--source`, `--script`). The startup check confirms QtPy, Qt.py and PyQtGraph all use PySide6. For Phase 1d: NodeGraphQt renames duplicate node names (a second `execute()` becomes `execute() 1`), so the codegraph preset should label methods with their class.
+
+### Phase 1d: Neo4j and codegraph
+
+- [x] Neo4j adapter (`[neo4j]` extra) with Cypher queries run off the GUI thread
+- [x] Read the password from a local, untracked config, never from the repo
+- [x] Codegraph preset: node types and queries for the codegraph schema (once its indexer writes data)
+- [x] Milestone: browse a FreeCAD class and its callers in the app
+
+### Phase 2: generic Neo4j
+
+- [x] Mapping file format (labels and relationships to node and edge types)
+- [x] Opt-in write-back per mapping
+
+### Phase 3: FreeCAD
+
+- [x] FreeCAD object graph adapter (`InList`/`OutList`, expressions) with a document observer for live changes
+- [x] Edits through FreeCAD's undo transactions
+- [x] FreeCAD addon with a dock widget, using FreeCAD's PySide6
+
+### Phase 4: LinuxCNC
+
+- [ ] Verify Debian's Python and Qt versions on the LinuxCNC machine
+- [ ] NodeGraphQt under LinuxCNC's Qt: spike it under PyQt5 (2.9.x) and PyQt6 (master's `-force_pyqt=6`), on a real LinuxCNC install with Debian's system Python, then fix what breaks
+- [ ] Offer the fixes upstream to LinuxCNC (QtVCP's Qt6/qtpy move) and to NodeGraphQt; the plan is to contribute there, backed by significant testing on a real machine
+- [ ] HAL graph adapter (components, pins, signals) and `linuxcnc.stat()` polling
+- [ ] QtVCP panel or tab embedding the widget
+- [ ] Live plots of HAL pins and machine status with PyQtGraph, in a panel beside the graph, as an optional qt-`graphkit[plots]` extra; plots inside nodes only if the size test allows
+
+### Phase 5: hybrid CAD/CAM
+
+- [ ] Design doc: shared model, owner process, change exchange, conflict handling
+- [ ] Prototype the shared graph between the FreeCAD and LinuxCNC plug-ins
+
+### Queued: host evaluation harnesses
+
+Queued 2026-11-30, not started. Each harness tests this component's choices (design, view engine, Qt shim and binding) inside one real host before the Phase 3-5 plug-ins, in its own repo (names proposed). Each starts once Phase 1b's `GraphWidget` exists.
+
+- [ ] FreeCAD workbench (`qt-graphkit-freecad`, started 2026-11-30): binding agreement inside FreeCAD's process, NodeGraphQt under FreeCAD's event loop against the size-test numbers, dock-widget embedding, a first object-graph adapter, and the lifted FreeCAD type graph shown beside the live document
+- [ ] LinuxCNC HAL configuration utility (`qt-graphkit-linuxcnc`, started 2026-12-01): PyQt5 (2.9.x) and qtpy/PyQt6 (master), a QtVCP panel versus a standalone tool, and the HAL graph read from `.hal` files and userspace only, never from realtime threads
+- [ ] CAM bridge app (`qt-graphkit-cambridge`, name to confirm): one PySide6 app with FreeCAD and LinuxCNC adapters, testing whether one component can show and edit the hybrid CAD/CAM graph; feeds the Phase 5 design doc
+
+### Queued: AI scripting interface
+
+Queued 2026-11-30, not started; the choices below are open. The aim is to let an AI chat drive the app through the same `Graphkit` facade the console uses, with MCP for external clients.
+
+| Option | How the AI reaches the app | Fits | Weakness |
+| --- | --- | --- | --- |
+| MCP server in the app | Claude Code / Desktop call typed tools over streamable HTTP on localhost | Works beside other MCP servers (e.g. a read-only Neo4j server); any MCP client | The chat lives outside the app |
+| In-app chat, Claude Agent SDK | In-process tools (`@tool`, `create_sdk_mcp_server`) on the Claude Code harness | Same MCP-shaped tools; a chat panel inside the app | Brings the whole Claude Code harness |
+| In-app chat, Messages API tool runner | `@beta_tool` functions with the SDK's loop | Light and simple | Needs an API credential and its own chat UI |
+| MCP connector or Managed Agents | Anthropic's side calls a public URL or hosts the loop | - | Cannot reach a desktop app on the LAN; poor fit |
+
+- [ ] Tool registry over `Graphkit` in qt-graphkit `api/`: show, expand, select, describe view, screenshot, named queries; handlers run on the Qt GUI thread
+- [ ] MCP adapter (external clients first); decide streamable HTTP versus a stdio bridge
+- [ ] Choose the in-app chat engine (Agent SDK or tool runner) after the MCP trial
+- [ ] Decide whether an approval-gated `run_script` tool is wanted
+
+## Sources
+
+- [NodeGraphQt on PyPI](https://pypi.org/project/NodeGraphQt/): 0.6.44, MIT, requires Qt.py ≥ 1.4.1
+- [neo4j driver on PyPI](https://pypi.org/project/neo4j/): 6.4.1, Python ≥ 3.10
+- [PySide6 on PyPI](https://pypi.org/project/PySide6/): 6.12.0 latest; LGPL-3.0 or GPL-2.0
+- [QtVCP, LinuxCNC 2.9 docs](https://linuxcnc.org/docs/stable/html/gui/qtvcp.html): PyQt5
+- [QtVCP, LinuxCNC development docs](https://linuxcnc.org/docs/devel/html/en/gui/qtvcp.html): `-force_pyqt=6` option
+- [qt\_makegui.py on LinuxCNC master](https://raw.githubusercontent.com/LinuxCNC/linuxcnc/master/lib/python/qtvcp/qt_makegui.py): imports through `qtpy`, with PyQt6 handling
+- [LinuxCNC downloads](https://linuxcnc.org/downloads/): 2.9.10 is current stable
+- [HAL Python module](https://linuxcnc.org/docs/stable/html/hal/halmodule.html) and [LinuxCNC Python interface](https://linuxcnc.org/docs/stable/html/config/python-interface.html)
+- Local checks, 2026-11-26: FreeCAD's pixi env (PySide6 6.11.3, Qt 6.11.3, QtPy 2.4.3, Python 3.13.18), and a NodeGraphQt spike under PySide6 6.11.3
