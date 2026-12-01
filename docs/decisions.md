@@ -80,3 +80,20 @@ the wiring would be duplicated or the facade could not name the widget. Hosts st
 "NodeGraphQt only inside view" now forbids direct imports only (`allow_indirect_imports`), like
 the Qt-import rule: `widgets` and `api` reach NodeGraphQt through `view` by design, and a direct
 import outside `view/` still breaks the contract (checked with a probe module).
+
+## D11. Neo4j adapter: mappings, stable ids, one query worker — 2026-11-30
+`Neo4jSource` (extra `qt-graphkit[neo4j]`) is read-only and generic; what a database looks like
+to the view is a `Neo4jMapping`: label to node type (most specific label first), key and display
+property per label, excluded labels, and named Cypher queries. codegraph's mapping is a preset
+(`sources/presets/codegraph.py`, checked against the live database: every mapped label has its
+key and text property; cadcam-kg's `:KgDoc` layer is excluded). Node ids are `"<type>:<key>"`
+(e.g. `Function:<usr>`), not Neo4j elementIds, so ids in scripts and saved views survive a
+`cg-load`; the source caches elementIds and looks up an unknown id by its key. Neighbourhood
+queries return a bounded page plus the total and skip shown nodes, as `InMemorySource` does
+(an 8,589-neighbour hub expands in 0.14 s).
+Threads: `Explorer` actions are split into build-query / run / merge halves. `GraphWidget` runs
+the source call on a single worker thread and merges on the GUI thread (double-click,
+`load_async`, `expand_async`); one query at a time, a request while busy is refused, and a result
+that arrives after `set_source` is dropped. Synchronous `load`/`expand` remain for scripts and the
+`Graphkit` facade, so a script reads its results on the next line. The password never enters the
+repo: the source takes `auth` as a pair or a callable (the app reads it from a local command).

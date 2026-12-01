@@ -619,6 +619,7 @@ plots = [
 [package.dev-dependencies]
 dev = [
     { name = "import-linter" },
+    { name = "neo4j" },
     { name = "pre-commit" },
     { name = "pyside6-essentials" },
     { name = "pytest" },
@@ -639,6 +640,7 @@ provides-extras = ["neo4j", "plots"]
 [package.metadata.requires-dev]
 dev = [
     { name = "import-linter", specifier = ">=2.1" },
+    { name = "neo4j", specifier = ">=6.4" },
     { name = "pre-commit", specifier = ">=4" },
     { name = "pyside6-essentials", specifier = "==6.11.3" },
     { name = "pytest", specifier = ">=8" },

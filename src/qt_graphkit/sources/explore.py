@@ -5,7 +5,7 @@ for the node's neighbours that are not on screen yet (``GraphQuery.shown``), at 
 them, and merges them - with their edges to what is already shown - in one change event.
 Expanding the same node again brings the next batch, until the source has no more
 (``exhausted``). No Qt here: the widget layer calls this from the view's double-click or
-selection, and running it off the GUI thread is the async wrapper's job (Phase 1d).
+selection; ``GraphWidget`` runs the source call on a worker thread (see the halves below).
 """
 
 from __future__ import annotations
@@ -40,7 +40,11 @@ class Explorer:
         self.limit = limit
         self._exhausted: set[tuple[str, Direction, frozenset[str] | None]] = set()
 
-    def load(
+    # Each action is two halves: build the query from what is shown (GUI thread), run it
+    # (``source.query``: anywhere, e.g. a worker thread), then merge the result (GUI thread).
+    # ``load``/``expand`` do all three in one call; the widget runs the middle part off-thread.
+
+    def load_query(
         self,
         seeds: Iterable[str] = (),
         *,
@@ -52,9 +56,8 @@ class Explorer:
         node_types: Iterable[str] | None = None,
         limit: int | None = None,
         replace: bool = True,
-    ) -> Subgraph:
-        """Show a query's result: replacing what is shown, or adding to it."""
-        q = GraphQuery(
+    ) -> GraphQuery:
+        return GraphQuery(
             seeds=tuple(seeds),
             depth=depth,
             direction=direction,
@@ -65,13 +68,52 @@ class Explorer:
             limit=limit or self.limit,
             shown=frozenset() if replace else frozenset(self.graph.nodes),
         )
-        sub = self.source.query(q)
+
+    def apply_load(self, sub: Subgraph, replace: bool = True) -> Subgraph:
         with self.graph.batch():
             if replace:
                 self.graph.clear()
                 self._exhausted.clear()
             self.graph.merge(sub)
         return sub
+
+    def load(self, seeds: Iterable[str] = (), *, replace: bool = True, **kwargs) -> Subgraph:
+        """Show a query's result: replacing what is shown, or adding to it (keyword arguments
+        as ``load_query``)."""
+        q = self.load_query(seeds, replace=replace, **kwargs)
+        return self.apply_load(self.source.query(q), replace)
+
+    def expand_query(
+        self,
+        node_id: str,
+        direction: Direction = "both",
+        edge_types: Iterable[str] | None = None,
+        limit: int | None = None,
+    ) -> GraphQuery | None:
+        """The query for ``node_id``'s next batch, or None when it has nothing more to show."""
+        types = frozenset(edge_types) if edge_types is not None else None
+        if (node_id, direction, types) in self._exhausted:
+            return None
+        return GraphQuery(
+            seeds=(node_id,),
+            depth=1,
+            direction=direction,
+            edge_types=types,
+            limit=limit or self.limit,
+            shown=frozenset(self.graph.nodes),
+        )
+
+    def apply_expand(self, q: GraphQuery, sub: Subgraph) -> Expansion:
+        """Merge the result of an ``expand_query``."""
+        node_id = q.seeds[0]
+        before = set(self.graph.nodes)
+        self.graph.merge(sub)
+        added = tuple(n.id for n in sub.nodes if n.id not in before)
+        exhausted = not sub.truncated
+        if exhausted:
+            self._exhausted.add((node_id, q.direction, q.edge_types))
+        total = None if sub.total is None else sub.total - (0 if node_id in q.shown else 1)
+        return Expansion(node_id, added, sub.truncated, total, exhausted)
 
     def expand(
         self,
@@ -81,28 +123,10 @@ class Explorer:
         limit: int | None = None,
     ) -> Expansion:
         """Show the next batch of ``node_id``'s neighbours (at most ``limit`` new nodes)."""
-        types = frozenset(edge_types) if edge_types is not None else None
-        key = (node_id, direction, types)
-        if key in self._exhausted:
+        q = self.expand_query(node_id, direction, edge_types, limit)
+        if q is None:
             return Expansion(node_id, (), False, 0, True)
-        before = set(self.graph.nodes)
-        sub = self.source.query(
-            GraphQuery(
-                seeds=(node_id,),
-                depth=1,
-                direction=direction,
-                edge_types=types,
-                limit=limit or self.limit,
-                shown=frozenset(before),
-            )
-        )
-        self.graph.merge(sub)
-        added = tuple(n.id for n in sub.nodes if n.id not in before)
-        exhausted = not sub.truncated
-        if exhausted:
-            self._exhausted.add(key)
-        total = None if sub.total is None else sub.total - (0 if node_id in before else 1)
-        return Expansion(node_id, added, sub.truncated, total, exhausted)
+        return self.apply_expand(q, self.source.query(q))
 
     def hide(self, node_ids: Iterable[str]) -> None:
         """Remove nodes from the view (not from the source). Hidden nodes can come back, so

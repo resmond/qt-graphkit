@@ -44,7 +44,8 @@ def test_double_click_expands_in_batches_and_reports(widget, qtbot):
     assert len(sig.args[0].added) == 2
     assert widget.status.text() == "Part::Feature::execute: +2, 3 more - double-click again"
     for _ in range(2):
-        widget.sync.node_graph.node_double_clicked.emit(widget.sync.scene_node("hub"))
+        with qtbot.waitSignal(widget.expanded):
+            widget.sync.node_graph.node_double_clicked.emit(widget.sync.scene_node("hub"))
     assert widget.status.text().endswith("all shown") and len(widget.graph) == 6
     widget.expand("hub")
     assert widget.status.text() == "Part::Feature::execute: nothing more to show"
@@ -96,3 +97,62 @@ def test_source_without_types_keeps_the_widgets_types(qtbot):
     qtbot.addWidget(w)
     w.set_source(Bare(Graph()))
     assert w.sync.types is reg
+
+
+class SlowSource:
+    """Wraps a source; each query waits for ``release`` (to test the busy guard) or raises."""
+
+    def __init__(self, inner, fail=False):
+        import threading
+
+        self.inner, self.fail, self.release = inner, fail, threading.Event()
+        self.threads = []
+
+    def describe(self):
+        return self.inner.describe()
+
+    def query(self, q):
+        import threading
+
+        self.threads.append(threading.current_thread().name)
+        self.release.wait(5)
+        if self.fail:
+            raise ConnectionError("database unavailable")
+        return self.inner.query(q)
+
+
+def test_async_runs_off_the_gui_thread_one_at_a_time(qtbot):
+    src = SlowSource(hub_source())
+    w = GraphWidget(src, limit=2)
+    qtbot.addWidget(w)
+    with qtbot.waitSignal(w.loaded):
+        assert w.load_async(["hub"], depth=0)
+        assert w.busy and w.status.text() == "loading..."
+        assert not w.expand_async("hub")  # refused while busy
+        assert w.status.text().startswith("busy")
+        src.release.set()
+    assert not w.busy and src.threads == ["graphkit-query_0"]
+    assert list(w.graph.nodes) == ["hub"] and w.status.text() == "1 node shown"
+
+
+def test_async_failure_is_reported_and_clears_busy(qtbot):
+    src = SlowSource(hub_source(), fail=True)
+    src.release.set()
+    w = GraphWidget(src)
+    qtbot.addWidget(w)
+    with qtbot.waitSignal(w.query_failed) as sig:
+        w.load_async(["hub"])
+    assert "ConnectionError: database unavailable" in sig.args[0]
+    assert not w.busy and w.status.text() == sig.args[0]
+
+
+def test_result_after_a_source_switch_is_dropped(qtbot):
+    slow = SlowSource(hub_source())
+    w = GraphWidget(slow)
+    qtbot.addWidget(w)
+    w.load_async(["hub"])
+    w.set_source(hub_source(callers=1))
+    assert not w.busy
+    with qtbot.assertNotEmitted(w.loaded, wait=200):
+        slow.release.set()
+    assert len(w.graph) == 0

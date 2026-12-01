@@ -5,13 +5,17 @@ Wiring (decision D10: widgets do it, the api facade wraps a widget):
   selection changes    -> the property panel shows the first selected node
   every load / expand  -> the status line says what is shown and what is left
 
-Calls the source synchronously for now (the in-memory source); an async wrapper that keeps
-slow sources off the GUI thread comes with the Neo4j adapter (Phase 1d).
+Threads: ``load``/``expand`` are synchronous (scripts, tests); ``load_async``/``expand_async``
+and the double-click run ``source.query`` on one worker thread and merge the result on the GUI
+thread, so a slow source (Neo4j) never freezes the view. One query runs at a time: a request
+while busy is refused (returns False, says so in the status line). A result that arrives after
+``set_source`` is dropped.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 
 from qt_graphkit._qt import Qt, QtWidgets, Signal
 from qt_graphkit.model import Graph, Subgraph, TypeRegistry
@@ -47,6 +51,10 @@ def describe_expansion(exp: Expansion, label: str) -> str:
 class GraphWidget(QtWidgets.QWidget):
     expanded = Signal(object)  # Expansion
     selection_changed = Signal(list)  # model ids
+    loaded = Signal(object)  # Subgraph (load and load_async)
+    query_failed = Signal(str)  # an async query raised; the message is in the status line
+    busy_changed = Signal(bool)
+    _delivered = Signal(object)  # worker -> GUI thread (queued: emitted from the worker)
 
     def __init__(
         self,
@@ -62,6 +70,10 @@ class GraphWidget(QtWidgets.QWidget):
         self.explorer: Explorer | None = None
         self.properties = PropertyPanel()
         self.status = QtWidgets.QLabel("no source")
+        self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
+        self._generation = 0  # bumped by set_source: older async results are dropped
+        self._busy = False
+        self._delivered.connect(self._deliver)
 
         split = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.sync.node_graph.widget)
@@ -81,6 +93,8 @@ class GraphWidget(QtWidgets.QWidget):
     # ---- source ------------------------------------------------------------------------
     def set_source(self, source: GraphSource) -> None:
         """Show ``source`` from now on; what was shown is cleared. Node types come from it."""
+        self._generation += 1
+        self._set_busy(False)
         self.graph.clear()
         types = source.describe().types
         if types.node_types or types.edge_types:
@@ -97,15 +111,84 @@ class GraphWidget(QtWidgets.QWidget):
     def load(self, seeds: Iterable[str] = (), **kwargs) -> Subgraph:
         """Show a query's result (see Explorer.load for the keyword arguments)."""
         sub = self._need_explorer().load(seeds, **kwargs)
-        self.status.setText(describe_load(sub, len(self.graph)))
+        self._after_load(sub)
         return sub
 
     def expand(self, node_id: str, **kwargs) -> Expansion:
         exp = self._need_explorer().expand(node_id, **kwargs)
+        self._after_expand(exp)
+        return exp
+
+    # ---- async: the source call on the worker, the merge here --------------------------
+    @property
+    def busy(self) -> bool:
+        return self._busy
+
+    def load_async(self, seeds: Iterable[str] = (), **kwargs) -> bool:
+        """As ``load``, off the GUI thread; ``loaded`` fires when shown. False if busy."""
+        ex = self._need_explorer()
+        replace = kwargs.get("replace", True)
+        q = ex.load_query(seeds, **kwargs)
+        return self._submit(
+            "loading", ex, q, lambda sub: self._after_load(ex.apply_load(sub, replace))
+        )
+
+    def expand_async(self, node_id: str, **kwargs) -> bool:
+        """As ``expand``, off the GUI thread; ``expanded`` fires when shown. False if busy."""
+        ex = self._need_explorer()
+        q = ex.expand_query(node_id, **kwargs)
+        if q is None:  # nothing more: no need for the worker
+            self._after_expand(Expansion(node_id, (), False, 0, True))
+            return True
+        label = self.graph.node(node_id).label if node_id in self.graph else node_id
+        return self._submit(
+            f"expanding {label}", ex, q, lambda sub: self._after_expand(ex.apply_expand(q, sub))
+        )
+
+    def _submit(self, what: str, ex: Explorer, q, apply: Callable) -> bool:
+        if self._busy:
+            self.status.setText(f"busy - {self.status.text()}")
+            return False
+        self._set_busy(True)
+        self.status.setText(f"{what}...")
+        generation = self._generation
+
+        def work() -> None:
+            try:
+                result, error = ex.source.query(q), None
+            except Exception as exc:  # noqa: BLE001 - reported in the GUI, not lost
+                result, error = None, exc
+            self._delivered.emit((generation, apply, result, error))
+
+        self._pool.submit(work)
+        return True
+
+    def _deliver(self, payload) -> None:
+        generation, apply, result, error = payload
+        if generation != self._generation:
+            return  # the source changed meanwhile
+        self._set_busy(False)
+        if error is not None:
+            message = f"query failed: {type(error).__name__}: {error}"
+            self.status.setText(message)
+            self.query_failed.emit(message)
+            return
+        apply(result)
+
+    def _set_busy(self, busy: bool) -> None:
+        if busy != self._busy:
+            self._busy = busy
+            self.busy_changed.emit(busy)
+
+    def _after_load(self, sub: Subgraph) -> None:
+        self.status.setText(describe_load(sub, len(self.graph)))
+        self.loaded.emit(sub)
+
+    def _after_expand(self, exp: Expansion) -> None:
+        node_id = exp.node_id
         label = self.graph.node(node_id).label if node_id in self.graph else node_id
         self.status.setText(describe_expansion(exp, label))
         self.expanded.emit(exp)
-        return exp
 
     def hide(self, node_ids: Iterable[str]) -> None:
         self._need_explorer().hide(node_ids)
@@ -126,7 +209,7 @@ class GraphWidget(QtWidgets.QWidget):
     # ---- wiring ------------------------------------------------------------------------
     def _activated(self, node_id: str) -> None:
         if self.explorer is not None:
-            self.expand(node_id)
+            self.expand_async(node_id)
 
     def _selected(self, ids: list[str]) -> None:
         first = next((i for i in ids if i in self.graph), None)
