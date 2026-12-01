@@ -29,6 +29,7 @@ Why: an embeddable console without a Jupyter kernel; plots earn their cost with 
 ## D5. View engine: NodeGraphQt 0.6.44, pinned — 2026-11-26
 Needs `setuptools` on Python ≥ 3.12 (it still imports `distutils`). Kept behind `view/`.
 Revisit after the Phase 1b size test, which also runs QtGraphology (option B in the design doc).
+*Settled by D9 (2026-11-30): option A, NodeGraphQt 0.6.44 stays.*
 
 ## D6. Host bindings — facts, 2026-11-26
 FreeCAD (NUC pixi env): PySide6 6.11.3, Qt 6.11.3, QtPy 2.4.3, Python 3.13.18 — tested.
@@ -56,4 +57,13 @@ QtGraphology could not be measured: neither `main` nor the tag `experiment-2025-
 (circular imports from the 2025 type-hint refactor; a test-only repair of two type-only imports
 then hit runtime re-exports between modules). The view-engine choice (design doc option A, keep
 NodeGraphQt 0.6.44, vs B, revive QtGraphology) is still open; the measurements favour A, since B
-would first need QtGraphology's import structure repaired.
+would first need QtGraphology's import structure repaired. *Decided in D9: option A.*
+
+## D9. View engine: option A, NodeGraphQt 0.6.44 from PyPI — 2026-11-30
+Keep NodeGraphQt 0.6.44 (pinned, D5) as the view engine. QtGraphology stays archived for
+reference only (tag `experiment-2025-05`, branch `archive/2025-experiment`), with a "superseded"
+note in its README; nothing is copied from it without a separate decision (CLAUDE.md rule 6).
+Why: the size test (D8) shows NodeGraphQt is adequate once layout is our own; QtGraphology does
+not import at `main` or at its archive tag, so reviving it (option B) would start with repairing
+its import structure and then maintaining about 17,800 lines. Only `view/` knows the engine, so
+the choice can be revisited later, e.g. from the host evaluation harnesses.
