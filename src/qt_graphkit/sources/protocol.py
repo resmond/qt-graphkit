@@ -20,7 +20,7 @@ from enum import Flag, auto
 from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
-from qt_graphkit.model import Direction, GraphChange, Subgraph, TypeRegistry
+from qt_graphkit.model import Direction, GraphChange, Node, Subgraph, TypeRegistry
 
 # Nodes per query. Set by the Phase 1b size test (2026-11-30, real window, NodeGraphQt 0.6.44):
 # building scene nodes costs ~4 ms each, so 300 nodes appear in ~1.5 s and 1,000 in ~5 s;
@@ -58,6 +58,11 @@ class SourceDescription:
     queries: tuple[QuerySpec, ...] = ()
     # Node type -> properties ``apply`` accepts (ANY for either); empty without APPLY.
     editable: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    # Optional per-node refinement (e.g. FreeCAD: read-only modes, expression-bound values).
+    node_editable: Callable[[Node, str], bool] | None = None
+    # True: call this source only on the GUI thread (in-process hosts such as FreeCAD, whose
+    # documents are not thread-safe); the widget then runs its calls inline.
+    gui_thread: bool = False
 
     def __post_init__(self) -> None:
         editable = {k: frozenset(v) for k, v in dict(self.editable).items()}
@@ -68,6 +73,11 @@ class SourceDescription:
             return False
         props = self.editable.get(node_type, frozenset()) | self.editable.get(ANY, frozenset())
         return ANY in props or prop in props
+
+    def can_edit_node(self, node: Node, prop: str) -> bool:
+        if not self.can_edit(node.type, prop):
+            return False
+        return self.node_editable is None or self.node_editable(node, prop)
 
     def query_spec(self, name: str) -> QuerySpec:
         for q in self.queries:

@@ -123,3 +123,13 @@ delete and is refused), runs in a write transaction that matches elementId and k
 if the node changed meanwhile. `SourceDescription.editable` / `can_edit` tell the view what it
 may offer. The codegraph preset has no `[write]`: its facts are rebuilt on every `cg-load`
 (annotations go through codegraph's annotation files, not the graph).
+
+## D14. Live sources, GUI-thread sources, per-node editability — 2026-11-30
+For Phase 3 (FreeCAD) the widget follows live sources: when a source has
+`Capability.SUBSCRIBE`, `GraphWidget` subscribes and applies each change on the GUI thread
+(`Explorer.follow`): shown nodes are updated or removed, edges between shown nodes follow, new
+nodes appear (`show_new`), unshown nodes stay unshown; events from a previous source are
+dropped. `SourceDescription.gui_thread` marks a source that must only be called on the GUI
+thread (FreeCAD documents are not thread-safe); the widget then calls it inline instead of on
+the worker. `SourceDescription.node_editable` refines `editable` per node (FreeCAD's read-only
+modes and expression-bound properties differ per object); the panel asks `can_edit_node`.

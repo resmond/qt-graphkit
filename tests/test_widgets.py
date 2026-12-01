@@ -112,6 +112,9 @@ class SlowSource:
     def describe(self):
         return self.inner.describe()
 
+    def subscribe(self, listener):
+        return self.inner.subscribe(listener)
+
     def query(self, q):
         import threading
 
@@ -242,6 +245,76 @@ def test_read_only_source_has_no_editable_cells(qtbot):
     src = hub_source()
     desc = src.describe()
     src._description = SourceDescription(desc.name, desc.types, Capability.QUERY)
+    w = GraphWidget(src)
+    qtbot.addWidget(w)
+    w.load(["hub"], depth=0)
+    w.select(["hub"])
+    panel = w.properties
+    assert not panel.item(panel.row_of("file"), 1).flags() & Qt.ItemFlag.ItemIsEditable
+
+
+# ---- live sources ------------------------------------------------------------------------
+def live_widget(qtbot, **kwargs):
+    src = hub_source()
+    w = GraphWidget(src, **kwargs)
+    qtbot.addWidget(w)
+    w.load(["hub", "c0"], depth=0)
+    return src, w
+
+
+def test_live_changes_follow_on_screen(qtbot):
+    src, w = live_widget(qtbot)
+    g = src.graph  # the source's own graph: its changes are the source's events
+    with qtbot.waitSignal(w.followed):
+        g.add_node(Node("new", "Function", "newcaller"))
+        g.add_edge(Edge("en", "CALLS", "new", "hub"))
+    assert "new" in w.graph and "en" in w.graph.edges  # new node shown, edge between shown
+    with qtbot.waitSignal(w.followed):
+        g.add_node(Node("hub", "Function", "Renamed::execute", {"file": "x.cpp"}))
+    assert w.graph.node("hub").label == "Renamed::execute"
+    with qtbot.waitSignal(w.followed):
+        g.remove_node("c0")
+    assert "c0" not in w.graph and "c1" not in w.graph  # unshown nodes stay unshown
+
+
+def test_follow_shows_the_selected_nodes_new_values(qtbot):
+    src, w = live_widget(qtbot)
+    w.select(["hub"])
+    with qtbot.waitSignal(w.followed):
+        src.graph.update_node("hub", file="moved.cpp")
+    assert dict(w.properties.rows())["file"] == "moved.cpp"
+
+
+def test_events_from_a_previous_source_are_ignored(qtbot):
+    src, w = live_widget(qtbot)
+    w.set_source(hub_source(callers=1))
+    with qtbot.assertNotEmitted(w.followed, wait=100):
+        src.graph.add_node(Node("late", "Function"))
+
+
+def test_gui_thread_sources_run_inline(qtbot):
+    import threading
+    from dataclasses import replace
+
+    src = hub_source()
+    calls = []
+    query = src.query
+    src.query = lambda q: (calls.append(threading.current_thread().name), query(q))[1]
+    src._description = replace(src.describe(), gui_thread=True)
+    w = GraphWidget(src)
+    qtbot.addWidget(w)
+    assert w.load_async(["hub"], depth=0)
+    assert not w.busy and list(w.graph.nodes) == ["hub"]  # done before returning
+    assert calls == [threading.main_thread().name]
+
+
+def test_per_node_editability(qtbot):
+    from dataclasses import replace
+
+    from qt_graphkit._qt import Qt
+
+    src = hub_source()
+    src._description = replace(src.describe(), node_editable=lambda node, prop: node.id != "hub")
     w = GraphWidget(src)
     qtbot.addWidget(w)
     w.load(["hub"], depth=0)

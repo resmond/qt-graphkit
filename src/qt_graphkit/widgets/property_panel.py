@@ -1,7 +1,7 @@
 """Property panel: the selected node's id, type, label and properties.
 
 Values are read-only unless the source accepts edits to that property
-(``SourceDescription.can_edit``, set by ``GraphWidget``). An edited cell is parsed to the type
+(``SourceDescription.can_edit_node``, set by ``GraphWidget``). An edited cell is parsed to the type
 the value had (bool, int, float, str; lists stay read-only) and offered as ``edit_requested``;
 the widget writes it back and redisplays the node, so a refused edit shows the old value again.
 """
@@ -49,11 +49,11 @@ class PropertyPanel(QtWidgets.QTableWidget):
             | QtWidgets.QAbstractItemView.EditTrigger.EditKeyPressed
         )
         self.node: Node | None = None
-        self.can_edit: Callable[[str, str], bool] = lambda node_type, prop: False
+        self.can_edit: Callable[[Node, str], bool] = lambda node, prop: False
         self._filling = False
         self.itemChanged.connect(self._changed)
 
-    def set_can_edit(self, can_edit: Callable[[str, str], bool]) -> None:
+    def set_can_edit(self, can_edit: Callable[[Node, str], bool]) -> None:
         self.can_edit = can_edit
         self.show_node(self.node)
 
@@ -63,7 +63,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
             node is not None
             and prop not in FIXED
             and isinstance(node.properties.get(prop), EDITABLE_TYPES)
-            and self.can_edit(node.type, prop)
+            and self.can_edit(node, prop)
         )
 
     def show_node(self, node: Node | None) -> None:

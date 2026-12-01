@@ -8,9 +8,12 @@ Wiring (decision D10: widgets do it, the api facade wraps a widget):
 
 Threads: ``load``/``expand`` are synchronous (scripts, tests); ``load_async``/``expand_async``
 and the double-click run ``source.query`` on one worker thread and merge the result on the GUI
-thread, so a slow source (Neo4j) never freezes the view. One query runs at a time: a request
-while busy is refused (returns False, says so in the status line). A result that arrives after
-``set_source`` is dropped.
+thread, so a slow source (Neo4j) never freezes the view. A source that must stay on the GUI
+thread (``SourceDescription.gui_thread``, e.g. FreeCAD) is called inline instead.
+Live sources (``Capability.SUBSCRIBE``) are followed: their change events, from any thread,
+are applied on the GUI thread to what is shown (``Explorer.follow``).
+One query runs at a time: a request while busy is refused (returns False, says so in the
+status line). A result that arrives after ``set_source`` is dropped.
 """
 
 from __future__ import annotations
@@ -20,7 +23,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 from qt_graphkit._qt import Qt, QtWidgets, Signal
 from qt_graphkit.model import Graph, Subgraph, TypeRegistry
-from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, Explorer, GraphEdit, GraphSource
+from qt_graphkit.sources import (
+    DEFAULT_LIMIT,
+    Capability,
+    Expansion,
+    Explorer,
+    GraphEdit,
+    GraphSource,
+    NotSupported,
+)
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
@@ -57,6 +68,8 @@ class GraphWidget(QtWidgets.QWidget):
     busy_changed = Signal(bool)
     edited = Signal(object)  # Node, after the source accepted an edit
     _delivered = Signal(object)  # worker -> GUI thread (queued: emitted from the worker)
+    _changed = Signal(object, object)  # (generation, GraphChange) from a source's listener
+    followed = Signal(object)  # GraphChange from a live source, after it is shown
 
     def __init__(
         self,
@@ -76,6 +89,9 @@ class GraphWidget(QtWidgets.QWidget):
         self._generation = 0  # bumped by set_source: older async results are dropped
         self._busy = False
         self._delivered.connect(self._deliver)
+        self._changed.connect(self._follow, Qt.ConnectionType.QueuedConnection)
+        self._unsubscribe = None
+        self.show_new = True  # live sources: show nodes the source gains
 
         split = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.sync.node_graph.widget)
@@ -99,13 +115,25 @@ class GraphWidget(QtWidgets.QWidget):
         """Show ``source`` from now on; what was shown is cleared. Node types come from it."""
         self._generation += 1
         self._set_busy(False)
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
         self.graph.clear()
         types = source.describe().types
         if types.node_types or types.edge_types:
             self.sync.types = types
         self.explorer = Explorer(source, self.graph, self.limit)
-        self.properties.set_can_edit(source.describe().can_edit)
-        self.status.setText(f"source: {source.describe().name}")
+        desc = source.describe()
+        self.properties.set_can_edit(desc.can_edit_node)
+        if Capability.SUBSCRIBE in desc.capabilities:
+            generation = self._generation
+            try:
+                self._unsubscribe = source.subscribe(
+                    lambda change: self._changed.emit(generation, change)
+                )
+            except NotSupported:
+                self._unsubscribe = None
+        self.status.setText(f"source: {desc.name}")
 
     def _need_explorer(self) -> Explorer:
         if self.explorer is None:
@@ -179,6 +207,13 @@ class GraphWidget(QtWidgets.QWidget):
         self._set_busy(True)
         self.status.setText(f"{what}...")
         generation = self._generation
+        if self.explorer is not None and self.explorer.source.describe().gui_thread:
+            try:
+                result, error = call(), None
+            except Exception as exc:  # noqa: BLE001 - reported in the GUI, not lost
+                result, error = None, exc
+            self._deliver((generation, apply, result, error, on_error))
+            return True
 
         def work() -> None:
             try:
@@ -208,6 +243,15 @@ class GraphWidget(QtWidgets.QWidget):
         if busy != self._busy:
             self._busy = busy
             self.busy_changed.emit(busy)
+
+    def _follow(self, generation: int, change) -> None:
+        if generation != self._generation or self.explorer is None:
+            return  # an event from a source that is no longer shown
+        self.explorer.follow(change, self.show_new)
+        node = self.properties.node
+        if node is not None and node.id in self.graph and self.graph.node(node.id) != node:
+            self.properties.show_node(self.graph.node(node.id))
+        self.followed.emit(change)
 
     def _edit_requested(self, node_id: str, prop: str, value) -> None:
         if not self.apply_async(GraphEdit(node_id, {prop: value})):

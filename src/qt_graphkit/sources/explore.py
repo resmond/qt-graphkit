@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from qt_graphkit.model import Direction, Graph, Node, Subgraph
+from qt_graphkit.model import Direction, Graph, GraphChange, Node, Subgraph
 from qt_graphkit.sources.protocol import DEFAULT_LIMIT, GraphEdit, GraphQuery, GraphSource
 
 
@@ -138,6 +138,31 @@ class Explorer:
         if edit.node_id not in self.graph:
             return None
         return self.graph.update_node(edit.node_id, **edit.properties)
+
+    def follow(self, change: GraphChange, show_new: bool = True) -> None:
+        """Apply a change the source reported (``subscribe``) to what is shown: shown nodes are
+        updated or removed, edges between shown nodes follow, and new nodes appear
+        (``show_new``). Nodes that are not shown stay unshown."""
+        g = self.graph
+        with g.batch():
+            for edge_id in change.removed_edges:
+                if edge_id in g.edges:
+                    g.remove_edge(edge_id)
+            for node_id in change.removed_nodes:
+                if node_id in g:
+                    g.remove_node(node_id)
+            for node in change.updated_nodes:
+                if node.id in g and g.node(node.id) != node:
+                    g.add_node(node)
+            if show_new:
+                for node in change.added_nodes:
+                    if node.id not in g:
+                        g.add_node(node)
+            for edge in change.added_edges:
+                if edge.source in g and edge.target in g and g.edges.get(edge.id) != edge:
+                    g.add_edge(edge)
+        if change.removed_nodes or change.added_nodes:
+            self._exhausted.clear()
 
     def hide(self, node_ids: Iterable[str]) -> None:
         """Remove nodes from the view (not from the source). Hidden nodes can come back, so
