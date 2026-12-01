@@ -13,9 +13,17 @@ when its last edge goes.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
 
-from qt_graphkit.model import Edge, Graph, GraphChange, Node, NodeType, PortDirection, TypeRegistry
+from qt_graphkit.model import (
+    Edge,
+    Graph,
+    GraphChange,
+    Node,
+    NodeType,
+    PortDirection,
+    TypeRegistry,
+    layered_layout,
+)
 from qt_graphkit.view._engine import NodeGraphQt
 
 IDENTIFIER = "qt_graphkit"
@@ -105,12 +113,21 @@ class ViewSync:
         for edge in change.added_edges:
             self._add_edge(edge)
         if added and self.auto_layout:
-            self.layout(added)
+            self.layout()  # whole graph: fast, and new nodes find their place among the old
 
-    def layout(self, nodes: Iterable[GraphkitNode] | None = None) -> None:
-        nodes = list(nodes) if nodes is not None else list(self._scene.values())
-        if nodes:
-            self.node_graph.auto_layout_nodes(nodes=nodes)
+    def layout(self) -> None:
+        """Lay out every node with the layered layout (model.layout), using the drawn node
+        sizes. NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically
+        and writes its undo stack."""
+        items = {mid: scene.view for mid, scene in self._scene.items()}
+        positions = layered_layout(
+            items,
+            ((e.source, e.target) for e in self.graph.edges.values()),
+            size=lambda mid: (items[mid].width, items[mid].height),
+        )
+        for mid, (x, y) in positions.items():
+            # set_pos() pushes onto the undo stack; display must not.
+            self._scene[mid].set_property("pos", [x, y], push_undo=False)
 
     def close(self) -> None:
         self._unsubscribe()
