@@ -105,3 +105,32 @@ def test_auto_layout_places_new_nodes(graph):
     positions = {tuple(n.pos()) for n in sync.node_graph.all_nodes()}
     assert len(positions) == 2  # laid out, not stacked on one spot
     sync.apply(GraphChange())  # empty change is a no-op
+
+
+def test_double_click_reports_the_model_id(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    got = []
+    stop = sync.on_node_activated(got.append)
+    sync.node_graph.node_double_clicked.emit(sync.scene_node("pad"))
+    stop()
+    sync.node_graph.node_double_clicked.emit(sync.scene_node("extrude"))
+    assert got == ["pad"]
+
+
+def test_double_click_expands_through_an_explorer(qapp):
+    from qt_graphkit.sources import Explorer, InMemorySource
+
+    src_graph = Graph()
+    for i in ["hub", "a", "b", "c"]:
+        src_graph.add_node(Node(i, "Class"))
+    for i in ["a", "b", "c"]:
+        src_graph.add_edge(Edge(f"{i}-hub", "CALLS", i, "hub"))
+    ex = Explorer(InMemorySource(src_graph), limit=2)
+    ex.load(["hub"], depth=0)
+    sync = ViewSync(ex.graph, TYPES)
+    sync.on_node_activated(lambda node_id: ex.expand(node_id))
+    assert len(sync.node_graph.all_nodes()) == 1
+    sync.node_graph.node_double_clicked.emit(sync.scene_node("hub"))
+    assert len(sync.node_graph.all_nodes()) == 3  # first batch of 2
+    sync.node_graph.node_double_clicked.emit(sync.scene_node("hub"))
+    assert len(sync.node_graph.all_nodes()) == 4 and sync.connection_count() == 3

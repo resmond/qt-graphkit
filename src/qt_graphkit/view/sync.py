@@ -13,6 +13,7 @@ when its last edge goes.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 
 from qt_graphkit.model import (
     Edge,
@@ -100,6 +101,18 @@ class ViewSync:
 
     def connection_count(self) -> int:
         return len(self._pair_count)
+
+    def on_node_activated(self, callback: Callable[[str], None]) -> Callable[[], None]:
+        """Call ``callback(model_id)`` when a node is double-clicked (e.g. to expand it).
+        Returns a function that disconnects it."""
+
+        def relay(scene_node) -> None:
+            model_id = self._model_of.get(scene_node.id)
+            if model_id is not None:
+                callback(model_id)
+
+        self.node_graph.node_double_clicked.connect(relay)
+        return lambda: self.node_graph.node_double_clicked.disconnect(relay)
 
     # ---- applying changes --------------------------------------------------------------
     def apply(self, change: GraphChange) -> None:

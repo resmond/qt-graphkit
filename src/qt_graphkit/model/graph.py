@@ -51,6 +51,7 @@ class Subgraph:
     edges: tuple[Edge, ...] = ()
     truncated: bool = False  # the query's limit cut the result short
     note: str = ""  # e.g. "limit 300 reached; 1,204 callers in total"
+    total: int | None = None  # candidates the query matched, when the source knows it
 
 
 @dataclass

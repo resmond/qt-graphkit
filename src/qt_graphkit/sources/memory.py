@@ -44,36 +44,49 @@ class InMemorySource:
         def wanted(node_id: str) -> bool:
             return q.node_types is None or g.node(node_id).type in q.node_types
 
-        # Breadth-first from the seeds; stop at the limit. Truncated = a wanted node was
-        # still waiting when the limit was reached.
+        # Breadth-first from the seeds; stop at the limit. Nodes in q.shown are on screen
+        # already: walked through, but neither returned nor counted (seeds always return).
+        # Truncated = a new, wanted node was still waiting when the limit was reached.
         picked: dict[str, None] = {}
+        seen: set[str] = set()
+        candidates: set[str] = set()
         queue = deque((s, 0) for s in q.seeds if wanted(s))
         truncated = False
+        counted = 0
         while queue:
             node_id, depth = queue.popleft()
-            if node_id in picked:
+            if node_id in seen:
                 continue
-            if len(picked) >= q.limit:
-                truncated = True
-                break
-            picked[node_id] = None
+            seen.add(node_id)
+            if node_id in q.shown:
+                if depth == 0:
+                    picked[node_id] = None  # a shown seed comes back for its edges, uncounted
+            else:
+                candidates.add(node_id)
+                if counted >= q.limit:
+                    truncated = True
+                else:
+                    picked[node_id] = None
+                    counted += 1
             if depth < q.depth:
                 queue.extend(
                     (n, depth + 1)
                     for n in g.neighbors(node_id, q.direction, q.edge_types)
-                    if n not in picked and wanted(n)
+                    if n not in seen and wanted(n)
                 )
 
         ids = set(picked)
+        on_screen = ids | q.shown
         edges = tuple(
             e
             for e in g.edges.values()
-            if e.source in ids
-            and e.target in ids
+            if (e.source in ids or e.target in ids)
+            and e.source in on_screen
+            and e.target in on_screen
             and (q.edge_types is None or e.type in q.edge_types)
         )
-        note = f"limit {q.limit} reached" if truncated else ""
-        return Subgraph(tuple(g.node(i) for i in picked), edges, truncated, note)
+        note = f"limit {q.limit} reached; {len(candidates)} in total" if truncated else ""
+        return Subgraph(tuple(g.node(i) for i in picked), edges, truncated, note, len(candidates))
 
     def subscribe(self, listener: Callable[[GraphChange], None]) -> Unsubscribe:
         return self.graph.subscribe(listener)

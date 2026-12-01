@@ -69,6 +69,11 @@ class GraphQuery:
 
     ``limit`` bounds the number of nodes returned; a source that stops at the limit sets
     ``Subgraph.truncated``.
+
+    ``shown`` names nodes the view already displays (expand-on-demand): the source does not
+    return them again or count them against the limit, but does return edges between them and
+    the nodes it returns, so a new neighbour connects to what is on screen. Expanding the same
+    node again with the grown ``shown`` set therefore returns the next batch.
     """
 
     seeds: tuple[str, ...] = ()
@@ -79,9 +84,11 @@ class GraphQuery:
     named: str | None = None
     params: Mapping[str, Any] = field(default_factory=dict)
     limit: int = DEFAULT_LIMIT
+    shown: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
+        object.__setattr__(self, "shown", frozenset(self.shown))
         if self.limit < 1:
             raise ValueError("limit must be at least 1")
         if self.depth < 0:
