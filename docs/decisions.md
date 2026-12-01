@@ -37,3 +37,23 @@ the plan is to contribute fixes upstream and test on a real machine.
 
 ## D7. Python support
 `requires-python >= 3.11` (keeps Debian 12 LinuxCNC hosts possible); development on 3.13.
+
+## D8. Size test and default query limit — 2026-11-30
+Real window (NUC, Wayland), NodeGraphQt 0.6.44, 3-ary tree, `scripts/size_test.py`:
+
+| Nodes | Build | Layout | First paint | Repaint, fit all | Repaint, 100% |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 0.47 s | 0.10 s | 0.04 s | 12 ms | 11 ms |
+| 1,000 | 4.11 s | 0.81 s | 0.22 s | 33 ms | 11 ms |
+| 5,000 | 23.4 s | 11.5 s | 0.97 s | 817 ms | 14 ms |
+
+Decided: `DEFAULT_LIMIT = 300` nodes per query (about 1.5 s to appear), about 1,000 at most until
+the view has level of detail. Why: creating a NodeGraphQt node item costs about 4 ms; at 100% zoom
+repaints stay near 11 ms at every size, but zoomed out to fit 5,000 nodes a repaint takes 0.8 s.
+Layout uses `model.layered_layout` (NodeGraphQt's auto-layout took 75 s for 2,000 nodes).
+
+QtGraphology could not be measured: neither `main` nor the tag `experiment-2025-05` imports
+(circular imports from the 2025 type-hint refactor; a test-only repair of two type-only imports
+then hit runtime re-exports between modules). The view-engine choice (design doc option A, keep
+NodeGraphQt 0.6.44, vs B, revive QtGraphology) is still open; the measurements favour A, since B
+would first need QtGraphology's import structure repaired.

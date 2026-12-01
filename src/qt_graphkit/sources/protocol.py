@@ -22,7 +22,11 @@ from typing import Any, Protocol, runtime_checkable
 
 from qt_graphkit.model import Direction, GraphChange, Subgraph, TypeRegistry
 
-DEFAULT_LIMIT = 300  # nodes per query until the Phase 1b size test sets the real default
+# Nodes per query. Set by the Phase 1b size test (2026-11-30, real window, NodeGraphQt 0.6.44):
+# building scene nodes costs ~4 ms each, so 300 nodes appear in ~1.5 s and 1,000 in ~5 s;
+# repaints stay ~11 ms at 100% zoom, but zoomed out to fit all, 5,000 nodes take 0.8 s per
+# repaint. Keep queries at 300 by default and ~1,000 at most until the view has level of detail.
+DEFAULT_LIMIT = 300
 
 
 class Capability(Flag):
