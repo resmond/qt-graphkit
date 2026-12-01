@@ -82,7 +82,7 @@ class GraphWidget(QtWidgets.QWidget):
         split.setStretchFactor(1, 1)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(split)
+        layout.addWidget(split, 1)  # the scene takes the height; the status line one row
         layout.addWidget(self.status)
 
         self.sync.on_node_activated(self._activated)

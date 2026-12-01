@@ -74,6 +74,10 @@ class ViewSync:
         self.graph = graph
         self.types = types or TypeRegistry()
         self.node_graph = node_graph or NodeGraphQt.NodeGraph()
+        # Code graphs have cycles (recursion, mutual calls). NodeGraphQt's acyclic mode drops
+        # cycle-closing edges, and its check (no visited set) never returns once the graph
+        # downstream already has a cycle, so it is off for every graph we show.
+        self.node_graph.set_acyclic(False)
         if NODE_TYPE not in self.node_graph.registered_nodes():
             self.node_graph.register_node(GraphkitNode)
         self.auto_layout = auto_layout

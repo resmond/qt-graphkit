@@ -134,3 +134,17 @@ def test_double_click_expands_through_an_explorer(qapp):
     assert len(sync.node_graph.all_nodes()) == 3  # first batch of 2
     sync.node_graph.node_double_clicked.emit(sync.scene_node("hub"))
     assert len(sync.node_graph.all_nodes()) == 4 and sync.connection_count() == 3
+
+
+def test_cycles_and_self_loops_are_shown(qapp):
+    """Recursion is normal in call graphs. With NodeGraphQt's acyclic mode on, connecting into
+    an existing cycle (here b <-> c, then a -> b) never returned: it hung the live app."""
+    g = Graph()
+    for n in "abcf":
+        g.add_node(Node(n, "Class", n))
+    sync = ViewSync(g, TYPES, auto_layout=False)
+    pairs = ["bc", "cb", "ab", "ca", "ff"]
+    with g.batch():
+        for k, (s, t) in enumerate(pairs):
+            g.add_edge(Edge(f"e{k}", "CALLS", s, t))
+    assert all(connected(sync, s, t) for s, t in pairs)

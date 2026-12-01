@@ -97,3 +97,10 @@ the source call on a single worker thread and merges on the GUI thread (double-c
 that arrives after `set_source` is dropped. Synchronous `load`/`expand` remain for scripts and the
 `Graphkit` facade, so a script reads its results on the next line. The password never enters the
 repo: the source takes `auth` as a pair or a callable (the app reads it from a local command).
+
+## D12. NodeGraphQt acyclic mode off — 2026-11-30
+`ViewSync` calls `set_acyclic(False)` on every NodeGraph it drives. Why: code graphs have cycles
+(recursion, mutual calls). In acyclic mode NodeGraphQt drops cycle-closing edges, and its check
+(`NodeViewer.acyclic_check`, no visited set) never returns when the nodes downstream of a new
+edge already form a cycle. That hung the app on its first live codegraph query
+(`PartDesign::FeatureExtrude`'s callers); `test_cycles_and_self_loops_are_shown` reproduces it.
