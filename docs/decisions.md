@@ -104,3 +104,22 @@ repo: the source takes `auth` as a pair or a callable (the app reads it from a l
 (`NodeViewer.acyclic_check`, no visited set) never returns when the nodes downstream of a new
 edge already form a cycle. That hung the app on its first live codegraph query
 (`PartDesign::FeatureExtrude`'s callers); `test_cycles_and_self_loops_are_shown` reproduces it.
+
+## D13. Neo4j mapping files (TOML) and two-key write-back — 2026-11-30
+A `Neo4jMapping` can be a file (`qt-graphkit/neo4j-mapping/1`, read by
+`sources/mapping_file.py`): labels (key, display property, colour), relationships mapped to edge
+types, excluded labels, hidden properties, named Cypher queries, and an optional `[write]`
+table. TOML because Python reads it without a dependency, multi-line Cypher fits in `'''`
+strings, and the app's sources config is already TOML. Unknown keys, unused or reserved query
+parameters, queries that do not return column `n`, and write rules on a key or an unmapped
+label are errors that name their place. codegraph's preset is now such a file
+(`presets/codegraph.toml`, generated from the Python preset and checked equal), so the format
+is used by the one mapping we depend on daily.
+Write-back takes two keys: the mapping lists the properties that may be set per label (never
+the key), and the source is opened `writable=True` (the app: `write = true` in the local
+config). Otherwise `apply` raises `NotSupported` and the panel shows no editable cells. An edit
+is checked before anything is sent (allowed property, a value Neo4j can store; `None` would
+delete and is refused), runs in a write transaction that matches elementId and key, and fails
+if the node changed meanwhile. `SourceDescription.editable` / `can_edit` tell the view what it
+may offer. The codegraph preset has no `[write]`: its facts are rebuilt on every `cg-load`
+(annotations go through codegraph's annotation files, not the graph).

@@ -5,6 +5,7 @@ import pytest
 from qt_graphkit.model import Edge, Graph, Node, NodeType, TypeRegistry
 from qt_graphkit.sources import InMemorySource, SourceDescription
 from qt_graphkit.widgets import GraphWidget, PropertyPanel, describe_expansion, describe_load
+from qt_graphkit.widgets.property_panel import parse_like
 
 
 def hub_source(callers=5):
@@ -156,3 +157,94 @@ def test_result_after_a_source_switch_is_dropped(qtbot):
     with qtbot.assertNotEmitted(w.loaded, wait=200):
         slow.release.set()
     assert len(w.graph) == 0
+
+
+# ---- editing -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "old,text,new",
+    [(True, "no", False), (1, " 42 ", 42), (1.0, "2.5", 2.5), ("a", " b ", " b ")],
+)
+def test_parse_like(old, text, new):
+    assert parse_like(old, text) == new and type(parse_like(old, text)) is type(new)
+
+
+def test_parse_like_refuses():
+    with pytest.raises(ValueError):
+        parse_like(1, "x")
+    with pytest.raises(ValueError):
+        parse_like(True, "maybe")
+
+
+def edit_cell(widget, prop, text):
+    panel = widget.properties
+    panel.item(panel.row_of(prop), 1).setText(text)  # as committing an edit in the cell does
+
+
+def test_editable_cells_follow_the_source(widget):
+    widget.load(["hub"], depth=0)
+    widget.select(["hub"])
+    panel = widget.properties
+    flags = {k: panel.item(panel.row_of(k), 1).flags() for k in ("id", "label", "file")}
+    from qt_graphkit._qt import Qt
+
+    assert flags["file"] & Qt.ItemFlag.ItemIsEditable
+    assert not flags["id"] & Qt.ItemFlag.ItemIsEditable
+    assert not flags["label"] & Qt.ItemFlag.ItemIsEditable
+
+
+def test_edit_in_the_panel_is_written_back_off_thread(widget, qtbot):
+    widget.load(["hub"], depth=0)
+    widget.select(["hub"])
+    with qtbot.waitSignal(widget.edited) as sig:
+        edit_cell(widget, "file", "FeaturePartCommon.cpp")
+    assert sig.args[0].properties["file"] == "FeaturePartCommon.cpp"
+    assert widget.explorer.source.graph.node("hub").properties["file"] == "FeaturePartCommon.cpp"
+    assert dict(widget.properties.rows())["file"] == "FeaturePartCommon.cpp"
+    assert widget.status.text() == "Part::Feature::execute: file written"
+
+
+def test_a_value_of_the_wrong_type_is_not_sent(qtbot):
+    g = Graph()
+    g.add_node(Node("f", "Function", "f", {"lines": 10}))
+    w = GraphWidget(InMemorySource(g))
+    qtbot.addWidget(w)
+    w.load(["f"], depth=0)
+    w.select(["f"])
+    with qtbot.assertNotEmitted(w.properties.edit_requested):
+        edit_cell(w, "lines", "ten")
+    assert w.status.text().startswith("lines: invalid literal")
+    assert dict(w.properties.rows())["lines"] == "10"
+
+
+def test_refused_edit_shows_the_old_value(qtbot):
+    class Refusing(InMemorySource):
+        def apply(self, edit):
+            raise PermissionError("no")
+
+    g = Graph()
+    g.add_node(Node("f", "Function", "f", {"file": "a.cpp"}))
+    w = GraphWidget(Refusing(g))
+    qtbot.addWidget(w)
+    w.load(["f"], depth=0)
+    w.select(["f"])
+    with qtbot.waitSignal(w.query_failed) as sig:
+        edit_cell(w, "file", "b.cpp")
+    assert "PermissionError: no" in sig.args[0]
+    assert dict(w.properties.rows())["file"] == "a.cpp" and not w.busy
+
+
+def test_read_only_source_has_no_editable_cells(qtbot):
+    from qt_graphkit._qt import Qt
+    from qt_graphkit.sources import Capability
+
+    src = hub_source()
+    desc = src.describe()
+    src._description = SourceDescription(desc.name, desc.types, Capability.QUERY)
+    w = GraphWidget(src)
+    qtbot.addWidget(w)
+    w.load(["hub"], depth=0)
+    w.select(["hub"])
+    panel = w.properties
+    assert not panel.item(panel.row_of("file"), 1).flags() & Qt.ItemFlag.ItemIsEditable

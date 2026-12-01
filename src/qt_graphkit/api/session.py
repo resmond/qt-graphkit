@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 
 from qt_graphkit.model import Direction, Graph, GraphChange, Node, TypeRegistry
-from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, GraphSource
+from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 from qt_graphkit.widgets import GraphWidget
 
 
@@ -82,6 +82,12 @@ class Graphkit:
         limit: int | None = None,
     ) -> Expansion:
         return self.widget.expand(node_id, direction=direction, edge_types=types, limit=limit)
+
+    def set(self, node_id: str, **properties) -> Node:
+        """Write properties back to the source (where it allows them) and show them."""
+        if node_id not in self.graph:
+            raise KeyError(f"{node_id!r} is not shown")
+        return self.widget.apply(GraphEdit(node_id, properties))
 
     def hide(self, *node_ids: str) -> None:
         self.widget.hide(node_ids)

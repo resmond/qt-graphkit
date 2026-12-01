@@ -6,8 +6,9 @@ Adapters that need a host's own modules (FreeCAD, hal, linuxcnc) live in the plu
 """
 
 from qt_graphkit.sources.explore import Expansion, Explorer
+from qt_graphkit.sources.mapping_file import MappingError, load_mapping
 from qt_graphkit.sources.memory import InMemorySource
-from qt_graphkit.sources.neo4j import LabelMap, NamedQuery, Neo4jMapping, Neo4jSource
+from qt_graphkit.sources.neo4j import EdgeMap, LabelMap, NamedQuery, Neo4jMapping, Neo4jSource
 from qt_graphkit.sources.protocol import (
     DEFAULT_LIMIT,
     Capability,
@@ -28,10 +29,13 @@ __all__ = [
     "GraphQuery",
     "GraphSource",
     "InMemorySource",
+    "EdgeMap",
     "LabelMap",
+    "MappingError",
     "NamedQuery",
     "Neo4jMapping",
     "Neo4jSource",
+    "load_mapping",
     "NotSupported",
     "QuerySpec",
     "SourceDescription",

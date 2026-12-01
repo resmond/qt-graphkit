@@ -56,3 +56,12 @@ def test_wraps_an_existing_widget(qtbot):
     w = GraphWidget()
     qtbot.addWidget(w)
     assert Graphkit(widget=w).widget is w
+
+
+def test_set_writes_back_and_shows(gk):
+    gk.show("pad")
+    node = gk.set("pad", note="checked")
+    assert node.properties["note"] == "checked" and gk.node("pad").properties["note"] == "checked"
+    assert gk.widget.explorer.source.graph.node("pad").properties["note"] == "checked"
+    with pytest.raises(KeyError, match="not shown"):
+        gk.set("exec", note="x")  # in the source, but not on screen

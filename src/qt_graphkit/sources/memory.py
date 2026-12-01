@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 from qt_graphkit.model import Graph, GraphChange, Subgraph, TypeRegistry
 from qt_graphkit.sources.protocol import (
+    ANY,
     Capability,
     GraphEdit,
     GraphQuery,
@@ -28,6 +29,7 @@ class InMemorySource:
             name=name,
             types=types or TypeRegistry(),
             capabilities=Capability.QUERY | Capability.SUBSCRIBE | Capability.APPLY,
+            editable={ANY: {ANY}},
         )
 
     def describe(self) -> SourceDescription:

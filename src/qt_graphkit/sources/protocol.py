@@ -8,8 +8,8 @@ Four operations:
 
 Sources without live changes or write-back report it in ``capabilities`` and raise
 ``NotSupported`` if asked anyway, so the view can disable those features up front.
-Threading is not this module's concern: a source is called synchronously here; running it
-off the GUI thread is done by a wrapper (Phase 1d).
+Threading is not this module's concern: a source is called synchronously here; ``GraphWidget``
+runs it off the GUI thread.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from qt_graphkit.model import Direction, GraphChange, Subgraph, TypeRegistry
 # repaints stay ~11 ms at 100% zoom, but zoomed out to fit all, 5,000 nodes take 0.8 s per
 # repaint. Keep queries at 300 by default and ~1,000 at most until the view has level of detail.
 DEFAULT_LIMIT = 300
+ANY = "*"  # in SourceDescription.editable: any node type, or any property
 
 
 class Capability(Flag):
@@ -55,6 +56,18 @@ class SourceDescription:
     types: TypeRegistry
     capabilities: Capability = Capability.QUERY
     queries: tuple[QuerySpec, ...] = ()
+    # Node type -> properties ``apply`` accepts (ANY for either); empty without APPLY.
+    editable: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        editable = {k: frozenset(v) for k, v in dict(self.editable).items()}
+        object.__setattr__(self, "editable", MappingProxyType(editable))
+
+    def can_edit(self, node_type: str, prop: str) -> bool:
+        if Capability.APPLY not in self.capabilities:
+            return False
+        props = self.editable.get(node_type, frozenset()) | self.editable.get(ANY, frozenset())
+        return ANY in props or prop in props
 
     def query_spec(self, name: str) -> QuerySpec:
         for q in self.queries:

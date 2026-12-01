@@ -6,7 +6,24 @@ codegraph in Neo4j first, then other Neo4j content, FreeCAD's parametric object 
 a hybrid CAD/CAM graph shared live between FreeCAD and LinuxCNC. Hosts embed the same widget:
 the standalone app [qt-graphkit-app](https://github.com/resmond/qt-graphkit-app), then FreeCAD and LinuxCNC plug-ins.
 
-Status: Phase 1a skeleton. Design and task list: see `docs/decisions.md`.
+Status: Phase 2. Sources: in-memory, and any Neo4j database through a mapping file (labels and
+relationships to node and edge types, named Cypher queries, opt-in write-back); codegraph's
+mapping ships as a preset. Decisions: `docs/decisions.md`.
+
+## Browsing a Neo4j database
+
+```python
+from qt_graphkit.api import Graphkit
+from qt_graphkit.sources import Neo4jSource, load_mapping
+
+mapping = load_mapping("examples/mappings/movies.toml")      # format: sources/mapping_file.py
+gk = Graphkit(source=Neo4jSource("bolt://localhost:7687", ("neo4j", password), mapping))
+gk.query("person", name="Keanu Reeves"); gk.expand("Person:Keanu Reeves")
+```
+
+Read-only unless the mapping's `[write]` table lists a property and the source is opened with
+`writable=True`; then `gk.set("Person:Keanu Reeves", born=1964)` or an edit in the property
+panel writes it back (`pip install qt-graphkit[neo4j]` for the driver).
 
 ## Development
 

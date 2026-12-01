@@ -14,8 +14,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from qt_graphkit.model import Direction, Graph, Subgraph
-from qt_graphkit.sources.protocol import DEFAULT_LIMIT, GraphQuery, GraphSource
+from qt_graphkit.model import Direction, Graph, Node, Subgraph
+from qt_graphkit.sources.protocol import DEFAULT_LIMIT, GraphEdit, GraphQuery, GraphSource
 
 
 @dataclass(frozen=True)
@@ -127,6 +127,17 @@ class Explorer:
         if q is None:
             return Expansion(node_id, (), False, 0, True)
         return self.apply_expand(q, self.source.query(q))
+
+    def apply(self, edit: GraphEdit) -> Node | None:
+        """Write an edit to the source (raises if it refuses), then show it."""
+        self.source.apply(edit)
+        return self.apply_edit(edit)
+
+    def apply_edit(self, edit: GraphEdit) -> Node | None:
+        """Show an edit the source has accepted (the view's copy of the node)."""
+        if edit.node_id not in self.graph:
+            return None
+        return self.graph.update_node(edit.node_id, **edit.properties)
 
     def hide(self, node_ids: Iterable[str]) -> None:
         """Remove nodes from the view (not from the source). Hidden nodes can come back, so

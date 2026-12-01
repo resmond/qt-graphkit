@@ -4,6 +4,7 @@ Wiring (decision D10: widgets do it, the api facade wraps a widget):
   double-click a node  -> Explorer.expand(node): its next batch of neighbours appears
   selection changes    -> the property panel shows the first selected node
   every load / expand  -> the status line says what is shown and what is left
+  edit a property      -> written back through the source (where it allows), then shown
 
 Threads: ``load``/``expand`` are synchronous (scripts, tests); ``load_async``/``expand_async``
 and the double-click run ``source.query`` on one worker thread and merge the result on the GUI
@@ -19,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from qt_graphkit._qt import Qt, QtWidgets, Signal
 from qt_graphkit.model import Graph, Subgraph, TypeRegistry
-from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, Explorer, GraphSource
+from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, Explorer, GraphEdit, GraphSource
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
@@ -54,6 +55,7 @@ class GraphWidget(QtWidgets.QWidget):
     loaded = Signal(object)  # Subgraph (load and load_async)
     query_failed = Signal(str)  # an async query raised; the message is in the status line
     busy_changed = Signal(bool)
+    edited = Signal(object)  # Node, after the source accepted an edit
     _delivered = Signal(object)  # worker -> GUI thread (queued: emitted from the worker)
 
     def __init__(
@@ -85,6 +87,8 @@ class GraphWidget(QtWidgets.QWidget):
         layout.addWidget(split, 1)  # the scene takes the height; the status line one row
         layout.addWidget(self.status)
 
+        self.properties.edit_requested.connect(self._edit_requested)
+        self.properties.edit_rejected.connect(self.status.setText)
         self.sync.on_node_activated(self._activated)
         self.sync.on_selection_changed(self._selected)
         if source is not None:
@@ -100,6 +104,7 @@ class GraphWidget(QtWidgets.QWidget):
         if types.node_types or types.edge_types:
             self.sync.types = types
         self.explorer = Explorer(source, self.graph, self.limit)
+        self.properties.set_can_edit(source.describe().can_edit)
         self.status.setText(f"source: {source.describe().name}")
 
     def _need_explorer(self) -> Explorer:
@@ -130,7 +135,9 @@ class GraphWidget(QtWidgets.QWidget):
         replace = kwargs.get("replace", True)
         q = ex.load_query(seeds, **kwargs)
         return self._submit(
-            "loading", ex, q, lambda sub: self._after_load(ex.apply_load(sub, replace))
+            "loading",
+            lambda: ex.source.query(q),
+            lambda sub: self._after_load(ex.apply_load(sub, replace)),
         )
 
     def expand_async(self, node_id: str, **kwargs) -> bool:
@@ -142,10 +149,30 @@ class GraphWidget(QtWidgets.QWidget):
             return True
         label = self.graph.node(node_id).label if node_id in self.graph else node_id
         return self._submit(
-            f"expanding {label}", ex, q, lambda sub: self._after_expand(ex.apply_expand(q, sub))
+            f"expanding {label}",
+            lambda: ex.source.query(q),
+            lambda sub: self._after_expand(ex.apply_expand(q, sub)),
         )
 
-    def _submit(self, what: str, ex: Explorer, q, apply: Callable) -> bool:
+    def apply(self, edit: GraphEdit):
+        """Write an edit to the source, then show it (synchronous; raises if refused)."""
+        node = self._need_explorer().apply(edit)
+        self._after_edit(edit, node)
+        return node
+
+    def apply_async(self, edit: GraphEdit) -> bool:
+        """As ``apply``, off the GUI thread; ``edited`` fires when shown. False if busy."""
+        ex = self._need_explorer()
+        return self._submit(
+            f"writing {', '.join(edit.properties)}",
+            lambda: ex.source.apply(edit),
+            lambda _: self._after_edit(edit, ex.apply_edit(edit)),
+            on_error=lambda: self.properties.show_node(self.properties.node),
+        )
+
+    def _submit(
+        self, what: str, call: Callable, apply: Callable, on_error: Callable | None = None
+    ) -> bool:
         if self._busy:
             self.status.setText(f"busy - {self.status.text()}")
             return False
@@ -155,22 +182,24 @@ class GraphWidget(QtWidgets.QWidget):
 
         def work() -> None:
             try:
-                result, error = ex.source.query(q), None
+                result, error = call(), None
             except Exception as exc:  # noqa: BLE001 - reported in the GUI, not lost
                 result, error = None, exc
-            self._delivered.emit((generation, apply, result, error))
+            self._delivered.emit((generation, apply, result, error, on_error))
 
         self._pool.submit(work)
         return True
 
     def _deliver(self, payload) -> None:
-        generation, apply, result, error = payload
+        generation, apply, result, error, on_error = payload
         if generation != self._generation:
             return  # the source changed meanwhile
         self._set_busy(False)
         if error is not None:
             message = f"query failed: {type(error).__name__}: {error}"
             self.status.setText(message)
+            if on_error is not None:
+                on_error()
             self.query_failed.emit(message)
             return
         apply(result)
@@ -179,6 +208,18 @@ class GraphWidget(QtWidgets.QWidget):
         if busy != self._busy:
             self._busy = busy
             self.busy_changed.emit(busy)
+
+    def _edit_requested(self, node_id: str, prop: str, value) -> None:
+        if not self.apply_async(GraphEdit(node_id, {prop: value})):
+            self.properties.show_node(self.properties.node)  # busy: show the value as it is
+
+    def _after_edit(self, edit: GraphEdit, node) -> None:
+        if node is None:
+            return
+        if self.properties.node is not None and self.properties.node.id == node.id:
+            self.properties.show_node(node)
+        self.status.setText(f"{node.label}: {', '.join(edit.properties)} written")
+        self.edited.emit(node)
 
     def _after_load(self, sub: Subgraph) -> None:
         self.status.setText(describe_load(sub, len(self.graph)))

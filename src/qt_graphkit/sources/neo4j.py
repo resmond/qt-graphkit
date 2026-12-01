@@ -8,7 +8,12 @@ Cypher queries the source offers (see ``presets/`` for codegraph's).
 Node ids are ``"<type>:<key>"``, stable across reloads of the same data. Each query is bounded
 (``GraphQuery.limit``); neighbourhood queries skip nodes already shown and report the total.
 Calls are synchronous; the driver is thread-safe and every call opens its own session, so the
-widget can run queries on a worker thread. No live changes, no write-back.
+widget can run queries on a worker thread. No live changes.
+
+Write-back needs two opt-ins: the mapping lists which properties of which labels may be set
+(``write``; never the key), and the source is opened with ``writable=True``. Anything else is
+read-only and ``apply`` raises ``NotSupported``. Mappings can be written as files
+(``mapping_file``).
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 
 from qt_graphkit.model import Edge, EdgeType, Node, NodeType, Subgraph, TypeRegistry
@@ -42,6 +48,18 @@ class LabelMap:
 
 
 @dataclass(frozen=True)
+class EdgeMap:
+    relationship: str  # Neo4j relationship type
+    type: str = ""  # model edge type (defaults to the relationship type)
+    title: str = ""
+    color: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.type:
+            object.__setattr__(self, "type", self.relationship)
+
+
+@dataclass(frozen=True)
 class NamedQuery:
     """Cypher returning nodes as column ``n`` (one row each); ``$limit`` is always passed."""
 
@@ -53,10 +71,30 @@ class NamedQuery:
 class Neo4jMapping:
     name: str
     labels: tuple[LabelMap, ...]  # most specific first
-    edge_types: tuple[EdgeType, ...] = ()
+    edges: tuple[EdgeMap, ...] = ()
     exclude_labels: frozenset[str] = frozenset()
     queries: tuple[NamedQuery, ...] = ()
     hidden_properties: frozenset[str] = field(default_factory=frozenset)
+    write: Mapping[str, frozenset[str]] = field(default_factory=dict)  # label -> properties
+
+    def __post_init__(self) -> None:
+        write = {k: frozenset(v) for k, v in dict(self.write).items()}
+        object.__setattr__(self, "write", MappingProxyType(write))
+        maps = {m.label: m for m in self.labels}
+        for label, props in write.items():
+            if label not in maps:
+                raise ValueError(f"{self.name}: write rule for unmapped label {label!r}")
+            if maps[label].key in props:
+                raise ValueError(f"{self.name}: {label}.{maps[label].key} is the key")
+
+    @property
+    def edge_types(self) -> tuple[EdgeType, ...]:
+        seen: dict[str, EdgeType] = {}
+        for e in self.edges:
+            if e.type not in seen:
+                style = {"color": e.color} if e.color else {}
+                seen[e.type] = EdgeType(e.type, e.title, style=style)
+        return tuple(seen.values())
 
     def types(self) -> TypeRegistry:
         seen: dict[str, NodeType] = {}
@@ -65,6 +103,29 @@ class Neo4jMapping:
                 style = {"color": m.color} if m.color else {}
                 seen[m.type] = NodeType(m.type, style=style)
         return TypeRegistry(seen.values(), self.edge_types)
+
+    def edge_type_of(self, relationship: str) -> str:
+        return next((e.type for e in self.edges if e.relationship == relationship), relationship)
+
+    def relationships_of(self, types: Iterable[str]) -> list[str]:
+        """Relationship types for model edge types (an unmapped name is taken as it is)."""
+        wanted, out = set(types), set()
+        for e in self.edges:
+            if e.type in wanted:
+                out.add(e.relationship)
+        mapped = {e.type for e in self.edges}
+        return sorted(out | {t for t in wanted if t not in mapped})
+
+    def label_of_type(self, node_type: str) -> LabelMap | None:
+        return next((m for m in self.labels if m.type == node_type), None)
+
+    def editable(self) -> dict[str, frozenset[str]]:
+        """Node type -> properties that may be written (when the source is writable)."""
+        out: dict[str, frozenset[str]] = {}
+        for label, props in self.write.items():
+            m = next(x for x in self.labels if x.label == label)
+            out[m.type] = out.get(m.type, frozenset()) | props
+        return out
 
     def label_for(self, labels: Iterable[str]) -> LabelMap | None:
         present = set(labels)
@@ -114,6 +175,26 @@ RETURN size(ns) AS total, ns[0..$limit] AS picked
 """
 
 
+WRITE_CYPHER = """
+MATCH (n) WHERE elementId(n) = $eid AND n[$key] = $value
+SET n += $props
+RETURN n
+"""
+
+SCALARS = (str, int, float, bool)
+
+
+def check_value(name: str, value: Any) -> None:
+    """Neo4j stores scalars and lists of one scalar type; None would delete, so it is refused."""
+    ok = isinstance(value, SCALARS) or (
+        isinstance(value, list | tuple)
+        and all(isinstance(v, SCALARS) for v in value)
+        and len({type(v) for v in value}) <= 1
+    )
+    if not ok:
+        raise TypeError(f"{name}: cannot store {type(value).__name__} {value!r}")
+
+
 EDGES_CYPHER = """
 MATCH (a) WHERE elementId(a) IN $returned
 MATCH (a)-[r]-(b) WHERE elementId(b) IN $on_screen
@@ -129,19 +210,22 @@ class Neo4jSource:
         auth: tuple[str, str] | Callable[[], tuple[str, str]],
         mapping: Neo4jMapping,
         database: str = "neo4j",
+        writable: bool = False,
     ) -> None:
         from neo4j import GraphDatabase  # optional extra: qt-graphkit[neo4j]
 
         user, pw = auth() if callable(auth) else auth
         self._driver = GraphDatabase.driver(uri, auth=(user, pw))
         self.uri, self.database, self.mapping = uri, database, mapping
+        self.writable = writable and bool(mapping.write)
         self._eid: dict[str, str] = {}  # model node id -> Neo4j elementId
         self._lock = threading.Lock()
         self._description = SourceDescription(
             name=mapping.name,
             types=mapping.types(),
-            capabilities=Capability.QUERY,
+            capabilities=Capability.QUERY | (Capability.APPLY if self.writable else Capability(0)),
             queries=tuple(q.spec for q in mapping.queries),
+            editable=mapping.editable() if self.writable else {},
         )
 
     def close(self) -> None:
@@ -155,7 +239,29 @@ class Neo4jSource:
         raise NotSupported(f"{self.mapping.name}: no live changes (refreshes after each load)")
 
     def apply(self, edit: GraphEdit) -> None:
-        raise NotSupported(f"{self.mapping.name}: read-only")
+        """Set properties on one node, if the mapping allows them and the source is writable."""
+        if not self.writable:
+            raise NotSupported(f"{self.mapping.name}: read-only (not opened writable)")
+        node_type, _, key = edit.node_id.partition(":")
+        m = self.mapping.label_of_type(node_type)
+        allowed = self.mapping.write.get(m.label, frozenset()) if m else frozenset()
+        refused = sorted(set(edit.properties) - allowed)
+        if refused:
+            raise NotSupported(f"{self.mapping.name}: {node_type} {refused} not writable")
+        for name, value in edit.properties.items():
+            check_value(name, value)
+        eid = self._resolve([edit.node_id])[0]
+
+        def tx(t):
+            return list(
+                t.run(WRITE_CYPHER, eid=eid, key=m.key, value=key, props=dict(edit.properties))
+            )
+
+        with self._driver.session(database=self.database) as s:
+            rows = s.execute_write(tx)
+        if len(rows) != 1:
+            raise KeyError(f"{edit.node_id!r}: changed or gone in {self.mapping.name}")
+        self._node(rows[0]["n"])
 
     def query(self, q: GraphQuery) -> Subgraph:
         if q.named is not None:
@@ -216,7 +322,7 @@ class Neo4jSource:
         counted = sum(1 for e in seed_eids if e not in shown_eids)  # as InMemorySource:
         frontier, total, truncated = seed_eids, counted, False  # new seeds count
         visited = set(seed_eids) | shown_eids
-        types = sorted(q.edge_types) if q.edge_types is not None else None
+        types = self.mapping.relationships_of(q.edge_types) if q.edge_types is not None else None
         for _ in range(q.depth):
             if not frontier:
                 break
@@ -258,7 +364,7 @@ class Neo4jSource:
             a, b = model_of.get(row["s"]), model_of.get(row["t"])
             if a and b:
                 props = {k: _short(v) for k, v in dict(r).items()}
-                edges.append(Edge(r.element_id, r.type, a, b, props))
+                edges.append(Edge(r.element_id, self.mapping.edge_type_of(r.type), a, b, props))
         return tuple(edges)
 
     def _named(self, q: GraphQuery) -> Subgraph:
