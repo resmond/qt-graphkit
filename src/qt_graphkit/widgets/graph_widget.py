@@ -77,7 +77,10 @@ class GraphWidget(QtWidgets.QWidget):
         types: TypeRegistry | None = None,
         limit: int = DEFAULT_LIMIT,
         parent: QtWidgets.QWidget | None = None,
+        properties_side: str = "right",
     ) -> None:
+        """``properties_side``: "right" (default) or "left" of the scene, for the property panel;
+        the user can still move the splitter."""
         super().__init__(parent)
         self.limit = limit
         self.graph = Graph()
@@ -93,11 +96,15 @@ class GraphWidget(QtWidgets.QWidget):
         self._unsubscribe = None
         self.show_new = True  # live sources: show nodes the source gains
 
-        split = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
-        split.addWidget(self.sync.node_graph.widget)
-        split.addWidget(self.properties)
-        split.setStretchFactor(0, 4)
-        split.setStretchFactor(1, 1)
+        if properties_side not in ("left", "right"):
+            raise ValueError(f"properties_side must be 'left' or 'right', not {properties_side!r}")
+        scene = self.sync.node_graph.widget
+        order = [self.properties, scene] if properties_side == "left" else [scene, self.properties]
+        self.splitter = split = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
+        for w in order:
+            split.addWidget(w)
+        split.setStretchFactor(order.index(scene), 4)
+        split.setStretchFactor(order.index(self.properties), 1)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split, 1)  # the scene takes the height; the status line one row

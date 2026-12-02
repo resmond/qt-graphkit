@@ -321,3 +321,15 @@ def test_per_node_editability(qtbot):
     w.select(["hub"])
     panel = w.properties
     assert not panel.item(panel.row_of("file"), 1).flags() & Qt.ItemFlag.ItemIsEditable
+
+
+def test_property_panel_side(qtbot):
+    right = GraphWidget()
+    left = GraphWidget(properties_side="left")
+    for w in (right, left):
+        qtbot.addWidget(w)
+    assert right.splitter.widget(1) is right.properties  # default: scene, then panel
+    assert left.splitter.widget(0) is left.properties
+    assert left.splitter.widget(1) is left.sync.node_graph.widget
+    with pytest.raises(ValueError):
+        GraphWidget(properties_side="top")
