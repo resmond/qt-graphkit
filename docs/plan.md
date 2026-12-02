@@ -254,23 +254,28 @@ Queued 2026-12-02, not started. Two embeddable chat windows, built first as modu
 - **Claude chat** is the authoring and exploration window: a conversation with Claude that drives the graph and writes GraphRAG operations.
 - **Local LLM** becomes a scriptable path that runs those operations on a local open-weight model. Each operation is a versioned prompt plus a graph context selected by Cypher or a named query, with an output shape and provenance. Chat is secondary there.
 
+Revised 2026-12-02: an "operation" is codegraph's **job definition** (codegraph `docs/plans/2026-12-01-graphrag-analysis.md`, `packages/llm-jobs`): intent and versioned prompt, target-selection Cypher, context templates packed to a token budget, a fixed output shape, checked findings with provenance. The app defines no format of its own. It writes job definitions in the Claude chat and runs them through codegraph's runner as a separate process (CLI, JSON output). What the app needs from codegraph is in codegraph's brief `docs/briefs/2026-12-02-llm-jobs-for-qt-graphkit-app.md`: run one job on chosen targets, a pack preview, a JSON Schema for the job definition, and records keyed by `uid`.
+
 Layout in qt-graphkit-app (proposed):
 
 | Module | Holds | May import |
 | --- | --- | --- |
 | `chat/` | The shared parts: transcript view, prompt box, the worker that keeps model calls off the GUI thread, a `ChatBackend` protocol (send, stream, cancel), and the bridge from tool calls to the `api/` tool registry | `qt_graphkit` (`_qt`, `api`) only |
 | `claude_chat/` | `ChatBackend` over the Anthropic Python SDK (Messages API tool runner or Agent SDK, per the open choice above); streaming; credentials from the SDK's own resolution (environment or a stored profile), never from the app config | `chat/`, `anthropic` |
-| `local_llm/` | `ChatBackend` for a local model server (endpoint from the local config, like Neo4j sources); later the operation runner and its result viewer | `chat/` |
+| `local_llm/` | `ChatBackend` for a local model server (endpoint from the local config, like Neo4j sources); later the client for codegraph's job runner and the findings view | `chat/` |
 
 Neither module may import `main.py` or `MainWindow`: the window hands each one a `Graphkit` and the tool registry. That boundary is what makes the later move out of the app a file move. An import-linter contract in the app enforces it.
 
 - [x] `chat/`: shared widget and `ChatBackend` protocol, tested with a fake backend (no network in tests). Done 2026-12-02 (qt-graphkit-app): also the GUI-thread tool bridge with approval, a model-free echo backend, a Chat dock, and temporary graph tools in the app until the `api/` registry lands
 - [ ] Tool bridge: tool calls run on the GUI thread through the `api/` registry; actions that write or run scripts need approval in the window
 - [x] `claude_chat/`: Claude backend; a dock in the main window; the first tools are show, expand, select, describe view and named queries. Done 2026-12-02 (qt-graphkit-app): Messages API with a hand-written streaming turn loop (tools go through the GUI-thread bridge), `claude-opus-5-5` at explicit effort, eager tool-input streaming with client-side schema checks, server-side refusal fallback, and a Chat menu to switch backends. Chat engine choice above: the Messages API
-- [x] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config. Done 2026-12-02 (qt-graphkit-app): OpenAI-compatible chat API over the standard library (llama.cpp server, vLLM, ...), streamed, with tool calls; `[llm.<name>]` tables in the local config add Chat menu entries; Stop shuts the socket so it works during prompt processing; no Qt, so the operation runner can use it from scripts
-- [ ] Operation format: a file the Claude chat writes and the Local LLM window runs (prompt version, context query and parameters, model settings, output schema), with results kept with their provenance (model, prompt version, source revision, input node ids)
-- [ ] Local LLM operation runner: run one operation or a batch, show progress and results, and highlight the result's nodes in the graph
-- [ ] Decide when each window moves out of the app (into qt-graphkit or its own repo), and whether the operation runner belongs with the graph tooling that defines the context queries rather than in a UI repo
+- [x] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config. Done 2026-12-02 (qt-graphkit-app): OpenAI-compatible chat API over the standard library (llama.cpp server, vLLM, ...), streamed, with tool calls; `[llm.<name>]` tables in the local config add Chat menu entries; Stop shuts the socket so it works during prompt processing; no Qt, so the operation runner can use it from scripts. Then: an ssh tunnel the app opens itself (`ssh_tunnel`), a wait while the server's request slots are busy (llama.cpp `/slots`), and trimming of the oldest exchanges to about 3/4 of the server's context (`/props`)
+- [x] ~~Operation format~~: replaced 2026-12-02 by codegraph's job definition (above); the app keeps no copy of the format
+- [ ] Job authoring in the Claude chat: tools to read codegraph's schema guide, try a target-selection query and show its targets in the view, preview a context pack and its token count, and save a job file (approval needed). Query trials can start now (read-only Cypher); pack preview and schema checks wait for codegraph's brief items 2-3
+- [ ] Job runs in the Local LLM window: run a job on the selected nodes through codegraph's runner, show progress and findings, and highlight each finding's evidence nodes in the graph. Waits for codegraph's plan steps 1-2 and brief items 1 and 4
+- [ ] Findings as a graph: once codegraph decides where results are kept (its Q4; leaning: `:Insight` overlay nodes linked to the facts), browse them as a source in the app
+- [x] Decide whether the operation runner belongs with the graph tooling rather than in a UI repo: yes, decided 2026-12-02, it is codegraph's `llm-jobs`
+- [ ] Decide when each window moves out of the app (into qt-graphkit or its own repo)
 
 ## Sources
 
