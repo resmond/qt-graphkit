@@ -14,7 +14,7 @@ import os
 import sys
 
 import qtpy
-from qtpy import QtCore, QtGui, QtWidgets
+from qtpy import QtCore, QtGui, QtNetwork, QtWidgets
 from qtpy.QtCore import Qt, Signal, Slot
 
 API_NAME: str = qtpy.API_NAME
@@ -26,6 +26,7 @@ __all__ = [
     "Qt",
     "QtCore",
     "QtGui",
+    "QtNetwork",  # hosts' local sockets (qt-graphkit-app's editor link, D18)
     "QtWidgets",
     "Signal",
     "Slot",
