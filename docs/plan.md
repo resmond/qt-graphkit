@@ -264,7 +264,7 @@ Layout in qt-graphkit-app (proposed):
 
 Neither module may import `main.py` or `MainWindow`: the window hands each one a `Graphkit` and the tool registry. That boundary is what makes the later move out of the app a file move. An import-linter contract in the app enforces it.
 
-- [ ] `chat/`: shared widget and `ChatBackend` protocol, tested with a fake backend (no network in tests)
+- [x] `chat/`: shared widget and `ChatBackend` protocol, tested with a fake backend (no network in tests). Done 2026-12-02 (qt-graphkit-app): also the GUI-thread tool bridge with approval, a model-free echo backend, a Chat dock, and temporary graph tools in the app until the `api/` registry lands
 - [ ] Tool bridge: tool calls run on the GUI thread through the `api/` registry; actions that write or run scripts need approval in the window
 - [ ] `claude_chat/`: Claude backend; a dock in the main window; the first tools are show, expand, select, describe view and named queries
 - [ ] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config
