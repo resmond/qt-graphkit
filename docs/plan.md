@@ -390,9 +390,18 @@ Where things live and run:
   user does all the git.
 
 Decisions to take first:
-- [ ] Names: "job builder" and "parts catalog", or others
-- [ ] Where job definitions and project parts live: beside the work item (`.work-items/<id>/jobs/`), in a project `jobs/` directory, or in codegraph's tree for shared parts. How a job definition is versioned: immutable files, as for work items, or the job definition's own `version` field
-- [ ] What may run without asking: a dry run always may (no model); a pilot run on a few targets probably may; a sweep is always confirmed, with its expected time shown
+- [x] Names: "job builder" and "parts catalog". Decided 2026-12-02
+- [x] Where job definitions and parts live. Decided 2026-12-02: all three places, searched nearest first:
+  1. a work item's own job definitions beside it (`.work-items/<id>/jobs/`);
+  2. a project's reusable parts in its `jobs/` directory;
+  3. shared parts in codegraph.
+
+  This is codegraph brief item 5's search path, with the work item's directory first.
+- [ ] How a job definition is versioned: immutable files, as for work items, or the job definition's own `version` field
+- [x] What may run without asking. Decided 2026-12-02:
+  - a dry run always may (no model);
+  - a pilot run on a few targets may;
+  - a sweep is always confirmed first, with its expected time shown.
 - [ ] How much the builder can do before codegraph's runner exists: the steps, parts catalog and Claude tools can be built against the JSON Schema (brief item 3), but the dry run and pilot runs need brief items 1, 2 and 13. Until then, R17 (one pilot job composed in the Claude chat) is the prototype
 
 Tasks (after the decisions):
