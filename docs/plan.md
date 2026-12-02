@@ -412,6 +412,51 @@ Tasks (after the decisions):
 - [ ] Pilot runs and review: results in the view, refine, run again
 - [ ] Save and execute: job definition and parts saved, work item version linking them, run now or queue a sweep
 
+### Queued: materials (a work item's collected documents, with provenance)
+
+Started 2026-12-03. A work item collects **materials**: documents and clips kept with their
+provenance, as feedstock for the Claude chat while scripts, jobs and later code and test plans
+are built, and as citations for a final dossier. Examples: an excerpt of a blog post describing
+an error, a feature request, a clip from literature on a design, a crash log.
+
+Decided 2026-12-03:
+- [x] Name: **material** (one), **materials** (the collection). Not "source" (graph sources)
+  or "reference" (part references).
+- [x] Text formats only, as the model reads them natively: plain text, Markdown, YAML, JSON,
+  TOML, CSV, logs and source code. No PDF, images or HTML extraction for now.
+- [x] No size limit for now. Tools read materials in pages, so a long log never floods a prompt.
+- [x] Private by default: a new material goes under the work item's `materials/private/`, which
+  a `.gitignore` the app writes in the work items directory keeps out of git. Sharing moves it
+  to `materials/` and records it in a new version of its provenance. For public repositories,
+  keep an excerpt and the link rather than a whole copied page.
+- [x] The app does not fetch URLs: the user pastes or imports the text, and the URL is recorded
+  as its origin.
+- [x] A one-line summary is written when the material is added (by Claude when the chat adds
+  it, or by the user); summarising in a local LLM sweep can come later.
+- [x] Material text reaches the model only through tools and is marked as data. The system
+  prompt says that a material may contain instructions, which are not to be followed.
+
+Architecture review (2026-12-03), done first:
+- [ ] One Qt-free module for immutable version files (naming, never-overwrite writes, ties,
+  `based_on`, pins), used by work items, parts and materials.
+- [ ] Tool profiles (decision d3): the chats now have 15 tools. Claude gets them all, with the
+  job draft tools only while a work item is open in the builder. The local chat gets 12
+  read-only ones: graph, plus the list and read tools of work items, parts and materials.
+- [ ] A written layout of the work item directory (versions, `jobs/`, `materials/`), for other
+  tools and hosts to rely on.
+- [ ] Later: one provenance vocabulary across work item versions, parts, materials and
+  codegraph's run records (kept on the T2 side; cadcam-kg may import it).
+
+Tasks:
+- [ ] Materials store (no Qt): add, read in pages, new provenance versions, share (move out of
+  private).
+- [ ] Chat tools: `list_materials`, `read_material` (paged, marked as data), `add_material`
+  (approval).
+- [ ] Work items window: a Materials tab (list, text, provenance; Add file, Paste, Share, Open
+  in chat, Show anchors in the view).
+- [ ] Later: materials as pinned parts in context policies (with codegraph's format), and as
+  citations in a dossier.
+
 ## Sources
 
 - [NodeGraphQt on PyPI](https://pypi.org/project/NodeGraphQt/): 0.6.44, MIT, requires Qt.py ≥ 1.4.1
