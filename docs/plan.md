@@ -332,7 +332,7 @@ Decisions to take first:
 
 ### Queued: job builder (on work items)
 
-Queued 2026-12-02, not started. The job builder turns a work item into a job definition in
+Queued 2026-12-02; started 2026-12-02 with the parts catalog. The job builder turns a work item into a job definition in
 guided steps, with Claude as the one who reasons. It then refines the job through dry runs and
 pilot runs, until it is ready to save and execute as an interactive run or a sweep. It sits on
 the work items window: a work item holds the intent, and each job definition it produces is
@@ -402,11 +402,11 @@ Decisions to take first:
   - a dry run always may (no model);
   - a pilot run on a few targets may;
   - a sweep is always confirmed first, with its expected time shown.
-- [ ] How much the builder can do before codegraph's runner exists: the steps, parts catalog and Claude tools can be built against the JSON Schema (brief item 3), but the dry run and pilot runs need brief items 1, 2 and 13. Until then, R17 (one pilot job composed in the Claude chat) is the prototype
+- [x] How much the builder can do before codegraph's runner exists. Decided 2026-12-02: build first what does not need the runner: the parts catalog, its Claude tools and the builder's steps. The dry run and pilot runs wait for brief items 1, 2 and 13; until then R17 (one pilot job composed in the Claude chat) is the prototype. Part files carry an app-owned envelope (`kind`, `name`, `version`, `based_on`, `author`, `created`, `notes`, `made_with`) around `spec`, which is codegraph's format, passed through unchanged
 
 Tasks (after the decisions):
 - [ ] A client for codegraph's `llm-jobs` CLI: run with JSON output, progress, stop, list runs and records
-- [ ] Parts catalog: list, read, notes; Claude tools to list, read and propose parts (with approval)
+- [x] Parts catalog: list, read, notes; Claude tools to list, read and propose parts (with approval). *Done 2026-12-02: app `job_builder/` (`parts.py`, `tools.py`), `<kind>/<name>/v<n>-<hex>.yaml` on the search path, a shared parts directory in Settings; the catalog pane comes with the builder window*
 - [ ] Builder window: the eight steps on a work item, with a preview for each in the graph view
 - [ ] Dry run and comparison view: plan preview, estimates side by side
 - [ ] Pilot runs and review: results in the view, refine, run again
