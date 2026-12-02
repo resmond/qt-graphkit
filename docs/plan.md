@@ -323,7 +323,7 @@ Proposed shape (to confirm before building):
 Decisions to take first:
 - [x] Name: "work item", with versions. Decided 2026-12-02. Work items reuse the programme briefs' front matter conventions (`id`, `kind: work-item`, `status`, `relates_to`, plus the fields above), so cadcam-kg's `kgdocs` can index them later
 - [x] Versions: immutable version files (`v1.md`, `v2.md`, ...). Decided 2026-12-02: the app reads only the files, never git
-- [ ] Where the directory is set: per source in `sources.toml`, in Settings, or found by walking up from the open project (a `.work-items/` folder at the repository root)
+- [x] Where the directory is: a `.work-items/` folder at a repository root, found by walking up from a start directory, with a Settings override for any other place. The start directory is the open source's own files where it has some (e.g. a HAL configuration), else the directory the app was started from. Decided 2026-12-02 as a first version, to evolve if needed (for example, per source)
 - [x] How much git the app does: none. Decided 2026-12-02: the user manages the repository (commit, branch, merge, push) as the surrounding development work goes on; the app reads and writes files in the directory and nothing else
 - [ ] Sending beyond git: a single-file export (a Markdown file with its versions, or a zip), or not needed
 - [ ] `work_items/` store and file format, with tests (no Qt)
