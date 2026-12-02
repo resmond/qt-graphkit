@@ -326,9 +326,9 @@ Decisions to take first:
 - [x] Where the directory is: a `.work-items/` folder at a repository root, found by walking up from a start directory, with a Settings override for any other place. The start directory is the open source's own files where it has some (e.g. a HAL configuration), else the directory the app was started from. Decided 2026-12-02 as a first version, to evolve if needed (for example, per source)
 - [x] How much git the app does: none. Decided 2026-12-02: the user manages the repository (commit, branch, merge, push) as the surrounding development work goes on; the app reads and writes files in the directory and nothing else
 - [ ] Sending beyond git: a single-file export (a Markdown file with its versions, or a zip), or not needed
-- [ ] `work_items/` store and file format, with tests (no Qt)
-- [ ] Work items window: list, versions, New, Open in Claude chat, Save as new version
-- [ ] Claude tools: list, read, save a version (with approval); a saved version records the chat backend and model it came from
+- [x] `work_items/` store and file format, with tests (no Qt). Done 2026-12-02 (qt-graphkit-app): version file names carry a random suffix (`v2-a91b.md`) so versions saved on separate branches merge side by side; export/import of one work item as a single file
+- [x] Work items window: list, versions, New, Open in Claude chat, Save as new version. Done 2026-12-02: a dock beside the console (Work items menu); Open in chat fills the prompt (not sent) asking the model to read the work item with its tool, so the file's text reaches it as tool data; Settings has the author name and a directory override; a HAL source's files set where `.work-items/` is looked for
+- [x] Claude tools: list, read, save a version (with approval); a saved version records the chat backend and model it came from. Done 2026-12-02: also create (with approval); offered to every chat backend (the local chat now has 10 tools, within decision d3)
 
 ## Sources
 
