@@ -244,7 +244,7 @@ Queued 2026-11-30, not started; the choices below are open. The aim is to let an
 
 - [ ] Tool registry over `Graphkit` in qt-graphkit `api/`: show, expand, select, describe view, screenshot, named queries; handlers run on the Qt GUI thread
 - [ ] MCP adapter (external clients first); decide streamable HTTP versus a stdio bridge
-- [ ] Choose the in-app chat engine (Agent SDK or tool runner) after the MCP trial
+- [x] Choose the in-app chat engine (Agent SDK or tool runner) after the MCP trial. Decided 2026-12-02, before the MCP trial: the Messages API, with the turn loop written in the app (qt-graphkit-app `claude_chat/`)
 - [ ] Decide whether an approval-gated `run_script` tool is wanted
 
 ### Queued: chat windows in the app (Claude chat, local LLM)
@@ -266,7 +266,7 @@ Neither module may import `main.py` or `MainWindow`: the window hands each one a
 
 - [x] `chat/`: shared widget and `ChatBackend` protocol, tested with a fake backend (no network in tests). Done 2026-12-02 (qt-graphkit-app): also the GUI-thread tool bridge with approval, a model-free echo backend, a Chat dock, and temporary graph tools in the app until the `api/` registry lands
 - [ ] Tool bridge: tool calls run on the GUI thread through the `api/` registry; actions that write or run scripts need approval in the window
-- [ ] `claude_chat/`: Claude backend; a dock in the main window; the first tools are show, expand, select, describe view and named queries
+- [x] `claude_chat/`: Claude backend; a dock in the main window; the first tools are show, expand, select, describe view and named queries. Done 2026-12-02 (qt-graphkit-app): Messages API with a hand-written streaming turn loop (tools go through the GUI-thread bridge), `claude-opus-5-5` at explicit effort, eager tool-input streaming with client-side schema checks, server-side refusal fallback, and a Chat menu to switch backends. Chat engine choice above: the Messages API
 - [ ] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config
 - [ ] Operation format: a file the Claude chat writes and the Local LLM window runs (prompt version, context query and parameters, model settings, output schema), with results kept with their provenance (model, prompt version, source revision, input node ids)
 - [ ] Local LLM operation runner: run one operation or a batch, show progress and results, and highlight the result's nodes in the graph
