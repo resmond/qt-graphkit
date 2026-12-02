@@ -166,3 +166,35 @@ click that stays within the platform's drag distance is still a click: the conte
 (NodeGraphQt's graph menu, Undo/Redo) is held back on menu-on-press platforms and shown on
 release, and on menu-on-release platforms the menu after a drag is dropped. Right presses on
 nodes and connections go to NodeGraphQt unchanged. Every host gets it.
+
+## D18. Editor link: JSON-RPC over a local socket, from the tool registry — 2026-12-02
+An editor (first VS Code, through a new `qt-graphkit-vscode` extension) works with a running
+qt-graphkit-app over **JSON-RPC 2.0, one JSON message per line, on a local socket**
+(`QLocalServer`: a Unix socket on Linux, a named pipe on Windows). The app listens only when
+the user turns it on (`--editor-link`, or `editor_link = true` in its settings). Each instance
+writes a discovery file (pid, socket, token, protocol version, work items directory) in the
+user's runtime directory (`$XDG_RUNTIME_DIR/qt-graphkit-app/`, mode 0700); a client's first
+call is `rpc.hello` with the token. The extension picks the instance whose work items
+directory belongs to the open repository, or starts one. Version 1 needs the app running; a
+headless fallback comes with graphkit-core (below).
+- **Methods are the tool registry:** `tools.list` and `tools.call` serve the same `ToolSpec`s
+  the chats use; the host adds UI methods (show, reveal, select) and sends notifications
+  (work items changed, selection changed). One registry, several transports: the chats, the
+  socket, and later MCP, as a stdio shim that forwards to the socket for Claude Code.
+- **Initiator decides approval:** each call says `initiator: user` (the person clicked in the
+  editor: no dialog) or `agent` (a model asked: the app's approval dialog, and the agent's
+  tool profile). Credentials stay in the app; a client never sees the database password.
+- **Provenance of repository files:** a material captured from a file inside the repository
+  records its repository-relative path, lines and commit; files from outside it keep their
+  name only (as before).
+- **Where the code goes:** the dispatcher and protocol are Qt-free (beside `chat/`, enforced by
+  import-linter); only the socket transport is app glue. They start in qt-graphkit-app and move
+  in steps, without copies, into **graphkit-core**: the headless components (qt-graphkit's
+  model and sources, the app's work items, materials, job builder, tool registry and RPC) that
+  qt-graphkit-app then imports, and that a headless server, FreeCAD and LinuxCNC hosts and the
+  editor extension (as a sidecar process) reuse. Programme plan:
+  cadcam-kg `program/plans/2026-12-02-headless-core-and-front-ends.md`.
+- **Query and job building:** the job draft stays in the app as shared state, changed only
+  through the draft tools; any UI (the Qt builder, the editor) is a view of it, notified when
+  it changes. Queries run in the app. Part files are edited in the editor as new versions
+  (`based_on`), never in place.
