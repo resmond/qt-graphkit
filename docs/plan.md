@@ -321,10 +321,10 @@ Proposed shape (to confirm before building):
   `chat/`, and stays movable, with an import-linter contract.
 
 Decisions to take first:
-- [ ] Name: "work item", or another term. Programme briefs (cadcam-kg `program/briefs/`, codegraph `docs/briefs/`) are the same idea between repositories: should work items reuse their front matter, so cadcam-kg's `kgdocs` can index them?
-- [ ] Versions: immutable version files (leaning), or git history alone (which needs a commit for every version)
+- [x] Name: "work item", with versions. Decided 2026-12-02. Work items reuse the programme briefs' front matter conventions (`id`, `kind: work-item`, `status`, `relates_to`, plus the fields above), so cadcam-kg's `kgdocs` can index them later
+- [x] Versions: immutable version files (`v1.md`, `v2.md`, ...). Decided 2026-12-02: the app reads only the files, never git
 - [ ] Where the directory is set: per source in `sources.toml`, in Settings, or found by walking up from the open project (a `.work-items/` folder at the repository root)
-- [ ] How much git the app does: none (the user commits), show the status, or a Commit button
+- [x] How much git the app does: none. Decided 2026-12-02: the user manages the repository (commit, branch, merge, push) as the surrounding development work goes on; the app reads and writes files in the directory and nothing else
 - [ ] Sending beyond git: a single-file export (a Markdown file with its versions, or a zip), or not needed
 - [ ] `work_items/` store and file format, with tests (no Qt)
 - [ ] Work items window: list, versions, New, Open in Claude chat, Save as new version
