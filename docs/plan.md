@@ -407,7 +407,7 @@ Decisions to take first:
 Tasks (after the decisions):
 - [ ] A client for codegraph's `llm-jobs` CLI: run with JSON output, progress, stop, list runs and records
 - [x] Parts catalog: list, read, notes; Claude tools to list, read and propose parts (with approval). *Done 2026-12-02: app `job_builder/` (`parts.py`, `tools.py`), `<kind>/<name>/v<n>-<hex>.yaml` on the search path, a shared parts directory in Settings; the catalog pane comes with the builder window*
-- [ ] Builder window: the eight steps on a work item, with a preview for each in the graph view
+- [~] Builder window: the eight steps on a work item, with a preview for each in the graph view. *Started 2026-12-02: app `job_builder/draft.py` and `widget.py`. Done: the eight steps on a work item, the parts catalog pane, part pickers pinned to a version, Ask Claude per step, a source named query previewed in the view, and save (a job part beside the work item plus a work item version linking it). Still to do: Claude filling a step through tools (not just a prompt), previews for the traversal and context steps (need codegraph), and reopening a saved job definition in the builder*
 - [ ] Dry run and comparison view: plan preview, estimates side by side
 - [ ] Pilot runs and review: results in the view, refine, run again
 - [ ] Save and execute: job definition and parts saved, work item version linking them, run now or queue a sweep
