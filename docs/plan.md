@@ -242,7 +242,8 @@ Queued 2026-11-30, not started; the choices below are open. The aim is to let an
 | In-app chat, Messages API tool runner | `@beta_tool` functions with the SDK's loop | Light and simple | Needs an API credential and its own chat UI |
 | MCP connector or Managed Agents | Anthropic's side calls a public URL or hosts the loop | - | Cannot reach a desktop app on the LAN; poor fit |
 
-- [ ] Tool registry over `Graphkit` in qt-graphkit `api/`: show, expand, select, describe view, screenshot, named queries; handlers run on the Qt GUI thread
+- [ ] Tool registry over `Graphkit` in qt-graphkit `api/`: show, expand, select, describe view, screenshot, named queries; handlers run on the Qt GUI thread. Each tool carries metadata: side-effect class (read, view, write, run), approval, a bound on its result size. Its enums are filled from the live source's `describe()`. Adapters project the registry into the Anthropic and OpenAI tool formats, and later MCP (decision d1 in the cadcam-kg research note, topic d)
+- [ ] Tool profiles: the subset each chat backend sees in each mode. Claude explore and Claude author; local chat with about 5 tools; local sweep with no tools and an output schema enforced by the inference server (decision d3, after task R15)
 - [ ] MCP adapter (external clients first); decide streamable HTTP versus a stdio bridge
 - [x] Choose the in-app chat engine (Agent SDK or tool runner) after the MCP trial. Decided 2026-12-02, before the MCP trial: the Messages API, with the turn loop written in the app (qt-graphkit-app `claude_chat/`)
 - [ ] Decide whether an approval-gated `run_script` tool is wanted
