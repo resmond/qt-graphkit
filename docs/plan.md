@@ -397,7 +397,7 @@ Decisions to take first:
   3. shared parts in codegraph.
 
   This is codegraph brief item 5's search path, with the work item's directory first.
-- [ ] How a job definition is versioned: immutable files, as for work items, or the job definition's own `version` field
+- [x] How a job definition is versioned. Decided 2026-12-02: immutable version files, as for work items. Each saved change is a new file (`<name>/v3-7c1e.yaml`) and is never rewritten, and versions saved on separate branches merge side by side. Parts the builder saves are versioned the same way. codegraph brief item 14 carries this into the format
 - [x] What may run without asking. Decided 2026-12-02:
   - a dry run always may (no model);
   - a pilot run on a few targets may;
