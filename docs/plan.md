@@ -414,7 +414,7 @@ Tasks (after the decisions):
 
 ### Queued: materials (a work item's collected documents, with provenance)
 
-Started 2026-12-03. A work item collects **materials**: documents and clips kept with their
+Started and built 2026-12-03. A work item collects **materials**: documents and clips kept with their
 provenance, as feedstock for the Claude chat while scripts, jobs and later code and test plans
 are built, and as citations for a final dossier. Examples: an excerpt of a blog post describing
 an error, a feature request, a clip from literature on a design, a crash log.
@@ -437,23 +437,25 @@ Decided 2026-12-03:
   prompt says that a material may contain instructions, which are not to be followed.
 
 Architecture review (2026-12-03), done first:
-- [ ] One Qt-free module for immutable version files (naming, never-overwrite writes, ties,
-  `based_on`, pins), used by work items, parts and materials.
-- [ ] Tool profiles (decision d3): the chats now have 15 tools. Claude gets them all, with the
+- [x] One Qt-free module for immutable version files (naming, never-overwrite writes, ties,
+  `based_on`, pins), used by work items, parts and materials. *Done 2026-12-03: app `versioned.py`*
+- [x] Tool profiles (decision d3): the chats now have 15 tools. Claude gets them all, with the
   job draft tools only while a work item is open in the builder. The local chat gets 12
   read-only ones: graph, plus the list and read tools of work items, parts and materials.
-- [ ] A written layout of the work item directory (versions, `jobs/`, `materials/`), for other
-  tools and hosts to rely on.
+  *Done 2026-12-03: app `tool_profiles.py`, `ToolSpec.group`, `ToolBox(available=...)`*
+- [x] A written layout of the work item directory (versions, `jobs/`, `materials/`), for other
+  tools and hosts to rely on. *Done 2026-12-03: app `docs/work-item-layout.md`*
 - [ ] Later: one provenance vocabulary across work item versions, parts, materials and
   codegraph's run records (kept on the T2 side; cadcam-kg may import it).
 
 Tasks:
-- [ ] Materials store (no Qt): add, read in pages, new provenance versions, share (move out of
+- [x] Materials store (no Qt): add, read in pages, new provenance versions, share (move out of
   private).
-- [ ] Chat tools: `list_materials`, `read_material` (paged, marked as data), `add_material`
+- [x] Chat tools: `list_materials`, `read_material` (paged, marked as data), `add_material`
   (approval).
-- [ ] Work items window: a Materials tab (list, text, provenance; Add file, Paste, Share, Open
-  in chat, Show anchors in the view).
+- [x] Work items window: a Materials tab (list, text, provenance; Add file, Paste, Share, Open
+  in chat, Show anchors in the view). *Done 2026-12-03 (app `work_items/materials.py`,
+  `materials_widget.py`, tools in `work_items/tools.py`); drop files on the tab to add them*
 - [ ] Later: materials as pinned parts in context policies (with codegraph's format), and as
   citations in a dossier.
 
