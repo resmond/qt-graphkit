@@ -16,9 +16,10 @@ mapping ships as a preset. Decisions: `docs/decisions.md`.
 from qt_graphkit.api import Graphkit
 from qt_graphkit.sources import Neo4jSource, load_mapping
 
-mapping = load_mapping("examples/mappings/movies.toml")      # format: sources/mapping_file.py
+mapping = load_mapping("examples/mappings/movies.toml")  # format: sources/mapping_file.py
 gk = Graphkit(source=Neo4jSource("bolt://localhost:7687", ("neo4j", password), mapping))
-gk.query("person", name="Keanu Reeves"); gk.expand("Person:Keanu Reeves")
+gk.query("person", name="Keanu Reeves")
+gk.expand("Person:Keanu Reeves")
 ```
 
 Read-only unless the mapping's `[write]` table lists a property and the source is opened with
