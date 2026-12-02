@@ -247,6 +247,31 @@ Queued 2026-11-30, not started; the choices below are open. The aim is to let an
 - [ ] Choose the in-app chat engine (Agent SDK or tool runner) after the MCP trial
 - [ ] Decide whether an approval-gated `run_script` tool is wanted
 
+### Queued: chat windows in the app (Claude chat, local LLM)
+
+Queued 2026-12-02, not started. Two embeddable chat windows, built first as modules of qt-graphkit-app and written so either can later move out into its own reusable component. Both start with much in common: a typed prompt, a streamed reply, and actions the model can trigger through the tool registry above. Over time they diverge:
+
+- **Claude chat** is the authoring and exploration window: a conversation with Claude that drives the graph and writes GraphRAG operations.
+- **Local LLM** becomes a scriptable path that runs those operations on a local open-weight model. Each operation is a versioned prompt plus a graph context selected by Cypher or a named query, with an output shape and provenance. Chat is secondary there.
+
+Layout in qt-graphkit-app (proposed):
+
+| Module | Holds | May import |
+| --- | --- | --- |
+| `chat/` | The shared parts: transcript view, prompt box, the worker that keeps model calls off the GUI thread, a `ChatBackend` protocol (send, stream, cancel), and the bridge from tool calls to the `api/` tool registry | `qt_graphkit` (`_qt`, `api`) only |
+| `claude_chat/` | `ChatBackend` over the Anthropic Python SDK (Messages API tool runner or Agent SDK, per the open choice above); streaming; credentials from the SDK's own resolution (environment or a stored profile), never from the app config | `chat/`, `anthropic` |
+| `local_llm/` | `ChatBackend` for a local model server (endpoint from the local config, like Neo4j sources); later the operation runner and its result viewer | `chat/` |
+
+Neither module may import `main.py` or `MainWindow`: the window hands each one a `Graphkit` and the tool registry. That boundary is what makes the later move out of the app a file move. An import-linter contract in the app enforces it.
+
+- [ ] `chat/`: shared widget and `ChatBackend` protocol, tested with a fake backend (no network in tests)
+- [ ] Tool bridge: tool calls run on the GUI thread through the `api/` registry; actions that write or run scripts need approval in the window
+- [ ] `claude_chat/`: Claude backend; a dock in the main window; the first tools are show, expand, select, describe view and named queries
+- [ ] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config
+- [ ] Operation format: a file the Claude chat writes and the Local LLM window runs (prompt version, context query and parameters, model settings, output schema), with results kept with their provenance (model, prompt version, source revision, input node ids)
+- [ ] Local LLM operation runner: run one operation or a batch, show progress and results, and highlight the result's nodes in the graph
+- [ ] Decide when each window moves out of the app (into qt-graphkit or its own repo), and whether the operation runner belongs with the graph tooling that defines the context queries rather than in a UI repo
+
 ## Sources
 
 - [NodeGraphQt on PyPI](https://pypi.org/project/NodeGraphQt/): 0.6.44, MIT, requires Qt.py ≥ 1.4.1
