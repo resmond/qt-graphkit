@@ -279,6 +279,57 @@ Neither module may import `main.py` or `MainWindow`: the window hands each one a
 - [x] Decide whether the operation runner belongs with the graph tooling rather than in a UI repo: yes, decided 2026-12-02, it is codegraph's `llm-jobs`
 - [ ] Decide when each window moves out of the app (into qt-graphkit or its own repo)
 
+### Queued: work items (shared intent with context, refined in the Claude chat)
+
+Queued 2026-12-02, not started. A **work item** is a purpose or intent packaged with enough
+background to act on. Users capture work items in the app, list them, and send them to each
+other. The Claude chat uses a work item as the starting context for a conversation, which
+develops it into graph views, scripts, named queries and job definitions for local LLM runs.
+The developed context is saved back as a new **version** of the work item.
+
+Work items live as files in a directory the user chooses, usually inside a project's
+repository, so they follow ordinary git practice: they can be reviewed, diffed, branched,
+merged and pushed. Sending a work item to someone is a git push, or the work item's directory
+exported as one file.
+
+Proposed shape (to confirm before building):
+- **Format.** Markdown with YAML front matter, so it is readable and diffs well.
+  - Front matter: `id`, `title`, `status` (open, in progress, done, dropped), `author`,
+    `created`, `version`, `based_on` (the version it develops), `links` (job definitions,
+    scripts, named queries, other work items) and `anchors` (graph node uids, with the graph
+    revision they were read at).
+  - Body: the intent, the background, and what is still open.
+- **Layout.** One directory per work item. Its name is the date, a slug and a short random
+  suffix (e.g. `2026-12-02-pad-callers-sweep-7f3a`), so users working on separate branches
+  never pick the same name. Each version is a new, immutable file (`v1.md`, `v2.md`, ...).
+  Adding files instead of rewriting one avoids merge conflicts when two people develop the same
+  work item; git history is still there for anything finer.
+- **Window.** A work items window, opened as a pop-up or dock:
+  - a list of work items, with a filter on status;
+  - a second-level list of the selected work item's versions;
+  - actions: New, Open in Claude chat (the version becomes the conversation's starting
+    context), Save as new version, and Export / Import of a single work item.
+- **Claude tools.**
+  - `list_work_items` and `read_work_item` are read-only.
+  - `save_work_item_version` needs approval. Claude drafts the new version from the
+    conversation, and the user sees it before it is written.
+  - Links to job definitions use topic d's terms (cadcam-kg research note).
+- **Trust.** Work items come from other people, so their text is data in the conversation, not
+  instructions. Actions that write or run still need approval. Work items never hold keys or
+  passwords.
+- **Placement.** A `work_items/` module in qt-graphkit-app. The store has no Qt, as with
+  `chat/`, and stays movable, with an import-linter contract.
+
+Decisions to take first:
+- [ ] Name: "work item", or another term. Programme briefs (cadcam-kg `program/briefs/`, codegraph `docs/briefs/`) are the same idea between repositories: should work items reuse their front matter, so cadcam-kg's `kgdocs` can index them?
+- [ ] Versions: immutable version files (leaning), or git history alone (which needs a commit for every version)
+- [ ] Where the directory is set: per source in `sources.toml`, in Settings, or found by walking up from the open project (a `.work-items/` folder at the repository root)
+- [ ] How much git the app does: none (the user commits), show the status, or a Commit button
+- [ ] Sending beyond git: a single-file export (a Markdown file with its versions, or a zip), or not needed
+- [ ] `work_items/` store and file format, with tests (no Qt)
+- [ ] Work items window: list, versions, New, Open in Claude chat, Save as new version
+- [ ] Claude tools: list, read, save a version (with approval); a saved version records the chat backend and model it came from
+
 ## Sources
 
 - [NodeGraphQt on PyPI](https://pypi.org/project/NodeGraphQt/): 0.6.44, MIT, requires Qt.py ≥ 1.4.1
