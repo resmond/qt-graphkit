@@ -198,3 +198,21 @@ headless fallback comes with graphkit-core (below).
   through the draft tools; any UI (the Qt builder, the editor) is a view of it, notified when
   it changes. Queries run in the app. Part files are edited in the editor as new versions
   (`based_on`), never in place.
+
+## D19. A work item is a charter and its iterations — 2026-12-02
+
+**Context.** A work item was one series of versions, each repeating the whole text. Intent,
+background and related work (about 40 of the #31390 item's 105 lines) were copied unchanged
+into every version: noisy diffs, and the same text sent to a model again and again.
+
+**Decision.** Split by how often it changes. The charter (`charter-v<n>-<hex>.md`, at the work
+item's root) holds the title, intent, background, related work and credit, and graph anchors; it
+is revised only when the intent changes (`revise_charter`). Iterations
+(`iterations/v<n>-<hex>.md`) each re-envision where things stand (status, plan, open questions,
+notes, links to jobs) as a whole picture, not a diff, and name the charter they were written
+against (`save_iteration`). Both stay immutable version files, so branches merge side by side
+and authorship is kept. Models read the charter and the latest iteration.
+
+**Consequences.** The earlier layout (`v<n>-<hex>.md` at the root) is not read; the few existing
+work items were split once by hand. A charter can go stale while iterations drift: Claude is
+told to propose a charter revision when the plan no longer fits the intent.
