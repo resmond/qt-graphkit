@@ -155,3 +155,14 @@ files gain a `[defaults]` table: parameters every named query gets unless given.
 codegraph preset's code queries filter by `$project`, default `freecad`, so the Query menu
 does not ask for it; a source overrides defaults (`Neo4jSource(..., defaults=...)`, in the
 app `query_defaults = {project = "openscad"}`) and an explicit query parameter overrides both.
+
+## D17. Right-drag on empty space pans — 2026-12-02
+NodeGraphQt pans with a middle-button drag or Alt + left drag; on KDE (and other window
+managers) Alt + left drag moves the window and never reaches the view. `view/pan.py`'s
+`RightDragPan`, an event filter `ViewSync` installs on the viewer's viewport, makes a right-button
+drag that starts on empty space (no node, port or connection under it) pan too, using
+NodeGraphQt's own pan step (`NodeViewer._set_viewer_pan`, private; NodeGraphQt is pinned). A right
+click that stays within the platform's drag distance is still a click: the context menu
+(NodeGraphQt's graph menu, Undo/Redo) is held back on menu-on-press platforms and shown on
+release, and on menu-on-release platforms the menu after a drag is dropped. Right presses on
+nodes and connections go to NodeGraphQt unchanged. Every host gets it.

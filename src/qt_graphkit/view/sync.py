@@ -26,6 +26,7 @@ from qt_graphkit.model import (
     layered_layout,
 )
 from qt_graphkit.view._engine import NodeGraphQt
+from qt_graphkit.view.pan import RightDragPan
 
 IDENTIFIER = "qt_graphkit"
 
@@ -90,6 +91,8 @@ class ViewSync:
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
         self._selection_listeners: list[Callable[[list[str]], None]] = []
+        # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
+        self.pan = RightDragPan.install(self.node_graph.viewer())
         self.node_graph.node_selection_changed.connect(self._notify_selection)
         self._unsubscribe = graph.subscribe(self.apply)
         # Show what the graph already holds.
