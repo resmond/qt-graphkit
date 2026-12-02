@@ -273,7 +273,7 @@ Neither module may import `main.py` or `MainWindow`: the window hands each one a
 - [x] `local_llm/`: backend for a local model server; the same dock pattern; the endpoint set per machine in the local config. Done 2026-12-02 (qt-graphkit-app): OpenAI-compatible chat API over the standard library (llama.cpp server, vLLM, ...), streamed, with tool calls; `[llm.<name>]` tables in the local config add Chat menu entries; Stop shuts the socket so it works during prompt processing; no Qt, so the operation runner can use it from scripts. Then: an ssh tunnel the app opens itself (`ssh_tunnel`), a wait while the server's request slots are busy (llama.cpp `/slots`), and trimming of the oldest exchanges to about 3/4 of the server's context (`/props`)
 - [x] ~~Operation format~~: replaced 2026-12-02 by codegraph's job definition (above); the app keeps no copy of the format
 - [x] Settings for the chat windows: each user's own API keys and choices. Done 2026-12-02 (qt-graphkit-app `settings/`): a Settings dialog (Chat menu) keeps the Claude API key and local servers' tokens in the user's OS keyring (`keyring`: Secret Service, macOS Keychain, Windows Credential Manager), never in a file; Claude's model, effort and reply length, the chat at start and local model servers (with ssh tunnel) go in a per-user `settings.toml` the app writes. The API account stays separate from any claude.ai or Claude Code subscription
-- [ ] Job authoring in the Claude chat: tools to read codegraph's schema guide, try a target-selection query and show its targets in the view, preview a context pack and its token count, and save a job file (approval needed). Query trials can start now (read-only Cypher); pack preview and schema checks wait for codegraph's brief items 2-3
+- [ ] Job authoring in the Claude chat: tools to read codegraph's schema guide, try a target-selection query and show its targets in the view, preview a context pack and its token count, and save a job file (approval needed). Query trials can start now (read-only Cypher); pack preview and schema checks wait for codegraph's brief items 2-3. *Grown 2026-12-02 into the job builder (below), which these tools serve*
 - [ ] Job runs in the Local LLM window: run a job on the selected nodes through codegraph's runner, show progress and findings, and highlight each finding's evidence nodes in the graph. Waits for codegraph's plan steps 1-2 and brief items 1 and 4
 - [ ] Findings as a graph: once codegraph decides where results are kept (its Q4; leaning: `:Insight` overlay nodes linked to the facts), browse them as a source in the app
 - [x] Decide whether the operation runner belongs with the graph tooling rather than in a UI repo: yes, decided 2026-12-02, it is codegraph's `llm-jobs`
@@ -329,6 +329,79 @@ Decisions to take first:
 - [x] `work_items/` store and file format, with tests (no Qt). Done 2026-12-02 (qt-graphkit-app): version file names carry a random suffix (`v2-a91b.md`) so versions saved on separate branches merge side by side; export/import of one work item as a single file
 - [x] Work items window: list, versions, New, Open in Claude chat, Save as new version. Done 2026-12-02: a dock beside the console (Work items menu); Open in chat fills the prompt (not sent) asking the model to read the work item with its tool, so the file's text reaches it as tool data; Settings has the author name and a directory override; a HAL source's files set where `.work-items/` is looked for
 - [x] Claude tools: list, read, save a version (with approval); a saved version records the chat backend and model it came from. Done 2026-12-02: also create (with approval); offered to every chat backend (the local chat now has 10 tools, within decision d3)
+
+### Queued: job builder (on work items)
+
+Queued 2026-12-02, not started. The job builder turns a work item into a job definition in
+guided steps, with Claude as the one who reasons. It then refines the job through dry runs and
+pilot runs, until it is ready to save and execute as an interactive run or a sweep. It sits on
+the work items window: a work item holds the intent, and each job definition it produces is
+linked from a version of that work item.
+
+Terms (cadcam-kg research note, topic d):
+- the **job builder** produces a **job definition** from reusable parts;
+- the **parts catalog** is the pool of parts ("ingredients"), each with notes;
+- a **dry run** is codegraph's plan preview: no model;
+- a **pilot run** is a real run on a few chosen targets;
+- the result is a **sweep** or an interactive run.
+
+**Steps.** Each step has a panel, a live preview in the graph view, and Claude beside it. Claude
+proposes, explains trade-offs, and fills in the step from the work item and the parts catalog.
+1. **Intent:** from the work item version. The builder starts with Open in job builder.
+2. **Selection:** a named query and a parameter set, or Cypher while the job is being written.
+   A trial query highlights the targets in the view and shows their count (codegraph brief
+   item 8).
+3. **Traversal plan:** how the job walks from its targets: edge, direction, order and passes,
+   for example up then down an inheritance graph (brief item 12).
+4. **Context policy:** pinned parts; a window graded by distance (full source, an earlier
+   result, or the name only); a budget as backstop.
+5. **Task:** the prompt, the output schema (with the optional `needs` escalation list, brief
+   item 9), the thinking setting, and model settings.
+6. **Dry run:** the plan preview (brief item 13). It shows:
+   - the step order and each step's pack size;
+   - how much of each prompt the server can reuse from its cache;
+   - the expected time, at the measured server rates (R15: about 87 tokens/s to read a prompt
+     and about 20 to generate).
+
+   Claude uses it to optimise: the cut-off distance, the order and grouping of targets, and the
+   pack size. Changes can be compared side by side.
+7. **Pilot run:** a real run on 3-5 chosen targets (brief item 1). The results appear in the
+   view and Claude reviews them. Steps 2-6 can then be refined and the pilot run again.
+8. **Save and execute:** the job definition and any new parts are saved, and the work item gets a
+   new version linking them. The job is then executed now in the Local LLM window, or queued as
+   a sweep for the night run. Its results collection comes back as an overlay in the view
+   (decision d6).
+
+**Parts catalog.** A pane lists parts by kind: named query, parameter set, context template,
+traversal plan, context policy, prompt, output schema.
+- Each part is a file with notes that say what it is for and what was learned using it. These
+  are the "artefact notes".
+- Parts come from codegraph's shared directory and from the project's own (codegraph brief
+  item 5's search path).
+- The user drags parts into the current step. Claude lists and reads them with tools, and
+  proposes new parts, which the user approves.
+
+Where things live and run:
+- The format, dry run, pilot run and sweep are codegraph's: brief items 1-13, called as a
+  separate process with JSON output.
+- The app holds the builder window and its tools in a `job_builder/` module, plus a small
+  client for codegraph's CLI.
+- New parts and job definitions are files in the project's repository. As with work items, the
+  user does all the git.
+
+Decisions to take first:
+- [ ] Names: "job builder" and "parts catalog", or others
+- [ ] Where job definitions and project parts live: beside the work item (`.work-items/<id>/jobs/`), in a project `jobs/` directory, or in codegraph's tree for shared parts. How a job definition is versioned: immutable files, as for work items, or the job definition's own `version` field
+- [ ] What may run without asking: a dry run always may (no model); a pilot run on a few targets probably may; a sweep is always confirmed, with its expected time shown
+- [ ] How much the builder can do before codegraph's runner exists: the steps, parts catalog and Claude tools can be built against the JSON Schema (brief item 3), but the dry run and pilot runs need brief items 1, 2 and 13. Until then, R17 (one pilot job composed in the Claude chat) is the prototype
+
+Tasks (after the decisions):
+- [ ] A client for codegraph's `llm-jobs` CLI: run with JSON output, progress, stop, list runs and records
+- [ ] Parts catalog: list, read, notes; Claude tools to list, read and propose parts (with approval)
+- [ ] Builder window: the eight steps on a work item, with a preview for each in the graph view
+- [ ] Dry run and comparison view: plan preview, estimates side by side
+- [ ] Pilot runs and review: results in the view, refine, run again
+- [ ] Save and execute: job definition and parts saved, work item version linking them, run now or queue a sweep
 
 ## Sources
 
