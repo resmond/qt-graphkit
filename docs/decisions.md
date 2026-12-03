@@ -216,3 +216,31 @@ and authorship is kept. Models read the charter and the latest iteration.
 **Consequences.** The earlier layout (`v<n>-<hex>.md` at the root) is not read; the few existing
 work items were split once by hand. A charter can go stale while iterations drift: Claude is
 told to propose a charter revision when the plan no longer fits the intent.
+
+## D20. graphkit-core: the logic moves out of the hosts — 2026-12-02
+
+**Context.** Programme ADR 0006: logic, rules, policies, state and file writes go in Python
+modules with no UI toolkit, and every host (the Qt app, the VS Code extension, later FreeCAD and
+LinuxCNC) renders what they describe. The plan's step H1 and proposal B's step B1 (qt-graphkit-vscode
+`docs/design/core-and-projectors/`) extract those modules into graphkit-core.
+
+**Decision.** A new repository, `graphkit-core` (import `graphkit_core`, LGPL-2.1-or-later, T2),
+with no UI toolkit and no host, which an import-linter contract checks. The name drops the "qt-"
+because nothing in it is Qt. Code moves in increments, without copies: each host imports the
+moved module in the same change, and the tests move with it (tests that need a window stay in
+the host). Behaviour, tool names and their descriptions do not change during the moves.
+
+- **Increment 1 (done):** from qt-graphkit-app, the tool registry (`chat/tools.py` becomes
+  `graphkit_core.tools`), `tool_profiles`, `versioned`, `work_items` (store, materials, native,
+  tools), `job_builder` (parts, draft, tools) and `viewer` (model, tools). Their panels stay in
+  the app.
+- **Next:** the editor link (`rpc`: protocol, discovery, client, focus, MCP); then the Qt-free
+  parts of settings and the chat backends.
+- **Then:** qt-graphkit's `model` and `sources`. qt-graphkit would depend on graphkit-core, and
+  qt-graphkit-freecad and qt-graphkit-linuxcnc import from it. Whether `qt_graphkit.model` and
+  `qt_graphkit.sources` re-export the moved names for a while is decided then.
+
+**Consequences.** Each host's environment installs graphkit-core (an editable path dependency in
+development, like qt-graphkit). Decisions for graphkit-core are recorded here, beside the
+component's. The app's paths for its files (the XDG directories named `qt-graphkit-app`) stay
+as they are until the core runs as its own process (B2).
