@@ -245,9 +245,16 @@ the host). Behaviour, tool names and their descriptions do not change during the
   qt-graphkit-linuxcnc switch their imports, one repository at a time, and then go. Every
   environment that installs qt-graphkit names graphkit-core's path in `[tool.uv.sources]`; the
   FreeCAD addon's `dev-install.sh` links `graphkit_core` beside `qt_graphkit`.
-- **Next (decided 2026-12-03):** settings, keys, the source config, and the model backends
-  (`claude_chat`, `local_llm`, the chat backend protocol and echo), so that any host can run a
-  model with the core's tools.
+- **Increment 4 (done, decided 2026-12-03):** the chat backend protocol and echo
+  (`graphkit_core.chat`), the model backends (`claude_chat`, extra `[claude]`; `local_llm`),
+  `settings` (store, keys) and the source config (`graphkit_core.source_config`), so any host
+  can run a model with the core's tools. Source kinds other than `neo4j` come from plug-ins
+  through `register_kind`: the app registers LinuxCNC's `hal`.
+- **Left in the app:** the window, panels, dialogs, the chat session and approval bridge (Qt),
+  the editor link's Qt transport, `graph_tools` (they drive the Qt graph through
+  `qt_graphkit.api`) and the app state file.
+- **Then:** qt-graphkit-freecad and qt-graphkit-linuxcnc import `graphkit_core`, and the
+  re-exports go.
 
 **Consequences.** Each host's environment installs graphkit-core (an editable path dependency in
 development, like qt-graphkit). Decisions for graphkit-core are recorded here, beside the
