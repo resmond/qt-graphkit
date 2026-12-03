@@ -381,3 +381,34 @@ an executable scan in a VS Code panel, with the rules in the core.
   codegraph's runner), node ids filled by clicks in the graph (B5).
 - Amended the same day: the webview form came with extension 0.0.10 ("Job Builder: Values",
   the selected node's fields on one page; forms with one field keep their quick pick).
+
+## D24. graphkit-core presents to qt-graphkit-app; the app sends only events of note — 2026-12-03
+
+**Context.** Proposal B, step B5. Until now the VS Code extension kept a link of its own to the
+app, only to pass on the editor focus, and the app knew nothing of the job built in VS Code
+(D23).
+
+**Decision.**
+- **The core is the client.** When the app's editor link is open on the same repository, the
+  core finds it by its discovery file (it looks every 2 s) and connects as a client
+  (`graphkit_core.presenter`, `rpc.peer`). Nothing requires the app: without it every
+  `present.*` is dropped, and `session.state` says `graph: false`.
+- **Core to app (requests):** `present.query` (a source's named query; the app opens that
+  source first if another is open), `present.select` (show and select nodes),
+  `present.input` (a prompt with Done and Cancel in the status bar), `present.clear`, and
+  `editor.focus`. They go out in order on one thread, so an editor's event never waits for the
+  app.
+- **App to core (notifications on the same link):** `events.selection` (the last of a burst,
+  after 300 ms of quiet; never for a selection the core asked for), `events.input` (Done's
+  selected nodes), `events.query` (the outcome, not the rows) and `events.closing`.
+- **What the builder does with it:** selecting Selection runs its named query and selects its
+  sample; a pass shows where it stops; Pilot shows its targets. **Pick in Graph...** fills
+  sample, a pass's stop_at or the pilot targets from the app's selection.
+- **Prompt context:** the graph selection and the last ten events of note are read with
+  `editor_focus` (`graph_selection`, `recent_events`), never pushed into a conversation.
+- **The extension stops talking to the app** (0.0.11); the core passes the focus on.
+
+**Consequences.**
+- The app's builder window still exists, with its own draft; retiring it is the rest of B5.
+- Not yet: `present.highlight` (a pass's walk, a context pack), `present.page`, and
+  `events.focus` from the app.
