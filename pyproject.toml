@@ -68,12 +68,6 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The model and sources come from graphkit_core: the re-exports are for other packages"
-type = "forbidden"
-source_modules = ["qt_graphkit.api", "qt_graphkit.widgets", "qt_graphkit.view"]
-forbidden_modules = ["qt_graphkit.model", "qt_graphkit.sources"]
-
-[[tool.importlinter.contracts]]
 name = "Qt only through qt_graphkit._qt"
 type = "forbidden"
 # Direct imports only: the allowed route is <module> -> qt_graphkit._qt -> qtpy.

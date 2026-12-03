@@ -27,8 +27,7 @@ Read-only unless the mapping's `[write]` table lists a property and the source i
 `writable=True`; then `gk.set("Person:Keanu Reeves", born=1964)` or an edit in the property
 panel writes it back (`pip install qt-graphkit[neo4j]` for the driver).
 
-The graph model and the sources live in [graphkit-core](../graphkit-core), with no Qt;
-`qt_graphkit.model` and `qt_graphkit.sources` re-export them for older imports (D20).
+The graph model and the sources live in [graphkit-core](../graphkit-core), with no Qt (D20).
 
 ## Development
 

@@ -10,7 +10,6 @@ The graph model and the sources (`GraphSource`, adapters, mapping files) live in
 ## Layout (src/qt_graphkit)
 | Package | Holds | May import |
 |---|---|---|
-| `model/`, `sources/` | re-exports of `graphkit_core.model` and `graphkit_core.sources` (moved, D20), for other packages until they switch | `_moved` |
 | `view/` | NodeGraphQt binding, model-to-view sync, layout | `graphkit_core.model`, `_qt`, NodeGraphQt |
 | `widgets/` | embeddable `GraphWidget` (scene, property panel, status; double-click expands) | `view`, `graphkit_core`, `_qt` |
 | `api/` | `Graphkit` scripting facade, wraps a `GraphWidget` (D10) | everything below, incl. `widgets` |

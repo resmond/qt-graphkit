@@ -239,8 +239,8 @@ the host). Behaviour, tool names and their descriptions do not change during the
   stays in the app.
 - **Increment 3 (done):** qt-graphkit's `model` and `sources` (with codegraph's preset and the
   movies example mapping) became `graphkit_core.model` and `graphkit_core.sources`. qt-graphkit
-  depends on graphkit-core, and its own code imports from it. `qt_graphkit.model` and
-  `qt_graphkit.sources` re-export them: the very same module objects, so a class has one
+  depends on graphkit-core, and its own code imports from it. For increment 5,
+  `qt_graphkit.model` and `qt_graphkit.sources` re-exported them: the very same module objects, so a class has one
   identity whichever name imported it. The re-exports stay while qt-graphkit-freecad and
   qt-graphkit-linuxcnc switch their imports, one repository at a time, and then go. Every
   environment that installs qt-graphkit names graphkit-core's path in `[tool.uv.sources]`; the
@@ -253,8 +253,9 @@ the host). Behaviour, tool names and their descriptions do not change during the
 - **Left in the app:** the window, panels, dialogs, the chat session and approval bridge (Qt),
   the editor link's Qt transport, `graph_tools` (they drive the Qt graph through
   `qt_graphkit.api`) and the app state file.
-- **Then:** qt-graphkit-freecad and qt-graphkit-linuxcnc import `graphkit_core`, and the
-  re-exports go.
+- **Increment 5 (done):** qt-graphkit-freecad and qt-graphkit-linuxcnc import `graphkit_core`,
+  and the re-exports are gone. qt-graphkit-linuxcnc now depends on graphkit-core alone, with no
+  Qt; the FreeCAD addon keeps qt-graphkit for its dock. B1 is complete.
 
 **Consequences.** Each host's environment installs graphkit-core (an editable path dependency in
 development, like qt-graphkit). Decisions for graphkit-core are recorded here, beside the
