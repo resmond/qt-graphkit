@@ -1,9 +1,9 @@
 """RightDragPan: right-drag on empty space pans; a right click still opens the menu (D17)."""
 
 import pytest
+from graphkit_core.model import Edge, Graph, Node
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
-from qt_graphkit.model import Edge, Graph, Node
 from qt_graphkit.view import RightDragPan, ViewSync
 
 Qt = QtCore.Qt

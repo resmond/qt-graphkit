@@ -9,6 +9,8 @@ authors = [{ name = "Richard Esmond" }]
 # 3.11 keeps Debian 12 (LinuxCNC hosts) possible; development uses 3.13 like FreeCAD's env.
 requires-python = ">=3.11"
 dependencies = [
+    # The graph model and sources, with no Qt (D20).
+    "graphkit-core",
     "qtpy>=2.4.3",
     # Pinned: view engine (see docs/decisions.md D5). Imports Qt through Qt.py.
     "NodeGraphQt==0.6.44",
@@ -18,7 +20,7 @@ dependencies = [
 # No Qt binding here on purpose: each host supplies one (PySide6, PyQt5, PyQt6).
 
 [project.optional-dependencies]
-neo4j = ["neo4j>=6.4"]
+neo4j = ["graphkit-core[neo4j]"]
 plots = ["pyqtgraph>=0.14"]
 
 [dependency-groups]
@@ -30,9 +32,10 @@ dev = [
     "ruff>=0.11",
     "import-linter>=2.1",
     "pre-commit>=4",
-    # The [neo4j] extra's driver, for the adapter's tests and live checks.
-    "neo4j>=6.4",
 ]
+
+[tool.uv.sources]
+graphkit-core = { path = "../graphkit-core", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
@@ -41,7 +44,6 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 qt_api = "pyside6"
-markers = ["live: needs a live database (QT_GRAPHKIT_NEO4J_URI); skipped otherwise"]
 
 [tool.ruff]
 line-length = 100
@@ -55,28 +57,28 @@ root_package = "qt_graphkit"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: api above widgets above view/sources above model"
+name = "Layers: api above widgets above view"
 type = "layers"
-# api above widgets (decision D10): the scripting facade wraps a GraphWidget.
+# api above widgets (decision D10): the scripting facade wraps a GraphWidget. The model and
+# sources they all use are graphkit-core's (D20).
 layers = [
     "qt_graphkit.api",
     "qt_graphkit.widgets",
-    "qt_graphkit.view | qt_graphkit.sources",
-    "qt_graphkit.model",
+    "qt_graphkit.view",
 ]
 
 [[tool.importlinter.contracts]]
-name = "model is pure Python: no Qt, no NodeGraphQt"
+name = "The model and sources come from graphkit_core: the re-exports are for other packages"
 type = "forbidden"
-source_modules = ["qt_graphkit.model"]
-forbidden_modules = ["qt_graphkit._qt", "qtpy", "Qt", "PySide6", "PyQt5", "PyQt6", "NodeGraphQt", "pyqtgraph"]
+source_modules = ["qt_graphkit.api", "qt_graphkit.widgets", "qt_graphkit.view"]
+forbidden_modules = ["qt_graphkit.model", "qt_graphkit.sources"]
 
 [[tool.importlinter.contracts]]
 name = "Qt only through qt_graphkit._qt"
 type = "forbidden"
 # Direct imports only: the allowed route is <module> -> qt_graphkit._qt -> qtpy.
 allow_indirect_imports = true
-source_modules = ["qt_graphkit.model", "qt_graphkit.sources", "qt_graphkit.view", "qt_graphkit.api", "qt_graphkit.widgets"]
+source_modules = ["qt_graphkit.view", "qt_graphkit.api", "qt_graphkit.widgets"]
 forbidden_modules = ["qtpy", "Qt", "PySide6", "PyQt5", "PyQt6"]
 
 [[tool.importlinter.contracts]]
@@ -85,5 +87,5 @@ type = "forbidden"
 # Direct imports only: widgets/api reach NodeGraphQt through view (the design), never by name,
 # so swapping the engine touches view/ alone.
 allow_indirect_imports = true
-source_modules = ["qt_graphkit.model", "qt_graphkit.sources", "qt_graphkit.api", "qt_graphkit.widgets"]
+source_modules = ["qt_graphkit.api", "qt_graphkit.widgets"]
 forbidden_modules = ["NodeGraphQt"]

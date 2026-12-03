@@ -11,8 +11,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from graphkit_core.model import Node
+
 from qt_graphkit._qt import Qt, QtWidgets, Signal
-from qt_graphkit.model import Node
 
 FIXED = ("id", "type", "label")
 EDITABLE_TYPES = (bool, int, float, str)

@@ -4,14 +4,15 @@ Python-scriptable, source-agnostic graph view component on NodeGraphQt. Hosts: t
 app (`~/src/qt-graphkit-app`), later FreeCAD and LinuxCNC plug-ins.
 Design doc and phased task list (the plan of record): `docs/plan.md` (imported 2026-12-01 from
 the original shared doc; keep it current here). Decisions are recorded in `docs/decisions.md`.
+The graph model and the sources (`GraphSource`, adapters, mapping files) live in graphkit-core
+(`../graphkit-core`, no Qt, D20); change them there.
 
 ## Layout (src/qt_graphkit)
 | Package | Holds | May import |
 |---|---|---|
-| `model/` | graph, nodes, edges, ports, type registry | nothing else from the package; **no Qt** |
-| `sources/` | `GraphSource` protocol (query, subscribe, apply, describe), adapters | `model`, `_qt` |
-| `view/` | NodeGraphQt binding, model-to-view sync, layout | `model`, `_qt`, NodeGraphQt |
-| `widgets/` | embeddable `GraphWidget` (scene, property panel, status; double-click expands) | `view`, `sources`, `model`, `_qt` |
+| `model/`, `sources/` | re-exports of `graphkit_core.model` and `graphkit_core.sources` (moved, D20), for other packages until they switch | `_moved` |
+| `view/` | NodeGraphQt binding, model-to-view sync, layout | `graphkit_core.model`, `_qt`, NodeGraphQt |
+| `widgets/` | embeddable `GraphWidget` (scene, property panel, status; double-click expands) | `view`, `graphkit_core`, `_qt` |
 | `api/` | `Graphkit` scripting facade, wraps a `GraphWidget` (D10) | everything below, incl. `widgets` |
 | `_qt.py` | the single Qt import point (QtPy) + `check_bindings()` | qtpy |
 

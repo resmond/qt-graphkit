@@ -13,10 +13,11 @@ mapping ships as a preset. Decisions: `docs/decisions.md`.
 ## Browsing a Neo4j database
 
 ```python
+from graphkit_core.sources import Neo4jSource, load_mapping
 from qt_graphkit.api import Graphkit
-from qt_graphkit.sources import Neo4jSource, load_mapping
 
-mapping = load_mapping("examples/mappings/movies.toml")  # format: sources/mapping_file.py
+# The mapping format, and this example, are in graphkit-core (D20).
+mapping = load_mapping("../graphkit-core/examples/mappings/movies.toml")
 gk = Graphkit(source=Neo4jSource("bolt://localhost:7687", ("neo4j", password), mapping))
 gk.query("person", name="Keanu Reeves")
 gk.expand("Person:Keanu Reeves")
@@ -25,6 +26,9 @@ gk.expand("Person:Keanu Reeves")
 Read-only unless the mapping's `[write]` table lists a property and the source is opened with
 `writable=True`; then `gk.set("Person:Keanu Reeves", born=1964)` or an edit in the property
 panel writes it back (`pip install qt-graphkit[neo4j]` for the driver).
+
+The graph model and the sources live in [graphkit-core](../graphkit-core), with no Qt;
+`qt_graphkit.model` and `qt_graphkit.sources` re-export them for older imports (D20).
 
 ## Development
 

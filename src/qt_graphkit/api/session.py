@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from qt_graphkit.model import Direction, Graph, GraphChange, Node, TypeRegistry
-from qt_graphkit.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
+from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
+from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
+
 from qt_graphkit.widgets import GraphWidget
 
 

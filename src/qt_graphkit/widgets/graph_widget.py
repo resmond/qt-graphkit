@@ -21,9 +21,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
-from qt_graphkit._qt import Qt, QtWidgets, Signal
-from qt_graphkit.model import Graph, Subgraph, TypeRegistry
-from qt_graphkit.sources import (
+from graphkit_core.model import Graph, Subgraph, TypeRegistry
+from graphkit_core.sources import (
     DEFAULT_LIMIT,
     Capability,
     Expansion,
@@ -32,6 +31,8 @@ from qt_graphkit.sources import (
     GraphSource,
     NotSupported,
 )
+
+from qt_graphkit._qt import Qt, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.property_panel import PropertyPanel
 

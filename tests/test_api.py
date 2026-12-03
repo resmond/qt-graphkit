@@ -44,7 +44,7 @@ def test_select_and_listen(gk, qtbot):
 
 
 def test_named_query_unsupported_by_memory_source(gk):
-    from qt_graphkit.sources import NotSupported
+    from graphkit_core.sources import NotSupported
 
     with pytest.raises(NotSupported):
         gk.query("callers", symbol="pad")

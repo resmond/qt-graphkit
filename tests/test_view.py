@@ -1,8 +1,7 @@
 """ViewSync: the NodeGraphQt scene follows the model graph incrementally (offscreen)."""
 
 import pytest
-
-from qt_graphkit.model import (
+from graphkit_core.model import (
     Edge,
     Graph,
     GraphChange,
@@ -12,6 +11,7 @@ from qt_graphkit.model import (
     PortSpec,
     TypeRegistry,
 )
+
 from qt_graphkit.view import ViewSync
 
 TYPES = TypeRegistry(
@@ -118,7 +118,7 @@ def test_double_click_reports_the_model_id(graph):
 
 
 def test_double_click_expands_through_an_explorer(qapp):
-    from qt_graphkit.sources import Explorer, InMemorySource
+    from graphkit_core.sources import Explorer, InMemorySource
 
     src_graph = Graph()
     for i in ["hub", "a", "b", "c"]:

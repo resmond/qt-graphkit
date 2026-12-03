@@ -13,8 +13,9 @@ import statistics
 import sys
 import time
 
+from graphkit_core.model import Edge, Graph, Node, NodeType, Subgraph, TypeRegistry
+
 from qt_graphkit._qt import Qt, QtWidgets
-from qt_graphkit.model import Edge, Graph, Node, NodeType, Subgraph, TypeRegistry
 from qt_graphkit.view import ViewSync
 
 if len(sys.argv) > 2:  # several sizes: one fresh process each

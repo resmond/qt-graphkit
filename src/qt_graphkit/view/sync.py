@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable
 
-from qt_graphkit.model import (
+from graphkit_core.model import (
     Edge,
     Graph,
     GraphChange,
@@ -25,6 +25,7 @@ from qt_graphkit.model import (
     TypeRegistry,
     layered_layout,
 )
+
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.pan import RightDragPan
 

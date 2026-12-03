@@ -237,10 +237,17 @@ the host). Behaviour, tool names and their descriptions do not change during the
 - **Increment 2 (done):** the editor link, `graphkit_core.rpc` (protocol, discovery, client,
   focus, and the MCP server with its `qt-graphkit-mcp` command). The Qt transport (`rpc.server`)
   stays in the app.
-- **Next:** the Qt-free parts of settings and the chat backends.
-- **Then:** qt-graphkit's `model` and `sources`. qt-graphkit would depend on graphkit-core, and
-  qt-graphkit-freecad and qt-graphkit-linuxcnc import from it. Whether `qt_graphkit.model` and
-  `qt_graphkit.sources` re-export the moved names for a while is decided then.
+- **Increment 3 (done):** qt-graphkit's `model` and `sources` (with codegraph's preset and the
+  movies example mapping) became `graphkit_core.model` and `graphkit_core.sources`. qt-graphkit
+  depends on graphkit-core, and its own code imports from it. `qt_graphkit.model` and
+  `qt_graphkit.sources` re-export them: the very same module objects, so a class has one
+  identity whichever name imported it. The re-exports stay while qt-graphkit-freecad and
+  qt-graphkit-linuxcnc switch their imports, one repository at a time, and then go. Every
+  environment that installs qt-graphkit names graphkit-core's path in `[tool.uv.sources]`; the
+  FreeCAD addon's `dev-install.sh` links `graphkit_core` beside `qt_graphkit`.
+- **Next (decided 2026-12-03):** settings, keys, the source config, and the model backends
+  (`claude_chat`, `local_llm`, the chat backend protocol and echo), so that any host can run a
+  model with the core's tools.
 
 **Consequences.** Each host's environment installs graphkit-core (an editable path dependency in
 development, like qt-graphkit). Decisions for graphkit-core are recorded here, beside the

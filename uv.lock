@@ -52,6 +52,34 @@ wheels = [
 ]
 
 [[package]]
+name = "graphkit-core"
+version = "0.0.1"
+source = { editable = "../graphkit-core" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+neo4j = [
+    { name = "neo4j" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "neo4j", marker = "extra == 'neo4j'", specifier = ">=6.4" },
+    { name = "pyyaml", specifier = ">=6" },
+]
+provides-extras = ["neo4j"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "import-linter", specifier = ">=2.1" },
+    { name = "neo4j", specifier = ">=6.4" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.11" },
+]
+
+[[package]]
 name = "grimp"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
@@ -603,6 +631,7 @@ name = "qt-graphkit"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
+    { name = "graphkit-core" },
     { name = "nodegraphqt" },
     { name = "qtpy" },
     { name = "setuptools" },
@@ -610,7 +639,7 @@ dependencies = [
 
 [package.optional-dependencies]
 neo4j = [
-    { name = "neo4j" },
+    { name = "graphkit-core", extra = ["neo4j"] },
 ]
 plots = [
     { name = "pyqtgraph" },
@@ -619,7 +648,6 @@ plots = [
 [package.dev-dependencies]
 dev = [
     { name = "import-linter" },
-    { name = "neo4j" },
     { name = "pre-commit" },
     { name = "pyside6-essentials" },
     { name = "pytest" },
@@ -629,7 +657,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "neo4j", marker = "extra == 'neo4j'", specifier = ">=6.4" },
+    { name = "graphkit-core", editable = "../graphkit-core" },
+    { name = "graphkit-core", extras = ["neo4j"], marker = "extra == 'neo4j'", editable = "../graphkit-core" },
     { name = "nodegraphqt", specifier = "==0.6.44" },
     { name = "pyqtgraph", marker = "extra == 'plots'", specifier = ">=0.14" },
     { name = "qtpy", specifier = ">=2.4.3" },
@@ -640,7 +669,6 @@ provides-extras = ["neo4j", "plots"]
 [package.metadata.requires-dev]
 dev = [
     { name = "import-linter", specifier = ">=2.1" },
-    { name = "neo4j", specifier = ">=6.4" },
     { name = "pre-commit", specifier = ">=4" },
     { name = "pyside6-essentials", specifier = "==6.11.3" },
     { name = "pytest", specifier = ">=8" },

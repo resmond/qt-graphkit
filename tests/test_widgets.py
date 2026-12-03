@@ -1,9 +1,9 @@
 """GraphWidget and PropertyPanel: wiring of expand, selection, status (offscreen)."""
 
 import pytest
+from graphkit_core.model import Edge, Graph, Node, NodeType, TypeRegistry
+from graphkit_core.sources import InMemorySource, SourceDescription
 
-from qt_graphkit.model import Edge, Graph, Node, NodeType, TypeRegistry
-from qt_graphkit.sources import InMemorySource, SourceDescription
 from qt_graphkit.widgets import GraphWidget, PropertyPanel, describe_expansion, describe_load
 from qt_graphkit.widgets.property_panel import parse_like
 
@@ -72,8 +72,8 @@ def test_hide_selected(widget):
 
 
 def test_status_texts():
-    from qt_graphkit.model import Subgraph
-    from qt_graphkit.sources import Expansion
+    from graphkit_core.model import Subgraph
+    from graphkit_core.sources import Expansion
 
     sub = Subgraph(nodes=(Node("a", "X"),), truncated=True, total=1204)
     assert describe_load(sub, 300) == "300 nodes shown - limit reached: 1,204 matched"
@@ -239,8 +239,9 @@ def test_refused_edit_shows_the_old_value(qtbot):
 
 
 def test_read_only_source_has_no_editable_cells(qtbot):
+    from graphkit_core.sources import Capability
+
     from qt_graphkit._qt import Qt
-    from qt_graphkit.sources import Capability
 
     src = hub_source()
     desc = src.describe()
