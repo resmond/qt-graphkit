@@ -377,5 +377,7 @@ an executable scan in a VS Code panel, with the rules in the core.
 **Consequences.**
 - qt-graphkit-app's builder window keeps its own draft until B5 makes the app a presenter; the
   two do not share a job meanwhile.
-- Not yet: the webview form, fan-out and token-budget estimates (they need counts from a
-  connection or codegraph's runner), node ids filled by clicks in the graph (B5).
+- Not yet: fan-out and token-budget estimates (they need counts from a connection or
+  codegraph's runner), node ids filled by clicks in the graph (B5).
+- Amended the same day: the webview form came with extension 0.0.10 ("Job Builder: Values",
+  the selected node's fields on one page; forms with one field keep their quick pick).
