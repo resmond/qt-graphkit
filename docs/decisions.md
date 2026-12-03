@@ -291,10 +291,10 @@ every VS Code window on it, and the core reads its own facts.
     window to ask in.
 - **The MCP bridge** starts the core if none runs and splits the tools.
   - Work items, materials and parts go to the core, even when the app offers them too.
-  - The graph, sources, job draft, viewer and editor focus go to the app while it runs.
-    The viewer goes there because the app shows the pages; the focus because the extension
-    reports it to the app. Both change when the extension talks to the core (B2c) and the app
-    becomes a presenter (B5).
+  - The editor focus goes to the core too. The VS Code extension (0.0.7, B2c) starts or finds
+    the core and reports the focus to it, and to the app while it is open.
+  - The graph, sources, job draft and viewer go to the app while it runs. The viewer goes there
+    because the app shows the pages; that changes when the app becomes a presenter (B5).
   - `graphkit_status` is always offered and says what runs.
 
 **Consequences.**
