@@ -234,8 +234,10 @@ the host). Behaviour, tool names and their descriptions do not change during the
   `graphkit_core.tools`), `tool_profiles`, `versioned`, `work_items` (store, materials, native,
   tools), `job_builder` (parts, draft, tools) and `viewer` (model, tools). Their panels stay in
   the app.
-- **Next:** the editor link (`rpc`: protocol, discovery, client, focus, MCP); then the Qt-free
-  parts of settings and the chat backends.
+- **Increment 2 (done):** the editor link, `graphkit_core.rpc` (protocol, discovery, client,
+  focus, and the MCP server with its `qt-graphkit-mcp` command). The Qt transport (`rpc.server`)
+  stays in the app.
+- **Next:** the Qt-free parts of settings and the chat backends.
 - **Then:** qt-graphkit's `model` and `sources`. qt-graphkit would depend on graphkit-core, and
   qt-graphkit-freecad and qt-graphkit-linuxcnc import from it. Whether `qt_graphkit.model` and
   `qt_graphkit.sources` re-export the moved names for a while is decided then.
