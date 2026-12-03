@@ -261,3 +261,45 @@ the host). Behaviour, tool names and their descriptions do not change during the
 development, like qt-graphkit). Decisions for graphkit-core are recorded here, beside the
 component's. The app's paths for its files (the XDG directories named `qt-graphkit-app`) stay
 as they are until the core runs as its own process (B2).
+
+## D21. graphkit-core runs as a sidecar, one per repository — 2026-12-03
+
+**Context.** Proposal B (qt-graphkit-vscode `docs/design/core-and-projectors/`), step B2:
+graphkit-core becomes the hub that holds the state and does the writes, and hosts are
+projectors. Its questions 1 and 2 were decided on 2026-12-02: one core per repository, shared by
+every VS Code window on it, and the core reads its own facts.
+
+**Decision.**
+- **A process per repository:** `graphkit-core --directory <repo>` (`graphkit_core.sidecar`).
+  - It serves the core's tools over the editor link's protocol (D18), on a Unix socket only
+    this user can open. Clients find it through `$XDG_RUNTIME_DIR/graphkit-core/<pid>.json`,
+    a directory of its own, so it is never mistaken for the app.
+  - The tools are work items, materials, parts, viewer pages and the editor focus.
+- **Sockets only, no stdio.** Every client connects the same way, so a second VS Code window,
+  Claude Code's bridge and scripts can attach to the core that the first one started.
+- **One per repository:** a lock file named after the work items directory. A second start
+  prints where the first listens and exits.
+- **Lifetime:**
+  - It stops 10 s after its last client leaves (`--idle`), or if no client comes within 60 s
+    (`--wait`). `--stay` keeps it running.
+  - It prints one JSON line when ready, or `{"error"}` when it cannot listen, so whoever
+    started it can say why.
+- **Who asks:**
+  - `user` gets every tool.
+  - `host-agent` gets Claude's profile, approved in Claude Code.
+  - `agent` gets the same profile, but tools that need approval are refused: the core has no
+    window to ask in.
+- **The MCP bridge** starts the core if none runs and splits the tools.
+  - Work items, materials and parts go to the core, even when the app offers them too.
+  - The graph, sources, job draft, viewer and editor focus go to the app while it runs.
+    The viewer goes there because the app shows the pages; the focus because the extension
+    reports it to the app. Both change when the extension talks to the core (B2c) and the app
+    becomes a presenter (B5).
+  - `graphkit_status` is always offered and says what runs.
+
+**Consequences.**
+- Until B5 the app still writes when the person uses its own panels or its own chat.
+  Claude Code's writes and the editor's go through the core.
+- Unix sockets only: Windows waits for a named-pipe transport.
+- A runtime directory deeper than the socket path limit (about 100 characters) makes the core
+  refuse to start. It says so, and the bridge reports it.
