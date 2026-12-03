@@ -303,3 +303,41 @@ every VS Code window on it, and the core reads its own facts.
 - Unix sockets only: Windows waits for a named-pipe transport.
 - A runtime directory deeper than the socket path limit (about 100 characters) makes the core
   refuse to start. It says so, and the bridge reports it.
+
+## D22. The core describes panels and forms; hosts draw them — 2026-12-03
+
+**Context.** Proposal B, step B3 (qt-graphkit-vscode `docs/design/core-and-projectors/`). Until
+now the VS Code extension decided for itself how work items and materials are shown: the
+material categories, short names, icons and tooltips, the capture questions and their defaults,
+and the target work item, kept per window. That is logic in TypeScript, which ADR 0006 puts in
+the core.
+
+**Decision.**
+- **Panels as data.** `graphkit_core.projection` describes each panel's rows: label,
+  description, codicon, Markdown tooltip with people's text escaped, the file a click opens, a
+  decoration, lazy children and the actions on offer. The first panel is `workItems`.
+- **Forms as data.** A form is a list of fields: text or choice, with a default, `required` and
+  `max`. The first two are `capture` (keep a selection, the clipboard or a file) and `target`.
+  The host sends the facts only it has (file name, lines) and, on submit, the payload (the text
+  or path, and the git provenance).
+- **Methods on the editor link:**
+  - `describe.tree {panel, node?}` and `describe.form {form, facts?}`;
+  - `events.select`, which also sets the editor focus, `events.action` and `events.submit`;
+  - `session.state`, giving the version and the target;
+  - a `describe.changed {panels, version}` notification, sent on every write or new target.
+- **One generic submit.** `events.submit {form, values, context, payload}` replaces the
+  proposal's `events.capture`. The core checks every value again and writes through the same
+  tool a model uses (`add_material`, `import_material`), so the logging and notifications are
+  the same.
+- **The target is the core's.** It is kept in `$XDG_STATE_HOME/graphkit-core/<key>.json`,
+  outside the repository, so every window and Claude see the same one. Extension 0.0.8 hands
+  over a target remembered by 0.0.7 once.
+- **The renderer:** a native tree view, and one input box or quick pick per field (decision 3
+  of proposal B). Actions are offered through one generic **Actions...** context menu, because
+  VS Code menus are declared statically.
+
+**Consequences.**
+- Adding a row kind, a field or an action changes only Python.
+- The extension 0.0.8 needs a core with these methods. With an older core, the view says the
+  core is too old.
+- Versions are carried, but no edit is refused as stale yet. That comes with B4's edits.
