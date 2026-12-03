@@ -341,3 +341,41 @@ the core.
 - The extension 0.0.8 needs a core with these methods. With an older core, the view says the
   core is too old.
 - Versions are carried, but no edit is refused as stale yet. That comes with B4's edits.
+
+## D23. The scan model's rules in the core; the Job Builder as a described panel — 2026-12-03
+
+**Context.** Proposal B, step B4 (qt-graphkit-vscode `docs/design/core-and-projectors/`,
+`scan-model.yaml`). The job builder's draft and its step checks were in graphkit-core, but only
+qt-graphkit-app's Qt window showed them, as eight flat steps. The proposal puts the hierarchy of
+an executable scan in a VS Code panel, with the rules in the core.
+
+**Decision.**
+- **The rules:** `graphkit_core.job_builder.scan` gives every node of a job (job, intent,
+  selection, traversal and each pass, context, task, runs, dry run, pilot) a state (empty,
+  filled, problem), a summary, its problems, what is still missing, and what it could not
+  check. Missing is not wrong: a new job is empty, not red. Saving needs the job, intent,
+  selection, task and every pass to have nothing missing and no problem.
+- **The draft grows the scan model's fields:** source, sample, traversal passes (provisional
+  until codegraph's job definition schema), context budget, pilot targets. Each is written to
+  the job's spec only when set, so jobs saved before read the same.
+- **One job per core,** held in memory by `projection.builder.JobBuilder`. Every window on the
+  repository and Claude Code (`read_job_draft`, `fill_job_step`, offered while a job is open)
+  see and change the same one. Only the person saves; no tool does.
+- **The panel** `builder`: nodes name their form (`job-node`); a "menu" form lists the fields
+  with their values, for editing something that exists. Field kinds add number, flag and
+  readonly. Work items gain **Open in Job Builder**; an action may answer `{show: panel}`.
+- **Stale edits:** a node's form keeps the values it showed. On submit only the fields the
+  person changed are applied; if someone else changed one of them meanwhile, the core refuses
+  with "changed meanwhile".
+- **Facts without connecting:** the rules learn a source's named queries and relationship types
+  from the source config and its mapping (`SourceEntry.describe`), never by opening it, so no
+  password is asked for. Kinds the core alone cannot read (LinuxCNC's `hal`) are listed but not
+  described.
+- **Defaults for the proposal's open questions:** one selection per job (no union); runs under
+  the job.
+
+**Consequences.**
+- qt-graphkit-app's builder window keeps its own draft until B5 makes the app a presenter; the
+  two do not share a job meanwhile.
+- Not yet: the webview form, fan-out and token-budget estimates (they need counts from a
+  connection or codegraph's runner), node ids filled by clicks in the graph (B5).
