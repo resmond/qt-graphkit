@@ -410,5 +410,12 @@ app, only to pass on the editor focus, and the app knew nothing of the job built
 
 **Consequences.**
 - The app's builder window still exists, with its own draft; retiring it is the rest of B5.
+- Amended the same day, retiring it, step 1: the window keeps no draft. It shows the core's job
+  read-only (nodes, states, what is set) beside the parts catalog, and selecting a node tells
+  the core. Its Open in job builder opens the job in the core, which it finds or starts with
+  its own Python (`sidecar.ensure_running`). Its chat's `read_job_draft` and `fill_job_step`
+  are the core's, called over its link; `session.state` names the open job (`job`) so they
+  are offered while one is. Step 2, removing the window, waits for a parts browser in VS Code
+  or for the owner deciding none is needed.
 - Not yet: `present.highlight` (a pass's walk, a context pack), `present.page`, and
   `events.focus` from the app.
