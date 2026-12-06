@@ -31,8 +31,9 @@ from graphkit_core.model import (
 )
 from graphkit_core.perspective import Looks, Perspective, resolve
 
+from qt_graphkit._qt import QtCore
 from qt_graphkit.view._engine import NodeGraphQt
-from qt_graphkit.view.items import GraphkitNodeItem, rgba, style_pipe
+from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
 from qt_graphkit.view.pan import RightDragPan
 
 IDENTIFIER = "qt_graphkit"
@@ -58,6 +59,7 @@ class ViewSync:
         types: TypeRegistry | None = None,
         node_graph: NodeGraphQt.NodeGraph | None = None,
         auto_layout: bool = True,
+        animate_ms: int = 0,
     ) -> None:
         self.graph = graph
         self.types = types or TypeRegistry()
@@ -69,6 +71,10 @@ class ViewSync:
         if NODE_TYPE not in self.node_graph.registered_nodes():
             self.node_graph.register_node(GraphkitNode)
         self.auto_layout = auto_layout
+        # Opacity and scale glide to new values when the focus moves (0: at once).
+        self.animate_ms = animate_ms
+        self._anim: QtCore.QVariantAnimation | None = None
+        self._glide: list[tuple] = []  # (item, opacity from, to, scale from, to)
         self._scene: dict[str, GraphkitNode] = {}  # model node id -> scene node
         self._model_of: dict[str, str] = {}  # scene node id -> model node id
         # Shown names, kept unique here (D15): NodeGraphQt would otherwise rename a twin
@@ -172,6 +178,7 @@ class ViewSync:
         """Resolve the perspective again and draw it; True if a node changed size."""
         self.looks = resolve(self.perspective, self.graph, self.types, self.selected_ids())
         resized = False
+        glide: list[tuple] = []  # (item, opacity, scale) to reach
         for mid, look in self.looks.nodes.items():
             scene = self._scene.get(mid)
             if scene is None:
@@ -179,11 +186,12 @@ class ViewSync:
             base = self._defaults[mid]
             for key in ("color", "border_color", "text_color"):
                 value = getattr(look, key)
-                want = rgba(value) if value else base[key]
+                want = desaturated(rgba(value) if value else base[key], look.desaturate)
                 if tuple(scene.get_property(key)) != tuple(want):
                     scene.set_property(key, want, push_undo=False)
-            scene.view.setOpacity(look.opacity)
             resized |= scene.view.set_form(look.form, look.lines)
+            scene.view.set_depth(look.depth)
+            glide.append((scene.view, look.opacity, look.scale))
         drawn: dict[tuple, object] = {}
         for eid, look in self.looks.edges.items():
             ports = self._edge_ports.get(eid)
@@ -191,8 +199,41 @@ class ViewSync:
                 drawn[ports] = look
                 pipe = self._pipe(*ports)
                 if pipe is not None:
-                    style_pipe(pipe, look.color, look.style, look.opacity)
+                    style_pipe(pipe, look.color, look.style, pipe.opacity())
+                    glide.append((pipe, look.opacity, None))
+        self._move_to(glide)
         return resized
+
+    def _move_to(self, targets: list[tuple]) -> None:
+        """Set opacity and scale, gliding over ``animate_ms`` when anything visible changes."""
+        if self._anim is not None:
+            self._anim.stop()
+            self._step(1.0)  # finish the last glide first
+        self._glide = [
+            (item, item.opacity(), op, item.scale(), sc)
+            for item, op, sc in targets
+            if abs(item.opacity() - op) > 1e-3 or (sc is not None and abs(item.scale() - sc) > 1e-3)
+        ]
+        if not self._glide:
+            return
+        if self.animate_ms <= 0:
+            self._step(1.0)
+            return
+        self._anim = QtCore.QVariantAnimation()
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(self.animate_ms)
+        self._anim.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(lambda t: self._step(float(t)))
+        self._anim.start()
+
+    def _step(self, t: float) -> None:
+        for item, op0, op1, sc0, sc1 in self._glide:
+            item.setOpacity(op0 + (op1 - op0) * t)
+            if sc1 is not None:
+                item.set_scale(sc0 + (sc1 - sc0) * t)
+        if t >= 1.0:
+            self._glide = []
 
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view; none given (or none shown): every node."""

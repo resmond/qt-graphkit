@@ -37,6 +37,8 @@ from qt_graphkit._qt import Qt, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
+GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
+
 
 def shown_text(n: int) -> str:
     return f"{n} node{'' if n == 1 else 's'} shown"
@@ -86,7 +88,7 @@ class GraphWidget(QtWidgets.QWidget):
         super().__init__(parent)
         self.limit = limit
         self.graph = Graph()
-        self.sync = ViewSync(self.graph, types)
+        self.sync = ViewSync(self.graph, types, animate_ms=GLIDE_MS)
         self.explorer: Explorer | None = None
         self.properties = PropertyPanel()
         self.status = QtWidgets.QLabel("no source")

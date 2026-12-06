@@ -112,3 +112,50 @@ def test_gk_use_file_and_frame(graph, qtbot, tmp_path):
     gk.frame()
     gk.use(None)
     assert gk.perspective is None and gk.looks.nodes["pad"].form == "name"
+
+
+# ---- step 2: interest tiers and depth ------------------------------------------------------
+TIERED = {
+    "name": "tiers",
+    "interest": {"follow": ["CONTAINS", "INHERITS"], "context": 0},
+    "rules": [
+        {"match": {"tier": "background"}, "opacity": 0.4, "scale": 0.5, "desaturate": 1.0},
+    ],
+}
+
+
+def test_depth_scale_and_desaturation_follow_the_focus(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    sync.set_perspective(parse(TIERED).bind())
+    pad, ext = sync.scene_node("pad").view, sync.scene_node("extrude").view
+    assert sync.looks.focus == () and pad.opacity() == 1.0  # no focus: nothing pushed back
+    sync.select(["pad"])
+    assert sync.looks.focus == ("pad",)
+    assert pad.zValue() > ext.zValue()  # focus in front (and selected)
+    assert ext.opacity() == pytest.approx(0.4) and ext.scale() == pytest.approx(0.5)
+    r, g, b, _ = sync.scene_node("extrude").get_property("color")
+    assert r == g == b  # "#3a7" fully desaturated: grey
+    sync.select(["extrude"])  # the focus moves: extrude comes forward
+    assert ext.opacity() == 1.0 and ext.scale() == 1.0 and ext.zValue() > pad.zValue()
+    r, g, b, _ = sync.scene_node("extrude").get_property("color")
+    assert (r, g, b) == (0x33, 0xAA, 0x77)
+
+
+def test_depth_orders_unselected_nodes(graph):
+    sync = ViewSync(graph, TYPES, auto_layout=False)
+    p = dict(TIERED, interest={"focus": ["pad"], "context": 0})
+    sync.set_perspective(parse(p).bind())
+    pad, ext = sync.scene_node("pad").view, sync.scene_node("extrude").view
+    assert not pad.isSelected() and pad.zValue() > ext.zValue()
+    sync.select(["extrude"])  # selected stays on top whatever its depth
+    assert ext.zValue() > pad.zValue()
+
+
+def test_changes_glide(graph, qtbot):
+    sync = ViewSync(graph, TYPES, auto_layout=False, animate_ms=120)
+    p = dict(TIERED, interest={"focus": ["pad"], "context": 0})
+    sync.set_perspective(parse(p).bind())
+    ext = sync.scene_node("extrude").view
+    assert ext.opacity() > 0.4  # still on its way
+    qtbot.waitUntil(lambda: ext.opacity() == pytest.approx(0.4), timeout=2000)
+    assert ext.scale() == pytest.approx(0.5)

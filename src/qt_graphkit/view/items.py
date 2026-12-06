@@ -23,11 +23,25 @@ PIPE_STYLE = {
 PIPE_COLOR = tuple(_Pipe.COLOR.value)
 
 
+Z_NODE = NodeGraphQt.constants.Z_VAL_NODE
+Z_DEPTH = 0.8  # a node at depth 1 is drawn this much below one at depth 0 (pipes stay below)
+
+
 def rgba(color: str, alpha: int = 255) -> tuple[int, int, int, int]:
     c = color.lstrip("#")
     if len(c) == 3:
         c = "".join(ch * 2 for ch in c)
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), alpha
+
+
+def desaturated(color: tuple, amount: float) -> tuple[int, int, int, int]:
+    """``color`` (r, g, b[, a]) with its saturation cut by ``amount`` (0 to 1)."""
+    if amount <= 0:
+        return tuple(color)
+    c = QtGui.QColor(*color)
+    h, sat, v, a = c.getHsv()
+    c.setHsv(max(h, 0), round(sat * (1 - amount)), v, a)
+    return c.red(), c.green(), c.blue(), c.alpha()
 
 
 class GraphkitNodeItem(_NodeItem):
@@ -36,6 +50,26 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_tooltip: str = ""
     graphkit_form: str = "name"
     graphkit_lines: tuple[str, ...] = ()
+    graphkit_depth: float = 0.0
+
+    # ---- depth -------------------------------------------------------------------------
+    def set_depth(self, depth: float) -> None:
+        """Draw order from depth: front (0) above back (1); the selected stay on top."""
+        self.graphkit_depth = depth
+        self._place_z()
+
+    def _place_z(self) -> None:
+        self.setZValue(Z_NODE - Z_DEPTH * self.graphkit_depth + (1 if self.selected else 0))
+
+    def itemChange(self, change, value):
+        result = super().itemChange(change, value)  # NodeGraphQt resets the z value here
+        if change == self.GraphicsItemChange.ItemSelectedHasChanged:
+            self._place_z()
+        return result
+
+    def set_scale(self, scale: float) -> None:
+        self.setTransformOriginPoint(self._width / 2, self._height / 2)
+        self.setScale(scale)
 
     # ---- tooltip -------------------------------------------------------------------------
     def _tooltip_disable(self, state):

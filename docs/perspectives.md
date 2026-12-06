@@ -1,6 +1,6 @@
 # Perspectives: how a graph is shown
 
-Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; step 1 done the same day.
+Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 and 2 done the same day.
 
 A **lens** says which nodes matter. A **perspective** says how to show them: what to fetch, how
 interested we are in each node, how to arrange the nodes, how to draw them and where to look. It is a
@@ -185,6 +185,13 @@ The format is to be settled in step 1; this sketch shows its intent, not its syn
    - driven from the console (`gk`);
    - fixes: `present.select` frames its nodes, and `EdgeType.style` is applied.
 2. **Interest and depth.** Interest scoring and tiers in graphkit-core; depth cues in qt-graphkit.
+   *Done 2026-12-06:* `[interest]` (focus: the selection or listed ids, which may be parameters;
+   `follow` edge types; `direction`; `context` steps), tiers focus / context / background
+   (no focus: all context), rules match on `tier`, new channels `depth` (by default from the
+   tier), `scale` and `desaturate`. qt-graphkit draws depth as draw order (selected nodes stay
+   on top), scales about the node's centre, desaturates its colours, and glides opacity and
+   scale over 180 ms when the focus moves. Not yet: continuous interest (scores from lenses
+   and measures), lens membership in tiers.
 3. **Relation planes and the camera.**
    - axes in the arrangement: rank along chosen edge families, bands, a third coordinate;
    - projection, viewpoints, pivot.
