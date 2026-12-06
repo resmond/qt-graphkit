@@ -268,6 +268,8 @@ by graphkit-core (`node_text`), read with `git show` at the revision the graph w
 - [x] Configuration files: a HAL node's lines in its configuration's HAL files (qt-graphkit-linuxcnc
   `HalText`). *Done 2026-12-06*
 - [x] INI values behind `[SECTION]KEY` in those lines, and `[HAL] HALCMD` lines. *Done 2026-12-06*
+- [x] Built text from a source's query (`[[text.tables]]`): codegraph's FreeCAD types show their
+  properties, own, inherited and from extensions, with group and doc. *Done 2026-12-06*
 - [ ] Other built text, as wanted
 - [ ] Later: the node itself drawn as the viewer, as an option
 
