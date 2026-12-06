@@ -247,6 +247,26 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [x] Through the sidecar, for any MCP client (2026-12-06)
 - [ ] Lenses as a selection, once reviewed tags exist
 
+### Queued: read-only text viewers beside nodes
+
+Started 2026-12-06. A node whose text can be read (a function's or class's source, later a
+FreeCAD object's properties and configuration files) gets **Show text**: a read-only viewer, a
+scene node of its own joined to its owner by a connection and placed by the layout (beside its
+owner in an arranged perspective). It grows to a maximum number of lines (default 40), then
+scrolls under the mouse wheel (Ctrl + wheel still zooms). Nodes without text get no option;
+nodes whose text cannot be read get it greyed out, with the reason. The text is Markdown made
+by graphkit-core (`node_text`), read with `git show` at the revision the graph was read at.
+
+- [x] Core: text providers, source text at a revision as numbered Markdown, `[text]` in Neo4j
+  mappings (codegraph preset: functions and classes), `checkouts` in the source config, tools
+  `read_text`, `show_text`, `hide_text` (group `node-text`). *Done 2026-12-06*
+- [x] Drawing: `view/text_viewer.py`, `ViewSync.show_text` / `hide_text`, a node context menu,
+  `GraphWidget` and `Graphkit` methods. *Done 2026-12-06*
+- [x] App: View menu Show text of selected (Ctrl+T), Hide all text (Ctrl+Shift+T). *Done 2026-12-06*
+- [ ] Built text: FreeCAD object properties as a table (second, after functions)
+- [ ] Configuration files (HAL, INI) and other built text
+- [ ] Later: the node itself drawn as the viewer, as an option
+
 ### Queued: AI scripting interface
 
 Queued 2026-11-30, not started; the choices below are open. The aim is to let an AI chat drive the app through the same `Graphkit` facade the console uses, with MCP for external clients.

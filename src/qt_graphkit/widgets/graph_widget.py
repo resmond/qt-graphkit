@@ -5,6 +5,8 @@ Wiring (decision D10: widgets do it, the api facade wraps a widget):
   selection changes    -> the property panel shows the first selected node
   every load / expand  -> the status line says what is shown and what is left
   edit a property      -> written back through the source (where it allows), then shown
+  right-click a node   -> Show text / Hide text: a read-only viewer beside it (node_text);
+                          greyed out, with the reason, when its text cannot be read
 
 Threads: ``load``/``expand`` are synchronous (scripts, tests); ``load_async``/``expand_async``
 and the double-click run ``source.query`` on one worker thread and merge the result on the GUI
@@ -22,6 +24,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 from graphkit_core.model import Graph, Subgraph, TypeRegistry
+from graphkit_core.node_text import MAX_LINES, NodeText, NoText, TextProvider, TextState
 from graphkit_core.perspective import VIEWPOINTS, Camera, Looks, Perspective
 from graphkit_core.sources import (
     DEFAULT_LIMIT,
@@ -74,6 +77,7 @@ class GraphWidget(QtWidgets.QWidget):
     _delivered = Signal(object)  # worker -> GUI thread (queued: emitted from the worker)
     _changed = Signal(object, object)  # (generation, GraphChange) from a source's listener
     followed = Signal(object)  # GraphChange from a live source, after it is shown
+    texts_changed = Signal(list)  # model ids whose text is shown, after a viewer opens or closes
 
     def __init__(
         self,
@@ -99,6 +103,8 @@ class GraphWidget(QtWidgets.QWidget):
         self._changed.connect(self._follow, Qt.ConnectionType.QueuedConnection)
         self._unsubscribe = None
         self.show_new = True  # live sources: show nodes the source gains
+        self.text: TextProvider = NoText()  # the open source's node text (set_source)
+        self.text_max_lines = MAX_LINES  # a text viewer grows to this many lines, then scrolls
 
         if properties_side not in ("left", "right"):
             raise ValueError(f"properties_side must be 'left' or 'right', not {properties_side!r}")
@@ -118,13 +124,16 @@ class GraphWidget(QtWidgets.QWidget):
         self.properties.edit_rejected.connect(self.status.setText)
         self.sync.on_node_activated(self._activated)
         self.sync.on_selection_changed(self._selected)
+        self.sync.on_node_menu(self._text_menu)
         if source is not None:
             self.set_source(source)
 
     # ---- source ------------------------------------------------------------------------
-    def set_source(self, source: GraphSource) -> None:
-        """Show ``source`` from now on; what was shown is cleared. Node types come from it."""
+    def set_source(self, source: GraphSource, text: TextProvider | None = None) -> None:
+        """Show ``source`` from now on; what was shown is cleared. Node types come from it;
+        ``text`` says which of its nodes have text to show (default: none)."""
         self._generation += 1
+        self.text = text or NoText()
         self._set_busy(False)
         if self._unsubscribe is not None:
             self._unsubscribe()
@@ -333,6 +342,53 @@ class GraphWidget(QtWidgets.QWidget):
     def pivot(self, yaw: float = 0.0, pitch: float = 0.0) -> bool:
         """Orbit the camera's target by ``yaw`` and ``pitch`` degrees."""
         return self.set_camera((self.sync.camera or Camera()).pivot(yaw, pitch))
+
+    # ---- text viewers ------------------------------------------------------------------
+    def text_state(self, node_id: str) -> TextState:
+        """Whether a shown node has text (and if it should but cannot be read, why not)."""
+        return self.text.state(self.graph.node(node_id))
+
+    def node_text(self, node_id: str) -> NodeText:
+        return self.text.text(self.graph.node(node_id))
+
+    def show_text(self, node_ids: Iterable[str]) -> dict[str, str]:
+        """Open a text viewer beside each node that has text; returns why not for the rest."""
+        refused = {}
+        for node_id in node_ids:
+            if node_id not in self.graph:
+                refused[node_id] = "not shown"
+                continue
+            state = self.text_state(node_id)
+            if not state.available:
+                refused[node_id] = state.reason or "this node has no text"
+                continue
+            t = self.node_text(node_id)
+            title = f"{self.sync.shown_name(node_id)} - text"
+            self.sync.show_text(node_id, t.markdown, title, self.text_max_lines)
+        self.texts_changed.emit(self.sync.texts_shown())
+        return refused
+
+    def hide_text(self, node_ids: Iterable[str] = ()) -> None:
+        """Close these nodes' text viewers (none given: all)."""
+        self.sync.hide_text(node_ids)
+        self.texts_changed.emit(self.sync.texts_shown())
+
+    def texts_shown(self) -> list[str]:
+        return self.sync.texts_shown()
+
+    def _text_menu(self, menu: QtWidgets.QMenu, node_id: str) -> None:
+        if node_id in self.sync.texts_shown():
+            act = menu.addAction("Hide text")
+            act.triggered.connect(lambda _=False: self.hide_text([node_id]))
+            return
+        state = self.text_state(node_id)
+        if not state.offered:
+            return  # most nodes: no text, no option
+        act = menu.addAction("Show text")
+        act.setEnabled(state.available)
+        if state.reason:
+            act.setToolTip(state.reason)
+        act.triggered.connect(lambda _=False: self.show_text([node_id]))
 
     # ---- wiring ------------------------------------------------------------------------
     def _activated(self, node_id: str) -> None:

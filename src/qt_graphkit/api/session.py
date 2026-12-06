@@ -10,6 +10,7 @@
     gk.viewpoint("face-zy"); gk.pivot(yaw=-30)    # turn an arranged perspective
     gk.trail.describe(); gk.back(2)               # the steps so far; undo two
     gk.save("calls into DocumentObject", tags=["test-bed"])   # needs gk.perspectives
+    gk.show_text("Function:...")                  # its source in a read-only viewer beside it
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
+from graphkit_core.node_text import NodeText, TextProvider, TextState
 from graphkit_core.perspective import (
     Camera,
     Looks,
@@ -89,8 +91,10 @@ class Graphkit:
         return self.graph.neighbors(node_id, direction, types)
 
     # ---- actions -----------------------------------------------------------------------
-    def open(self, source: GraphSource) -> Graphkit:
-        self.widget.set_source(source)
+    def open(self, source: GraphSource, text: TextProvider | None = None) -> Graphkit:
+        """Show ``source``; ``text`` says which of its nodes have text (graphkit-core's
+        ``node_text``; a source config entry's ``text`` builds one)."""
+        self.widget.set_source(source, text)
         return self
 
     def show(self, *seeds: str, replace: bool = True, **kwargs) -> list[str]:
@@ -137,6 +141,31 @@ class Graphkit:
         """Fit these nodes in the view (none: everything shown)."""
         self.widget.frame(node_ids)
         self._record("frame", node_ids=list(node_ids))
+
+    # ---- text viewers ------------------------------------------------------------------
+    def text_state(self, node_id: str) -> TextState:
+        return self.widget.text_state(node_id)
+
+    def node_text(self, node_id: str) -> NodeText:
+        """A shown node's text (Markdown), e.g. a function's numbered source."""
+        return self.widget.node_text(node_id)
+
+    def show_text(self, *node_ids: str) -> dict[str, str]:
+        """Open read-only text viewers beside these nodes (none given: the selected ones);
+        returns why not, for nodes without text."""
+        ids = list(node_ids) or self.selected
+        refused = self.widget.show_text(ids)
+        self._record("show_text", node_ids=ids)
+        return refused
+
+    def hide_text(self, *node_ids: str) -> None:
+        """Close these nodes' text viewers (none given: all)."""
+        self.widget.hide_text(node_ids)
+        self._record("hide_text", node_ids=list(node_ids))
+
+    @property
+    def texts_shown(self) -> list[str]:
+        return self.widget.texts_shown()
 
     # ---- perspectives (D25) ------------------------------------------------------------
     def use(

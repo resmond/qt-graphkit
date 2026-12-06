@@ -18,6 +18,10 @@ and ``set_camera`` pivots, re-projecting each frame of the move. It draws the ar
 labels (axis titles, band names, rank steps), and fades edges and an axis's labels as they
 turn to point at the viewer. When the focus or the perspective changes, nodes glide to their
 new places.
+
+A node's text (graphkit-core's ``node_text``) can be shown beside it in a read-only text viewer
+(``show_text``): a scene node of its own, joined to its owner, placed by the layout. It is not
+in the model graph: tools, queries and perspectives see only the source's nodes.
 """
 
 from __future__ import annotations
@@ -50,8 +54,10 @@ from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
 from qt_graphkit.view.pan import RightDragPan
+from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextViewerNode, WheelScroll
 
 IDENTIFIER = "qt_graphkit"
+VIEWER_GAP = 60.0  # between a node and its text viewer, in an arranged view
 LABEL_COLOR = (170, 170, 170)
 Z_LABEL = -10.0  # below pipes and nodes
 
@@ -67,6 +73,43 @@ class GraphkitNode(NodeGraphQt.BaseNode):
 
 
 NODE_TYPE = f"{IDENTIFIER}.{GraphkitNode.__name__}"
+
+
+class NodeMenu(QtCore.QObject):
+    """Event filter on the viewport: a right click on a node opens the menu the sync's
+    fillers build (``ViewSync.on_node_menu``); elsewhere NodeGraphQt's own menus apply."""
+
+    def __init__(self, sync: ViewSync) -> None:
+        viewer = sync.node_graph.viewer()
+        super().__init__(viewer)
+        self.sync, self.viewer = sync, viewer
+
+    @classmethod
+    def install(cls, sync: ViewSync) -> NodeMenu:
+        f = cls(sync)
+        f.viewer.viewport().installEventFilter(f)
+        return f
+
+    def menu_for(self, pos: QtCore.QPoint) -> QtWidgets.QMenu | None:
+        for item in self.viewer.items(pos):
+            mid = self.sync.model_id_at(item)
+            if mid is not None:
+                menu = QtWidgets.QMenu(self.viewer)
+                menu.setToolTipsVisible(True)
+                for fill in list(self.sync._menu_fillers):
+                    fill(menu, mid)
+                return menu if menu.actions() else None
+        return None
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt's name
+        if event.type() != QtCore.QEvent.Type.ContextMenu:
+            return False
+        menu = self.menu_for(event.pos())
+        if menu is None:
+            return False
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+        return True
 
 
 class ViewSync:
@@ -87,6 +130,8 @@ class ViewSync:
         self.node_graph.set_acyclic(False)
         if NODE_TYPE not in self.node_graph.registered_nodes():
             self.node_graph.register_node(GraphkitNode)
+        if VIEWER_TYPE not in self.node_graph.registered_nodes():
+            self.node_graph.register_node(TextViewerNode)
         self.auto_layout = auto_layout
         # Opacity and scale glide to new values when the focus moves (0: at once).
         self.animate_ms = animate_ms
@@ -110,8 +155,13 @@ class ViewSync:
         self._slide: QtCore.QVariantAnimation | None = None  # nodes gliding to new places
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
+        self._viewers: dict[str, TextViewerNode] = {}  # model node id -> its text viewer
+        self._viewer_pipe: dict[str, tuple] = {}  # model node id -> (out port, in port) drawn
         # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
         self.pan = RightDragPan.install(self.node_graph.viewer())
+        self.wheel = WheelScroll.install(self.node_graph.viewer())
+        self._menu_fillers: list[Callable[[QtWidgets.QMenu, str], None]] = []
+        self.node_menu = NodeMenu.install(self)
         self.node_graph.node_selection_changed.connect(self._notify_selection)
         self._unsubscribe = graph.subscribe(self.apply)
         # Show what the graph already holds.
@@ -155,6 +205,20 @@ class ViewSync:
             if callback in self._selection_listeners
             else None
         )
+
+    def on_node_menu(self, fill: Callable[[QtWidgets.QMenu, str], None]) -> Callable[[], None]:
+        """Right-clicking a node (or its text viewer) opens a menu that ``fill(menu,
+        model_id)`` adds to; nothing is shown when no filler adds anything."""
+        self._menu_fillers.append(fill)
+        return lambda: self._menu_fillers.remove(fill) if fill in self._menu_fillers else None
+
+    def model_id_at(self, item) -> str | None:
+        """The model node a scene item belongs to (a text viewer: the node it shows)."""
+        top = item.topLevelItem()
+        mid = self._model_of.get(getattr(top, "id", None))
+        if mid is not None:
+            return mid
+        return next((o for o, v in self._viewers.items() if v.view is top), None)
 
     def _notify_selection(self, *_args) -> None:
         ids = self.selected_ids()
@@ -261,6 +325,15 @@ class ViewSync:
                 item.set_scale(look.scale * p.scale)
         if moves:
             self._slide_to(moves, glide_ms)
+        for owner, viewer in self._viewers.items():  # beside its owner, where it will be
+            if owner in seen:
+                scene, _, p = seen[owner]
+                x = p.x + scene.view.width / 2 + VIEWER_GAP
+                y = p.y - scene.view.height / 2
+                if commit or glide_ms > 0:
+                    viewer.set_property("pos", [x, y], push_undo=False)
+                else:
+                    viewer.view.setPos(x, y)
 
     def _slide_to(self, moves: list[tuple], ms: int) -> None:
         """Glide nodes from where they are to new places, then write the places."""
@@ -448,14 +521,65 @@ class ViewSync:
             self._project(self.camera, commit=True, glide_ms=2 * self.animate_ms if glide else 0)
             return
         items = {mid: scene.view for mid, scene in self._scene.items()}
+        nodes = {mid: scene for mid, scene in self._scene.items()}
+        edges = [(e.source, e.target) for e in self.graph.edges.values()]
+        for owner, viewer in self._viewers.items():  # a viewer sits in the layer after its owner
+            key = f"\0text:{owner}"
+            items[key], nodes[key] = viewer.view, viewer
+            edges.append((owner, key))
         positions = layered_layout(
-            items,
-            ((e.source, e.target) for e in self.graph.edges.values()),
-            size=lambda mid: (items[mid].width, items[mid].height),
+            items, edges, size=lambda mid: (items[mid].width, items[mid].height)
         )
         for mid, (x, y) in positions.items():
             # set_pos() pushes onto the undo stack; display must not.
-            self._scene[mid].set_property("pos", [x, y], push_undo=False)
+            nodes[mid].set_property("pos", [x, y], push_undo=False)
+
+    # ---- text viewers ----------------------------------------------------------------------
+    def show_text(self, node_id: str, markdown: str, title: str, max_lines: int) -> None:
+        """Show ``markdown`` in a read-only viewer beside a shown node (replacing the one it
+        has); it grows to ``max_lines`` lines, then scrolls."""
+        owner = self._scene[node_id]
+        viewer = self._viewers.get(node_id)
+        if viewer is None:
+            viewer = self.node_graph.create_node(
+                VIEWER_TYPE, name=title, selected=False, push_undo=False
+            )
+            self._viewers[node_id] = viewer
+            out = next(
+                (p for p in owner.output_ports() if p.multi_connection()), None
+            )  # a single-connection port keeps its own edge; the layout still pairs them
+            if out is not None:
+                pin = viewer.inputs()["of"]
+                out.connect_to(pin, push_undo=False, emit_signal=False)
+                self._viewer_pipe[node_id] = (out, pin)
+        viewer.view.set_text(markdown, max_lines)
+        viewer.view.setToolTip(title)
+        if self.auto_layout:
+            self.layout()
+
+    def hide_text(self, node_ids: Iterable[str] = ()) -> None:
+        """Close the viewers of these nodes (none given: every viewer)."""
+        ids = list(node_ids) or list(self._viewers)
+        for mid in ids:
+            self._drop_viewer(mid)
+        if ids and self.auto_layout:
+            self.layout()
+
+    def texts_shown(self) -> list[str]:
+        """The nodes whose text is shown."""
+        return list(self._viewers)
+
+    def viewer(self, node_id: str) -> TextViewerNode:
+        return self._viewers[node_id]
+
+    def _drop_viewer(self, node_id: str) -> None:
+        viewer = self._viewers.pop(node_id, None)
+        if viewer is None:
+            return
+        pipe = self._viewer_pipe.pop(node_id, None)
+        if pipe is not None:
+            pipe[0].disconnect_from(pipe[1], push_undo=False, emit_signal=False)
+        self.node_graph.delete_node(viewer, push_undo=False)
 
     def close(self) -> None:
         for anim in (self._anim, self._pivot, self._slide):
@@ -526,6 +650,7 @@ class ViewSync:
         scene.view._tooltip_disable(scene.disabled())
 
     def _remove_node(self, node_id: str) -> None:
+        self._drop_viewer(node_id)
         scene = self._scene.pop(node_id, None)
         if scene is None:
             return
