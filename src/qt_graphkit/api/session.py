@@ -8,9 +8,16 @@
     gk.use("mutators.toml", module="src/App/")    # a perspective: how the graph is shown
     gk.frame(*gk.selected)                        # fit nodes in the view
     gk.viewpoint("face-zy"); gk.pivot(yaw=-30)    # turn an arranged perspective
+    gk.trail.describe(); gk.back(2)               # the steps so far; undo two
+    gk.save("calls into DocumentObject", tags=["test-bed"])   # needs gk.perspectives
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
+
+Each operation (show, query, expand, select, use, viewpoint, pivot, frame) is a step in
+``gk.trail`` (graphkit-core's ``Trail``), with the selection and the perspective after it, so
+``back`` can undo steps and ``save`` keeps where a session got to. graphkit-core's
+``graph_tools`` offer the same operations to a model.
 """
 
 from __future__ import annotations
@@ -20,7 +27,16 @@ from pathlib import Path
 from typing import Any
 
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
-from graphkit_core.perspective import Camera, Looks, Perspective, load, parse
+from graphkit_core.perspective import (
+    Camera,
+    Looks,
+    Perspective,
+    PerspectiveStore,
+    Trail,
+    load,
+    parse,
+    to_dict,
+)
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 
 from qt_graphkit.widgets import GraphWidget
@@ -36,6 +52,9 @@ class Graphkit:
         limit: int = DEFAULT_LIMIT,
     ) -> None:
         self.widget = widget if widget is not None else GraphWidget(types=types, limit=limit)
+        self.trail = Trail()
+        self.perspectives: PerspectiveStore | None = None  # where save() writes; set by a host
+        self._replaying = False
         if source is not None:
             self.open(source)
 
@@ -56,6 +75,10 @@ class Graphkit:
     def node(self, node_id: str) -> Node:
         return self.graph.node(node_id)
 
+    def describe_source(self):
+        """The open source's description (name, types, named queries), or None."""
+        return self.widget.explorer.source.describe() if self.widget.explorer else None
+
     def nodes(self, type: str | None = None) -> list[Node]:  # noqa: A002 - reads naturally
         return [n for n in self.graph.nodes.values() if type is None or n.type == type]
 
@@ -74,11 +97,13 @@ class Graphkit:
         """Show the seeds (and, with depth=, their surroundings); returns the ids shown."""
         kwargs.setdefault("depth", 0)
         self.widget.load(seeds, replace=replace, **kwargs)
+        self._record("show", seeds=list(seeds), replace=replace, **kwargs)
         return list(self.graph.nodes)
 
     def query(self, name: str, **params) -> list[str]:
         """Run a source's named query (see the source's describe().queries)."""
         self.widget.load((), named=name, params=params)
+        self._record("query", name=name, params=params)
         return list(self.graph.nodes)
 
     def expand(
@@ -88,7 +113,9 @@ class Graphkit:
         types: Iterable[str] | None = None,
         limit: int | None = None,
     ) -> Expansion:
-        return self.widget.expand(node_id, direction=direction, edge_types=types, limit=limit)
+        expansion = self.widget.expand(node_id, direction=direction, edge_types=types, limit=limit)
+        self._record("expand", node_id=node_id, direction=direction)
+        return expansion
 
     def set(self, node_id: str, **properties) -> Node:
         """Write properties back to the source (where it allows them) and show them."""
@@ -101,6 +128,7 @@ class Graphkit:
 
     def select(self, *node_ids: str, replace: bool = True) -> None:
         self.widget.select(node_ids, replace)
+        self._record("select", node_ids=list(node_ids), replace=replace)
 
     def layout(self) -> None:
         self.widget.layout_graph()
@@ -108,28 +136,90 @@ class Graphkit:
     def frame(self, *node_ids: str) -> None:
         """Fit these nodes in the view (none: everything shown)."""
         self.widget.frame(node_ids)
+        self._record("frame", node_ids=list(node_ids))
 
     # ---- perspectives (D25) ------------------------------------------------------------
     def use(
-        self, perspective: Perspective | str | Path | Mapping[str, Any] | None, **params
+        self,
+        perspective: Perspective | str | Path | Mapping[str, Any] | None,
+        *,
+        fetch: bool = True,
+        **params,
     ) -> Looks:
-        """Show the graph under a perspective: a ``Perspective``, a TOML file's path, or its
-        dict form; ``params`` fill its placeholders. None goes back to the types' styles.
-        Returns the resolved looks (what each node and edge got)."""
+        """Show the graph under a perspective: a ``Perspective``, a TOML file's path, a saved
+        perspective's name (``gk.perspectives``), or its dict form; ``params`` fill its
+        placeholders. None goes back to the types' styles. ``fetch=False`` restyles what is
+        shown without running the perspective's selection. Returns the resolved looks."""
         if isinstance(perspective, str | Path):
-            perspective = load(perspective)
+            saved = self.perspectives
+            if saved is not None and isinstance(perspective, str) and perspective in saved.names():
+                perspective = saved.load(perspective)
+            else:
+                perspective = load(perspective)
         elif isinstance(perspective, Mapping):
             perspective = parse(perspective)
-        return self.widget.set_perspective(perspective, **params)
+        looks = self.widget.set_perspective(perspective, fetch=fetch, **params)
+        name = perspective.name if perspective is not None else None
+        self._record("use", perspective=name, **params)
+        return looks
 
     def viewpoint(self, name: str) -> bool:
         """Turn an arranged perspective to a named viewpoint: face-xy (x across, y down),
         face-zy (z across), face-xz (from above) or oblique. False when nothing is arranged."""
-        return self.widget.viewpoint(name)
+        turned = self.widget.viewpoint(name)
+        if turned:
+            self._record("viewpoint", name=name)
+        return turned
 
     def pivot(self, yaw: float = 0.0, pitch: float = 0.0) -> bool:
         """Orbit the camera's target (the focus) by ``yaw`` / ``pitch`` degrees."""
-        return self.widget.pivot(yaw, pitch)
+        turned = self.widget.pivot(yaw, pitch)
+        if turned:
+            self._record("pivot", yaw=yaw, pitch=pitch)
+        return turned
+
+    # ---- the trail ---------------------------------------------------------------------
+    def back(self, steps: int = 1) -> Perspective | None:
+        """Undo the last ``steps`` steps: the perspective, the camera and the selection go back
+        to how they were after the step now last. The nodes loaded stay (nothing is fetched)."""
+        step = self.trail.back(steps)
+        self._replaying = True
+        try:
+            p = parse(step.perspective).bind() if step and step.perspective else None
+            self.widget.set_perspective(p, fetch=False)
+            self.widget.select(step.selected if step else ())
+        finally:
+            self._replaying = False
+        return self.perspective
+
+    def save(
+        self,
+        name: str | None = None,
+        description: str | None = None,
+        tags: Iterable[str] | None = None,
+        overwrite: bool = False,
+    ) -> Path:
+        """Keep the perspective in use, with the camera where the view is turned, in
+        ``gk.perspectives``; returns the file."""
+        if self.perspectives is None:
+            raise RuntimeError("gk.perspectives is not set: no place to save perspectives")
+        if self.perspective is None:
+            raise RuntimeError("no perspective in use: nothing to save")
+        return self.perspectives.save(
+            self.perspective,
+            self.camera,
+            name,
+            description,
+            list(tags) if tags is not None else None,
+            overwrite,
+        )
+
+    def _record(self, op: str, **args) -> None:
+        if self._replaying:
+            return
+        p = self.perspective
+        snap = to_dict(p, self.camera) if p is not None else None
+        self.trail.record(op, args, self.selected, snap)
 
     @property
     def camera(self) -> Camera | None:

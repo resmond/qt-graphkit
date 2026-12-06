@@ -303,11 +303,14 @@ class GraphWidget(QtWidgets.QWidget):
         self.sync.layout()
 
     # ---- perspectives (D25) ------------------------------------------------------------
-    def set_perspective(self, perspective: Perspective | None, **params) -> Looks:
-        """Show what ``perspective`` selects (its named query, if it has one; synchronous) and
-        draw it; None goes back to the types' styles. ``params`` fill its placeholders."""
+    def set_perspective(
+        self, perspective: Perspective | None, fetch: bool = True, **params
+    ) -> Looks:
+        """Show what ``perspective`` selects (its named query, if it has one; synchronous;
+        not with ``fetch=False``) and draw it; None goes back to the types' styles.
+        ``params`` fill its placeholders."""
         bound = perspective.bind(**params) if perspective is not None else None
-        if bound is not None and bound.selection is not None:
+        if fetch and bound is not None and bound.selection is not None:
             self.load((), named=bound.selection.query, params=dict(bound.selection.args))
         return self.sync.set_perspective(bound)
 

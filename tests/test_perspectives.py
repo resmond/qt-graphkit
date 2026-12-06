@@ -217,3 +217,43 @@ def test_gk_viewpoints(graph, qtbot):
         gk.viewpoint("below")
     gk.use(None)
     assert gk.camera is None
+
+
+# ---- step 4: the trail, going back, saving ----------------------------------------------
+def test_trail_back_and_save(graph, qtbot, tmp_path):
+    from graphkit_core.perspective import PerspectiveStore
+
+    gk = Graphkit(source=InMemorySource(graph))
+    qtbot.addWidget(gk.widget)
+    gk.widget.sync.animate_ms = 0
+    gk.show("pad", depth=1)
+    gk.select("pad")
+    gk.use(ARRANGED)
+    gk.viewpoint("face-zy")
+    gk.pivot(yaw=-45)
+    assert [s.op for s in gk.trail.steps] == ["show", "select", "use", "viewpoint", "pivot"]
+    assert gk.trail.steps[-1].perspective["camera"] == {"yaw": 45.0, "pitch": 0.0, "target": "all"}
+    gk.select("exec")
+    gk.back(2)  # before the pivot: face-zy, pad selected
+    assert gk.camera.viewpoint == "face-zy" and gk.selected == ["pad"]
+    assert len(gk.trail) == 4 and len(gk.graph) == 3  # nothing fetched or dropped
+    with pytest.raises(RuntimeError, match="gk.perspectives is not set"):
+        gk.save("x")
+    gk.perspectives = PerspectiveStore(tmp_path)
+    path = gk.save("Planes, turned", tags=["test"])
+    assert path.name == "planes-turned.toml" and "face-zy" in path.read_text()
+    gk.use(None)
+    gk.use("planes-turned")  # a saved perspective by name
+    assert gk.perspective.tags == ("test",) and gk.camera.viewpoint == "face-zy"
+    gk.back(4)  # past both uses, the turn and the first use: after the select
+    assert gk.perspective is None and len(gk.trail) == 2
+
+
+def test_fetch_false_restyles_without_running_the_selection(graph, qtbot):
+    gk = Graphkit(source=InMemorySource(graph))
+    qtbot.addWidget(gk.widget)
+    gk.show("pad")
+    calls = []
+    gk.widget.load = lambda *a, **k: calls.append(a)
+    gk.use({"name": "q", "selection": {"query": "anything"}}, fetch=False)
+    assert calls == [] and gk.perspective.name == "q"
