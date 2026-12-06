@@ -224,10 +224,13 @@ and the focus is set in `[interest]`, not in `[selection]`.
      nodes. Wrapping into columns keeps the result about 4,000 by 11,000 units, not a single
      column 23,000 tall.
 
+   *Polish, 2026-12-06:*
+   - edges fade as they turn to point at the viewer (`camera.fade_end_on`, default on, to 15%);
+   - axis titles, band names and rank steps are drawn from the core's labels, the same size on
+     screen at any zoom, and an axis's labels fade out as it points at the viewer;
+   - nodes glide to their new places when the perspective or the focus changes.
+
    Not yet:
-   - edges fading when seen end-on;
-   - axis labels and band names drawn in the view;
-   - a position glide when the focus moves (nodes jump to their new slots);
    - a fan of planes;
    - a time axis.
 4. **The view tool surface and the trail.**
@@ -259,11 +262,13 @@ and the focus is set in `[interest]`, not in `[selection]`.
    - **In the app,** saved perspectives live in `<work items>/perspectives`, shared like the
      work items.
 
+   *Polish, 2026-12-06:* the app's **Perspective** menu: saved perspectives, Open file, Plain
+   look, viewpoints, turns (Ctrl+Shift+arrows), Back a step (Alt+Left), Save perspective.
+
    Not yet:
    - the local model is not offered the perspective tools (its tool list is kept short);
    - mouse selections are not steps (only calls through `gk` and the tools are);
-   - a trail cannot be saved or replayed as a whole;
-   - the app has no menu for saved perspectives.
+   - a trail cannot be saved or replayed as a whole.
 5. **Through the sidecar.** Resolved perspectives over `present.*`, so any MCP client drives the
    same view.
 
