@@ -1,6 +1,6 @@
 # Perspectives: how a graph is shown
 
-Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 and 2 done the same day.
+Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 to 3 done the same day.
 
 A **lens** says which nodes matter. A **perspective** says how to show them: what to fetch, how
 interested we are in each node, how to arrange the nodes, how to draw them and where to look. It is a
@@ -168,7 +168,9 @@ target = "focus"
 viewpoint = "face-xy"
 ```
 
-The format is to be settled in step 1; this sketch shows its intent, not its syntax.
+This sketch shows the intent. The format as built is in graphkit-core
+(`graphkit_core.perspective`, `VOCABULARY`); there, `interest.context` is a number of steps,
+and the focus is set in `[interest]`, not in `[selection]`.
 
 ## 5. Steps
 
@@ -195,6 +197,39 @@ The format is to be settled in step 1; this sketch shows its intent, not its syn
 3. **Relation planes and the camera.**
    - axes in the arrangement: rank along chosen edge families, bands, a third coordinate;
    - projection, viewpoints, pivot.
+
+   *Done 2026-12-06:*
+   - `[arrangement]`: `x`, `y` and `z` each bound to `{rank = edge types, reverse}`,
+     `{band = property, segments}` (path segments: `file` with 3 gives `src/Mod/PartDesign`)
+     or `{measure = property, steps}`; `spread`, `spacing` and `rows`.
+   - Each node gets one world position. Nodes sharing a place take slots: `rows` places along
+     the spread axis, then further columns along the other bound axes. Face-on views of
+     relation planes never overlap.
+   - `[camera]`: a viewpoint (`face-xy`, `face-zy`, `face-xz`, `oblique`) or `yaw` / `pitch`,
+     orthographic or perspective projection, and the target it orbits (the focus, all, or ids).
+   - The projection is graphkit-core's `project`, shared by every renderer. qt-graphkit places
+     node centres there, orders drawing by distance to the camera, and sizes nodes under
+     perspective projection. It pivots by re-projecting every frame (540 ms).
+   - Console: `gk.viewpoint("face-zy")`, `gk.pivot(yaw=-30)`, `gk.camera`; `Looks` carries
+     positions, camera, target and the relation planes.
+
+   *Seen on the test bed* (`class_callers` for `App::DocumentObject`, 300 nodes):
+   - With x = rank along `USES_TYPE`, 299 of 300 nodes rank 0, so the x-y plane is nearly
+     flat. Type use points at a few class nodes, so almost every node is a source. The rank
+     along `CALLS` spreads over eight steps and reads well face-on to z-y and oblique.
+   - Type use needs a different binding to carry meaning, for example a band by the type used.
+     That becomes possible once type use is a node property or a lens; until then, rank along
+     `CALLS` and `CONTAINS` are the informative axes.
+   - Bands by `file` with three segments give 36 bands, and one band (`src/App`) holds 113
+     nodes. Wrapping into columns keeps the result about 4,000 by 11,000 units, not a single
+     column 23,000 tall.
+
+   Not yet:
+   - edges fading when seen end-on;
+   - axis labels and band names drawn in the view;
+   - a position glide when the focus moves (nodes jump to their new slots);
+   - a fan of planes;
+   - a time axis.
 4. **The view tool surface and the trail.**
    - the app's agent graph tools move into graphkit-core;
    - new tools set and save perspectives;

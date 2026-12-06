@@ -7,6 +7,7 @@
     gk.on_selection(print)                        # react to the user's clicks
     gk.use("mutators.toml", module="src/App/")    # a perspective: how the graph is shown
     gk.frame(*gk.selected)                        # fit nodes in the view
+    gk.viewpoint("face-zy"); gk.pivot(yaw=-30)    # turn an arranged perspective
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
-from graphkit_core.perspective import Looks, Perspective, load, parse
+from graphkit_core.perspective import Camera, Looks, Perspective, load, parse
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 
 from qt_graphkit.widgets import GraphWidget
@@ -120,6 +121,20 @@ class Graphkit:
         elif isinstance(perspective, Mapping):
             perspective = parse(perspective)
         return self.widget.set_perspective(perspective, **params)
+
+    def viewpoint(self, name: str) -> bool:
+        """Turn an arranged perspective to a named viewpoint: face-xy (x across, y down),
+        face-zy (z across), face-xz (from above) or oblique. False when nothing is arranged."""
+        return self.widget.viewpoint(name)
+
+    def pivot(self, yaw: float = 0.0, pitch: float = 0.0) -> bool:
+        """Orbit the camera's target (the focus) by ``yaw`` / ``pitch`` degrees."""
+        return self.widget.pivot(yaw, pitch)
+
+    @property
+    def camera(self) -> Camera | None:
+        """Where an arranged perspective is seen from now (None: nothing arranged)."""
+        return self.widget.sync.camera
 
     @property
     def perspective(self) -> Perspective | None:

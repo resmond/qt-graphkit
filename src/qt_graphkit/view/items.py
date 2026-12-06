@@ -25,6 +25,7 @@ PIPE_COLOR = tuple(_Pipe.COLOR.value)
 
 Z_NODE = NodeGraphQt.constants.Z_VAL_NODE
 Z_DEPTH = 0.8  # a node at depth 1 is drawn this much below one at depth 0 (pipes stay below)
+Z_VIEW = 0.15  # the farthest node from the camera is drawn this much below the nearest
 
 
 def rgba(color: str, alpha: int = 255) -> tuple[int, int, int, int]:
@@ -51,15 +52,20 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_form: str = "name"
     graphkit_lines: tuple[str, ...] = ()
     graphkit_depth: float = 0.0
+    graphkit_view_depth: float = 0.0  # 0 nearest the camera, 1 farthest (arranged views)
 
     # ---- depth -------------------------------------------------------------------------
-    def set_depth(self, depth: float) -> None:
-        """Draw order from depth: front (0) above back (1); the selected stay on top."""
+    def set_depth(self, depth: float, view: float | None = None) -> None:
+        """Draw order from depth: front (0) above back (1), then from the distance to the
+        camera (``view``, 0 to 1) in an arranged view; the selected stay on top."""
         self.graphkit_depth = depth
+        if view is not None:
+            self.graphkit_view_depth = view
         self._place_z()
 
     def _place_z(self) -> None:
-        self.setZValue(Z_NODE - Z_DEPTH * self.graphkit_depth + (1 if self.selected else 0))
+        z = Z_NODE - Z_DEPTH * self.graphkit_depth - Z_VIEW * self.graphkit_view_depth
+        self.setZValue(z + (1 if self.selected else 0))
 
     def itemChange(self, change, value):
         result = super().itemChange(change, value)  # NodeGraphQt resets the z value here

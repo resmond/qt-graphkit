@@ -1,4 +1,4 @@
-"""Perspectives drawn on NodeGraphQt (D25, step 1): forms, colours, opacity, edge styles."""
+"""Perspectives drawn on NodeGraphQt (D25, steps 1-3): forms, tiers and depth, arrangement."""
 
 import pytest
 from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
@@ -159,3 +159,61 @@ def test_changes_glide(graph, qtbot):
     assert ext.opacity() > 0.4  # still on its way
     qtbot.waitUntil(lambda: ext.opacity() == pytest.approx(0.4), timeout=2000)
     assert ext.scale() == pytest.approx(0.5)
+
+
+# ---- step 3: arrangement and camera ----------------------------------------------------
+ARRANGED = {
+    "name": "planes",
+    "interest": {"focus": ["pad"]},
+    "arrangement": {"x": {"rank": "INHERITS"}, "z": {"rank": "CONTAINS"}},
+    "camera": {"viewpoint": "face-xy", "target": "all"},
+}
+
+
+def centre(view):
+    return view.xy_pos[0] + view.width / 2, view.xy_pos[1] + view.height / 2
+
+
+def test_arranged_positions_are_projected(graph):
+    sync = ViewSync(graph, TYPES)
+    looks = sync.set_perspective(parse(ARRANGED).bind())
+    assert looks.arranged and sync.camera.viewpoint == "face-xy"
+    for mid in ("pad", "extrude", "exec"):
+        x, y = centre(sync.scene_node(mid).view)
+        px, py, _ = looks.nodes[mid].position
+        assert (x, y) == pytest.approx((px, py))  # face-on to x-y: world x, y
+    # pad and exec share x (exec only along z): different slots, no overlap face-on
+    assert centre(sync.scene_node("pad").view) != centre(sync.scene_node("exec").view)
+
+
+def test_pivot_turns_the_view(graph, qtbot):
+    sync = ViewSync(graph, TYPES, animate_ms=0)
+    looks = sync.set_perspective(parse(ARRANGED).bind())
+    assert sync.set_camera(sync.camera.pivot(yaw=90))  # at once: animate_ms 0
+    tx, _, tz = looks.target
+    for mid in ("pad", "exec"):
+        x, _ = centre(sync.scene_node(mid).view)
+        assert x == pytest.approx(tx + looks.nodes[mid].position[2] - tz)  # z across
+    exec_ = sync.scene_node("exec").view
+    sync.animate_ms = 40
+    sync.set_camera(sync.camera.pivot(yaw=-90))
+    qtbot.waitUntil(lambda: sync._pivot.state() == sync._pivot.State.Stopped, timeout=2000)
+    assert centre(exec_)[0] == pytest.approx(looks.nodes["exec"].position[0])
+    assert sync.scene_node("exec").pos() == pytest.approx(exec_.xy_pos)  # committed
+
+
+def test_gk_viewpoints(graph, qtbot):
+    gk = Graphkit(source=InMemorySource(graph))
+    qtbot.addWidget(gk.widget)
+    gk.show("pad")
+    assert gk.viewpoint("face-zy") is False  # nothing arranged yet
+    gk.use({**ARRANGED, "camera": {"viewpoint": "oblique", "projection": "perspective"}})
+    assert gk.camera.viewpoint == "oblique"
+    gk.widget.sync.animate_ms = 0
+    assert gk.viewpoint("face-zy") and gk.camera.viewpoint == "face-zy"
+    gk.pivot(yaw=-90)
+    assert gk.camera.viewpoint == "face-xy"
+    with pytest.raises(ValueError, match="viewpoint is one of"):
+        gk.viewpoint("below")
+    gk.use(None)
+    assert gk.camera is None

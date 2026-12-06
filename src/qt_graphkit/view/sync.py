@@ -12,6 +12,9 @@ when its last edge goes.
 A perspective (D25) sets how nodes and edges look: ``set_perspective`` resolves it against the
 graph with graphkit-core and draws the result; every change to the graph (and, when a rule
 matches on it, to the selection) is resolved again. Without one, the types' styles apply.
+A perspective with an arrangement gives every node a world position (x, y, z); the sync
+projects them through the camera (graphkit-core's ``project``) in place of the layered layout,
+and ``set_camera`` pivots, re-projecting each frame of the move.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from graphkit_core.model import (
     TypeRegistry,
     layered_layout,
 )
-from graphkit_core.perspective import Looks, Perspective, resolve
+from graphkit_core.perspective import Camera, Looks, Perspective, project, resolve
 
 from qt_graphkit._qt import QtCore
 from qt_graphkit.view._engine import NodeGraphQt
@@ -87,6 +90,9 @@ class ViewSync:
         self.perspective: Perspective | None = None
         self.looks: Looks | None = None
         self._defaults: dict[str, dict] = {}  # model node id -> NodeGraphQt's own colours
+        self.camera: Camera | None = None  # arranged perspectives: where the view looks from
+        self._proj_scale: dict[str, float] = {}  # model node id -> perspective projection size
+        self._pivot: QtCore.QVariantAnimation | None = None
         # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
         self.pan = RightDragPan.install(self.node_graph.viewer())
         self.node_graph.node_selection_changed.connect(self._notify_selection)
@@ -137,6 +143,8 @@ class ViewSync:
         ids = self.selected_ids()
         if self.perspective is not None and self.perspective.uses_selection:
             self.restyle()
+            if self.looks.arranged and self.auto_layout:
+                self.layout()  # the focus moved: its neighbours take the first slots
         for callback in list(self._selection_listeners):
             callback(ids)
 
@@ -162,7 +170,8 @@ class ViewSync:
         for edge in change.added_edges:
             self._add_edge(edge)
         resized = self.restyle() if change else False
-        if (added or resized) and self.auto_layout:
+        arranged = bool(change) and self.looks is not None and self.looks.arranged
+        if (added or resized or arranged) and self.auto_layout:
             self.layout()  # whole graph: fast, and new nodes find their place among the old
 
     # ---- perspectives (D25) ------------------------------------------------------------
@@ -170,9 +179,61 @@ class ViewSync:
         """Show the graph under ``perspective`` (bound: parameters filled in), or under the
         types' styles alone with None. Returns what was drawn."""
         self.perspective = perspective
-        if self.restyle() and self.auto_layout:
+        arranged = perspective is not None and perspective.arrangement is not None
+        self.camera = (perspective.camera or Camera()) if arranged else None
+        self._proj_scale = {}
+        if (self.restyle() or arranged) and self.auto_layout:
             self.layout()
         return self.looks
+
+    def set_camera(self, camera: Camera, animate_ms: int | None = None) -> bool:
+        """Look from ``camera``, turning there over ``animate_ms`` (default: three glides);
+        False when the perspective arranges nothing (no positions to project)."""
+        if self.looks is None or not self.looks.arranged:
+            return False
+        if self._pivot is not None:
+            self._pivot.stop()
+        start, self.camera = self.camera or camera, camera
+        ms = 3 * self.animate_ms if animate_ms is None else animate_ms
+        if ms <= 0:
+            self._project(camera, commit=True)
+            return True
+        self._pivot = QtCore.QVariantAnimation()
+        self._pivot.setStartValue(0.0)
+        self._pivot.setEndValue(1.0)
+        self._pivot.setDuration(ms)
+        self._pivot.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        self._pivot.valueChanged.connect(
+            lambda t: self._project(start.toward(camera, float(t)), commit=float(t) >= 1.0)
+        )
+        self._pivot.start()
+        return True
+
+    def _project(self, camera: Camera, commit: bool) -> None:
+        """Place every arranged node where ``camera`` sees it: its centre at the projected
+        point, drawn nearer the front the nearer it is, and (perspective projection) larger.
+        ``commit`` writes the positions to the nodes (between frames only the items move)."""
+        looks = self.looks
+        seen = {}
+        for mid, look in looks.nodes.items():
+            scene = self._scene.get(mid)
+            if scene is not None and look.position is not None:
+                seen[mid] = (scene, look, project(look.position, camera, looks.target))
+        if not seen:
+            return
+        depths = [p.depth for *_, p in seen.values()]
+        lo, span = min(depths), (max(depths) - min(depths)) or 1.0
+        for mid, (scene, look, p) in seen.items():
+            item = scene.view
+            x, y = p.x - item.width / 2, p.y - item.height / 2
+            if commit:
+                scene.set_property("pos", [x, y], push_undo=False)
+            else:
+                item.setPos(x, y)
+            item.set_depth(look.depth, (p.depth - lo) / span)
+            if abs(p.scale - self._proj_scale.get(mid, 1.0)) > 1e-6:
+                self._proj_scale[mid] = p.scale
+                item.set_scale(look.scale * p.scale)
 
     def restyle(self) -> bool:
         """Resolve the perspective again and draw it; True if a node changed size."""
@@ -191,7 +252,7 @@ class ViewSync:
                     scene.set_property(key, want, push_undo=False)
             resized |= scene.view.set_form(look.form, look.lines)
             scene.view.set_depth(look.depth)
-            glide.append((scene.view, look.opacity, look.scale))
+            glide.append((scene.view, look.opacity, look.scale * self._proj_scale.get(mid, 1.0)))
         drawn: dict[tuple, object] = {}
         for eid, look in self.looks.edges.items():
             ports = self._edge_ports.get(eid)
@@ -251,9 +312,15 @@ class ViewSync:
         return None
 
     def layout(self) -> None:
-        """Lay out every node with the layered layout (model.layout), using the drawn node
-        sizes. NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically
-        and writes its undo stack."""
+        """Place every node: projected through the camera when the perspective arranges the
+        nodes, otherwise with the layered layout (model.layout), using the drawn node sizes.
+        NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically and
+        writes its undo stack."""
+        if self.looks is not None and self.looks.arranged and self.camera is not None:
+            if self._pivot is not None:
+                self._pivot.stop()
+            self._project(self.camera, commit=True)
+            return
         items = {mid: scene.view for mid, scene in self._scene.items()}
         positions = layered_layout(
             items,

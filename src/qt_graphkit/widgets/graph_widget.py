@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 from graphkit_core.model import Graph, Subgraph, TypeRegistry
-from graphkit_core.perspective import Looks, Perspective
+from graphkit_core.perspective import VIEWPOINTS, Camera, Looks, Perspective
 from graphkit_core.sources import (
     DEFAULT_LIMIT,
     Capability,
@@ -314,6 +314,22 @@ class GraphWidget(QtWidgets.QWidget):
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view (none given: everything shown)."""
         self.sync.frame(node_ids)
+
+    def set_camera(self, camera: Camera) -> bool:
+        """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""
+        return self.sync.set_camera(camera)
+
+    def viewpoint(self, name: str) -> bool:
+        """Turn to a named viewpoint: face-xy, face-zy, face-xz or oblique."""
+        if name not in VIEWPOINTS:
+            raise ValueError(f"viewpoint is one of {', '.join(VIEWPOINTS)}, not {name!r}")
+        current = self.sync.camera or Camera()
+        yaw, pitch = VIEWPOINTS[name]
+        return self.set_camera(current.pivot(yaw - current.yaw, pitch - current.pitch))
+
+    def pivot(self, yaw: float = 0.0, pitch: float = 0.0) -> bool:
+        """Orbit the camera's target by ``yaw`` and ``pitch`` degrees."""
+        return self.set_camera((self.sync.camera or Camera()).pivot(yaw, pitch))
 
     # ---- wiring ------------------------------------------------------------------------
     def _activated(self, node_id: str) -> None:
