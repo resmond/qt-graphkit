@@ -1,6 +1,6 @@
 # Perspectives: how a graph is shown
 
-Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 to 4 done the same day.
+Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 to 5 done the same day.
 
 A **lens** says which nodes matter. A **perspective** says how to show them: what to fetch, how
 interested we are in each node, how to arrange the nodes, how to draw them and where to look. It is a
@@ -266,6 +266,28 @@ and the focus is set in `[interest]`, not in `[selection]`.
    - the app has no menu for saved perspectives.
 5. **Through the sidecar.** Resolved perspectives over `present.*`, so any MCP client drives the
    same view.
+
+   *Done 2026-12-06:*
+   - **Over the wire.** A perspective travels in its file form, not resolved: only the
+     renderer's host holds the graph, so it resolves. Every client speaks the same language,
+     and a future renderer (a web view, a 3D scene) gets the same message.
+   - **The app to the core.**
+     - The app offers `present.perspective` (a file form with params; `fetch: false`
+       restyles only) and `present.camera` (a viewpoint, or yaw and pitch).
+     - After each step of its trail, coalesced, it sends `events.perspective`: the file form
+       with the camera, and the number of steps.
+   - **The core keeps the last report.** `session.state` names it. The new **Perspectives**
+     panel shows it above the saved perspectives; a click opens a saved one's file, and
+     **Show in Graph** sends `present.perspective`.
+   - **One writer for files.** Saved perspectives are files, so their tools (`list_`, `read_`,
+     `save_perspective`; group `perspective-files`) are served by the core over the MCP
+     bridge, which saves what the app reported. The tools that change the view go to the app.
+   - **VS Code 0.0.12** draws the Perspectives panel like the others.
+
+   Not yet:
+   - a renderer other than the app;
+   - camera moves from VS Code (only Show in Graph);
+   - the trail itself over the wire (only its end state and length).
 6. **Lenses as a selection**, once reviewed tags exist; review actions in the view.
 
 ## 6. Test bed and data
