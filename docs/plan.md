@@ -231,6 +231,22 @@ Queued 2026-11-30, not started. Each harness tests this component's choices (des
 - [ ] LinuxCNC HAL configuration utility (`qt-graphkit-linuxcnc`, started 2026-12-01): PyQt5 (2.9.x) and qtpy/PyQt6 (master), a QtVCP panel versus a standalone tool, and the HAL graph read from `.hal` files and userspace only, never from realtime threads
 - [ ] CAM bridge app (`qt-graphkit-cambridge`, name to confirm): one PySide6 app with FreeCAD and LinuxCNC adapters, testing whether one component can show and edit the hybrid CAD/CAM graph; feeds the Phase 5 design doc
 
+### Queued: perspectives (how a graph is shown)
+
+Agreed 2026-12-06 (D25), not started. A perspective is a named, parameterized recipe for how to show
+a selection: interest tiers from a focus, an arrangement with relation planes in three
+dimensions, channels (node forms, marks, emphasis; edge styles) and a camera. It is written in a
+language that does not depend on the renderer, so other renderers (a 3D scene, a CAD model's
+scene, a CNC preview) can later draw the same perspectives. Design and steps:
+`docs/perspectives.md`.
+
+- [ ] Forms (dot, name, name and type, card), colour, opacity, edge style; format in graphkit-core
+- [ ] Interest tiers and depth cues
+- [ ] Relation planes and the camera (pivot, viewpoints)
+- [ ] The view tool surface and the trail, in the app's chat and console
+- [ ] Through the sidecar, for any MCP client
+- [ ] Lenses as a selection, once reviewed tags exist
+
 ### Queued: AI scripting interface
 
 Queued 2026-11-30, not started; the choices below are open. The aim is to let an AI chat drive the app through the same `Graphkit` facade the console uses, with MCP for external clients.

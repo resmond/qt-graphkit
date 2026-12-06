@@ -419,3 +419,85 @@ app, only to pass on the editor focus, and the app knew nothing of the job built
   or for the owner deciding none is needed.
 - Not yet: `present.highlight` (a pass's walk, a context pack), `present.page`, and
   `events.focus` from the app.
+
+## D25. Perspectives: a renderer-neutral language for how a graph is shown — 2026-12-06
+
+**Context.** The view draws every node the same way. qt-graphkit sets only a node's colour from
+its type. Edge styles in the model are ignored, and the layout is one fixed layered
+arrangement. NodeGraphQt itself offers little more:
+- graph-wide pipe style and layout direction;
+- per-node colour, size, icon and visibility;
+- unsaved per-pipe colour and dash.
+
+It has no edge labels, opacity, depth or camera, and its session file does not save how a view
+looks. To understand a large code graph, a person or a model must be able to change, in
+conversation:
+- which nodes come forward and in what form;
+- how they are arranged along meaningful axes;
+- where the camera looks.
+
+They must also be able to keep a setting that worked, under a name. The same language should
+later drive other renderers: a 3D scene such as Coin3D, a CAD model's own scene, or a CNC
+preview. So it cannot be NodeGraphQt's vocabulary. Design: `docs/perspectives.md`.
+
+**Decision.**
+- **Terms.**
+  - A **lens** says *which* nodes matter: a named, reviewed selection.
+  - A **perspective** says *how* to show them: a named, parameterized recipe of selection,
+    interest, arrangement, channels and camera. A perspective may use a lens as its selection
+    but does not need one.
+  - The **view tool surface** is the set of operations a person or model uses to change a
+    perspective.
+  - A **trail** is the recorded sequence of those operations in a session. A trail's end
+    state can be saved as a perspective.
+- **Six parts, none tied to a renderer:**
+  1. **Selection**: a named query with parameters, a lens, and the **focus**.
+  2. **Interest**: a score per node from the focus (graph distance, edge families followed,
+     lens membership, structural measures), grouped into **interest tiers** (first: focus,
+     context, background).
+  3. **Arrangement**:
+     - each spatial axis (x, y, z) is bound to a dimension: rank along an edge family, a band
+       by property, a measure, or time;
+     - each node has **one position** (x, y, z);
+     - a **relation plane** is the plane two axes span, where one family of edges reads best.
+       For example, y = module, x = rank along type use, z = rank along calls: face-on to x-y
+       shows type use, and a 90° pivot about y shows the calls.
+  4. **Channels**: a node's **form** (dot, name, name and type, card with chosen properties,
+     expanded with sub-nodes, aggregate), its marks (colour, border, text, font, icon, shape,
+     badges, size) and its emphasis (opacity, desaturation, scale). For edges: style, width,
+     colour, label, arrow, bundling, form. Rules set channels, keyed on tier, type, lens,
+     relation plane or properties.
+  5. **Camera**: target, orientation with named **viewpoints**, projection and zoom. Its moves
+     are **pivot** (orbit the target), fly to and next viewpoint.
+  6. **Trail and saved perspective**.
+- **The core describes, renderers draw** (as D22 for panels).
+  - graphkit-core holds the perspective format, its validation and parameters, the interest
+    scoring, the arrangements and the trail, with no UI toolkit (D20).
+  - The core resolves a perspective into a **resolved perspective**: plain data with the
+    camera, each node's position and tier, and each node's and edge's channel values.
+  - A renderer declares which channels it supports and how it falls back on the rest. qt-graphkit
+    is the first renderer: it projects the positions with the camera and shows depth by draw
+    order, opacity, scale and desaturation. Face-on to one plane, that is today's 2D view.
+- **Files and code.** A perspective is a text file (TOML, like the source mappings) with a
+  name, tags, parameters and declarative rules. Computation beyond the rules comes only from
+  named Python functions registered in a repository. A perspective file never holds code, so an
+  agent-written perspective is safe to load.
+- **Order.**
+  1. Forms, on the 2D renderer.
+  2. Interest tiers and depth.
+  3. Relation planes and the camera.
+  4. The tool surface with the trail, in the app's chat and console.
+  5. The same tools through the sidecar, for any MCP client.
+  6. Lenses, as a kind of selection, once reviewed tags exist.
+
+**Consequences.**
+- The app's agent graph tools (`graph_tools.py`) move into graphkit-core as part of the view tool
+  surface, and the core's `present.*` grows to carry resolved perspectives (`present.highlight`
+  was already planned).
+- qt-graphkit needs its own node and edge drawing for the card, expanded and aggregate forms,
+  edge labels and per-edge style. NodeGraphQt stays unchanged.
+- `layered_layout` gains axes (rank along chosen edge families, bands, direction) and a third
+  coordinate.
+- Small fixes found on the way: `present.select` does not frame the nodes its docstring promises,
+  and `EdgeType.style` is never applied.
+- Animated pivots are realistic for a few hundred nodes; larger graphs cut between viewpoints.
