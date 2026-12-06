@@ -14,7 +14,10 @@ graph with graphkit-core and draws the result; every change to the graph (and, w
 matches on it, to the selection) is resolved again. Without one, the types' styles apply.
 A perspective with an arrangement gives every node a world position (x, y, z); the sync
 projects them through the camera (graphkit-core's ``project``) in place of the layered layout,
-and ``set_camera`` pivots, re-projecting each frame of the move.
+and ``set_camera`` pivots, re-projecting each frame of the move. It draws the arrangement's
+labels (axis titles, band names, rank steps), and fades edges and an axis's labels as they
+turn to point at the viewer. When the focus or the perspective changes, nodes glide to their
+new places.
 """
 
 from __future__ import annotations
@@ -32,14 +35,25 @@ from graphkit_core.model import (
     TypeRegistry,
     layered_layout,
 )
-from graphkit_core.perspective import Camera, Looks, Perspective, project, resolve
+from graphkit_core.perspective import (
+    Camera,
+    Label,
+    Looks,
+    Perspective,
+    end_on_opacity,
+    foreshortening,
+    project,
+    resolve,
+)
 
-from qt_graphkit._qt import QtCore
+from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
 from qt_graphkit.view.pan import RightDragPan
 
 IDENTIFIER = "qt_graphkit"
+LABEL_COLOR = (170, 170, 170)
+Z_LABEL = -10.0  # below pipes and nodes
 
 
 class GraphkitNode(NodeGraphQt.BaseNode):
@@ -93,6 +107,9 @@ class ViewSync:
         self.camera: Camera | None = None  # arranged perspectives: where the view looks from
         self._proj_scale: dict[str, float] = {}  # model node id -> perspective projection size
         self._pivot: QtCore.QVariantAnimation | None = None
+        self._slide: QtCore.QVariantAnimation | None = None  # nodes gliding to new places
+        self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
+        self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
         # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
         self.pan = RightDragPan.install(self.node_graph.viewer())
         self.node_graph.node_selection_changed.connect(self._notify_selection)
@@ -144,7 +161,7 @@ class ViewSync:
         if self.perspective is not None and self.perspective.uses_selection:
             self.restyle()
             if self.looks.arranged and self.auto_layout:
-                self.layout()  # the focus moved: its neighbours take the first slots
+                self.layout(glide=True)  # the focus moved: its neighbours take the first slots
         for callback in list(self._selection_listeners):
             callback(ids)
 
@@ -183,7 +200,9 @@ class ViewSync:
         self.camera = (perspective.camera or Camera()) if arranged else None
         self._proj_scale = {}
         if (self.restyle() or arranged) and self.auto_layout:
-            self.layout()
+            self.layout(glide=True)
+        if not arranged:
+            self._clear_labels()
         return self.looks
 
     def set_camera(self, camera: Camera, animate_ms: int | None = None) -> bool:
@@ -209,11 +228,14 @@ class ViewSync:
         self._pivot.start()
         return True
 
-    def _project(self, camera: Camera, commit: bool) -> None:
+    def _project(self, camera: Camera, commit: bool, glide_ms: int = 0) -> None:
         """Place every arranged node where ``camera`` sees it: its centre at the projected
         point, drawn nearer the front the nearer it is, and (perspective projection) larger.
-        ``commit`` writes the positions to the nodes (between frames only the items move)."""
+        ``commit`` writes the positions to the nodes (between frames only the items move);
+        ``glide_ms`` moves them there over that time. Labels and edges follow."""
         looks = self.looks
+        self._place_labels(camera)
+        self._fade_edges(camera)
         seen = {}
         for mid, look in looks.nodes.items():
             scene = self._scene.get(mid)
@@ -223,10 +245,13 @@ class ViewSync:
             return
         depths = [p.depth for *_, p in seen.values()]
         lo, span = min(depths), (max(depths) - min(depths)) or 1.0
+        moves = []
         for mid, (scene, look, p) in seen.items():
             item = scene.view
             x, y = p.x - item.width / 2, p.y - item.height / 2
-            if commit:
+            if glide_ms > 0:
+                moves.append((scene, item.pos(), QtCore.QPointF(x, y)))
+            elif commit:
                 scene.set_property("pos", [x, y], push_undo=False)
             else:
                 item.setPos(x, y)
@@ -234,6 +259,107 @@ class ViewSync:
             if abs(p.scale - self._proj_scale.get(mid, 1.0)) > 1e-6:
                 self._proj_scale[mid] = p.scale
                 item.set_scale(look.scale * p.scale)
+        if moves:
+            self._slide_to(moves, glide_ms)
+
+    def _slide_to(self, moves: list[tuple], ms: int) -> None:
+        """Glide nodes from where they are to new places, then write the places."""
+        if self._slide is not None:
+            self._slide.stop()
+
+        def step(t: float) -> None:
+            for scene, a, b in moves:
+                if scene.id not in self._model_of:
+                    continue  # removed while gliding
+                try:
+                    if t >= 1.0:
+                        scene.set_property("pos", [b.x(), b.y()], push_undo=False)
+                    else:
+                        scene.view.setPos(a + (b - a) * t)
+                except RuntimeError:  # its scene is gone (the view closed)
+                    if self._slide is not None:
+                        self._slide.stop()
+                    return
+
+        self._slide = QtCore.QVariantAnimation()
+        self._slide.setStartValue(0.0)
+        self._slide.setEndValue(1.0)
+        self._slide.setDuration(ms)
+        self._slide.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        self._slide.valueChanged.connect(lambda t: step(float(t)))
+        self._slide.start()
+
+    # ---- labels and end-on edges ---------------------------------------------------------
+    def _axis_fade(self, camera: Camera, axis: str) -> float:
+        if not camera.fade_end_on:
+            return 1.0
+        t = self.looks.target
+        end = list(t)
+        end["xyz".index(axis)] += 100.0
+        # labels fade out entirely: half-seen text pointing at the viewer only overlaps
+        return foreshortening(t, (end[0], end[1], end[2]), camera, t) ** 2
+
+    def _edge_fade(self, camera: Camera | None, eid: str) -> float:
+        """How much an edge keeps of its opacity, seen from ``camera`` (1: across the view)."""
+        looks = self.looks
+        if camera is None or looks is None or not looks.arranged or not camera.fade_end_on:
+            return 1.0
+        edge = self.graph.edges.get(eid)
+        a = looks.nodes.get(edge.source) if edge else None
+        b = looks.nodes.get(edge.target) if edge else None
+        if a is None or b is None or a.position is None or b.position is None:
+            return 1.0
+        return end_on_opacity(foreshortening(a.position, b.position, camera, looks.target))
+
+    def _fade_edges(self, camera: Camera) -> None:
+        drawn = set()
+        for eid, look in self.looks.edges.items():
+            ports = self._edge_ports.get(eid)
+            if ports is None or ports in drawn:
+                continue
+            drawn.add(ports)
+            pipe = self._pipe(*ports)
+            if pipe is not None:
+                pipe.setOpacity(look.opacity * self._edge_fade(camera, eid))
+
+    def _clear_labels(self) -> None:
+        scene = self.node_graph.scene()
+        for item, _ in self._labels:
+            scene.removeItem(item)
+        self._labels, self._labels_of = [], None
+
+    def _place_labels(self, camera: Camera) -> None:
+        looks = self.looks
+        if looks.labels != self._labels_of:
+            self._clear_labels()
+            spread = self.perspective.arrangement.spread if self.perspective else "y"
+            scene = self.node_graph.scene()
+            for label in looks.labels:
+                item = QtWidgets.QGraphicsSimpleTextItem(label.text)
+                font = QtGui.QFont(item.font())
+                font.setPointSizeF(font.pointSizeF() + (3 if label.kind == "title" else 1))
+                font.setBold(label.kind == "title")
+                item.setFont(font)
+                item.setBrush(QtGui.QColor(*LABEL_COLOR))
+                item.setZValue(Z_LABEL)
+                # the same size on screen at any zoom, like a map's labels
+                item.setFlag(item.GraphicsItemFlag.ItemIgnoresTransformations, True)
+                r = item.boundingRect()
+                if label.kind == "step" and label.axis == spread:
+                    dx = -r.width() - 6  # band names end where the rows start
+                elif label.kind == "title":
+                    dx = 0.0
+                else:
+                    dx = -r.width() / 2
+                item.setTransform(QtGui.QTransform.fromTranslate(dx, -r.height() / 2))
+                scene.addItem(item)
+                self._labels.append((item, label))
+            self._labels_of = looks.labels
+        fades = {a: self._axis_fade(camera, a) for a in "xyz"}
+        for item, label in self._labels:
+            p = project(label.position, camera, looks.target)
+            item.setPos(p.x, p.y)  # the anchor; the item's own transform aligns the text
+            item.setOpacity(fades[label.axis])
 
     def restyle(self) -> bool:
         """Resolve the perspective again and draw it; True if a node changed size."""
@@ -261,7 +387,7 @@ class ViewSync:
                 pipe = self._pipe(*ports)
                 if pipe is not None:
                     style_pipe(pipe, look.color, look.style, pipe.opacity())
-                    glide.append((pipe, look.opacity, None))
+                    glide.append((pipe, look.opacity * self._edge_fade(self.camera, eid), None))
         self._move_to(glide)
         return resized
 
@@ -311,15 +437,15 @@ class ViewSync:
                 return pipe
         return None
 
-    def layout(self) -> None:
+    def layout(self, glide: bool = False) -> None:
         """Place every node: projected through the camera when the perspective arranges the
-        nodes, otherwise with the layered layout (model.layout), using the drawn node sizes.
-        NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically and
-        writes its undo stack."""
+        nodes (``glide``: moving there over two glides), otherwise with the layered layout
+        (model.layout), using the drawn node sizes. NodeGraphQt's auto_layout_nodes is not
+        used: it grows roughly quadratically and writes its undo stack."""
         if self.looks is not None and self.looks.arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
-            self._project(self.camera, commit=True)
+            self._project(self.camera, commit=True, glide_ms=2 * self.animate_ms if glide else 0)
             return
         items = {mid: scene.view for mid, scene in self._scene.items()}
         positions = layered_layout(
@@ -332,6 +458,9 @@ class ViewSync:
             self._scene[mid].set_property("pos", [x, y], push_undo=False)
 
     def close(self) -> None:
+        for anim in (self._anim, self._pivot, self._slide):
+            if anim is not None:
+                anim.stop()
         self._unsubscribe()
 
     def _add_node(self, node: Node) -> GraphkitNode:

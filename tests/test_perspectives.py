@@ -257,3 +257,41 @@ def test_fetch_false_restyles_without_running_the_selection(graph, qtbot):
     gk.widget.load = lambda *a, **k: calls.append(a)
     gk.use({"name": "q", "selection": {"query": "anything"}}, fetch=False)
     assert calls == [] and gk.perspective.name == "q"
+
+
+# ---- polish: labels, end-on edges, gliding --------------------------------------------
+def test_labels_and_end_on_edges(graph):
+    sync = ViewSync(graph, TYPES, animate_ms=0)
+    sync.set_perspective(parse(ARRANGED).bind())
+    texts = {label.text: item for item, label in sync._labels}
+    assert {"x: rank INHERITS", "z: rank CONTAINS"} <= set(texts)
+    # face-xy: the z axis points at the viewer, so its labels and edges (CONTAINS) fade
+    assert texts["z: rank CONTAINS"].opacity() < 0.2 < texts["x: rank INHERITS"].opacity()
+    con, inh = pipe(sync, "con"), pipe(sync, "inh")
+    # con runs 260 along z and 70 down a slot: mostly end-on, partly seen
+    assert con.opacity() < 0.5 and inh.opacity() == pytest.approx(1.0)
+    sync.set_camera(sync.camera.pivot(yaw=90))  # side view: the other way round
+    assert texts["z: rank CONTAINS"].opacity() > 0.9 and con.opacity() > 0.9
+    assert inh.opacity() < 0.5
+    flat = parse({**ARRANGED, "camera": {"fade_end_on": False, "target": "all"}}).bind()
+    sync.set_perspective(flat)
+    assert pipe(sync, "con").opacity() == pytest.approx(1.0)
+    sync.set_perspective(None)  # not arranged: no labels
+    assert sync._labels == [] and not any(
+        isinstance(i, type(texts["x: rank INHERITS"])) for i in sync.node_graph.scene().items()
+    )
+
+
+def test_nodes_glide_when_the_perspective_changes(graph, qtbot):
+    sync = ViewSync(graph, TYPES, animate_ms=0)
+    sync.set_perspective(parse(ARRANGED).bind())
+    exec_ = sync.scene_node("exec")
+    before = exec_.pos()
+    sync.animate_ms = 60
+    turned = {**ARRANGED, "arrangement": {"x": {"rank": "CONTAINS"}}}
+    sync.set_perspective(parse(turned).bind())
+    assert exec_.pos() == pytest.approx(before)  # not there at once
+    qtbot.waitUntil(lambda: exec_.pos() != pytest.approx(before), timeout=2000)
+    qtbot.waitUntil(lambda: sync._slide.state() == sync._slide.State.Stopped, timeout=2000)
+    x, _ = centre(exec_.view)
+    assert x == pytest.approx(sync.looks.nodes["exec"].position[0])
