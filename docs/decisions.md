@@ -501,3 +501,70 @@ preview. So it cannot be NodeGraphQt's vocabulary. Design: `docs/perspectives.md
 - Small fixes found on the way: `present.select` does not frame the nodes its docstring promises,
   and `EdgeType.style` is never applied.
 - Animated pivots are realistic for a few hundred nodes; larger graphs cut between viewpoints.
+
+## D26. Lenses: named selections over results, reviewed in the view — 2026-12-06
+
+**Context.** D25 left lenses to its sixth step: the selection that says *which* nodes matter.
+The first tags now exist. codegraph's first focused job (what directly mutates the dependency
+graph?) writes one record per function to a **results collection** (a run directory of JSONL
+records). Each record has:
+- the node's `uid` and the project **revision** it was judged at;
+- the job's answer fields (`directness`, `mutates`, `confidence`...);
+- provenance (job, prompt and pack hashes, model) and an empty `review`.
+
+The tags are probabilistic until a person has reviewed them, so the view must be the review
+tool: precision is measured by hand-checking a sample. Research topic e (Lens layers) puts lenses
+in the Lenses layer (L3): logic in graphkit-core (ADR 0006), the view only projects, and notes
+kept as codegraph annotations. Decision d6 shows a results collection first as an overlay in the
+view, keyed by uid and revision. The lenses brief (cadcam-kg) asks for this decision first.
+
+**Decision.**
+- **Overlay first.** A results collection is read as an **overlay**: for each record whose uid
+  is shown, its answer fields become overlay values on that node, namespaced by job
+  (`dag-mutation.directness`), never merged into the node's facts.
+  - A record judged at another revision than the graph's is **stale**: shown, and marked so.
+  - A record's **review state** is `unreviewed`, `accepted`, `rejected` or `corrected`.
+  - Perspective rules and the properties panel see overlay values like properties, so a
+    perspective can colour nodes by an answer without a lens.
+- **A lens** is a named, saved selection of node uids, defined by one of:
+  - a named query with parameters (as a perspective's selection);
+  - a results collection with conditions on its fields, in the `where` form perspectives use
+    (`{directness = "direct", confidence = {in = ["high", "medium"]}}`), and a review filter:
+    `accepted` (the default once reviews exist), `not-rejected` or `any`.
+  - Lens files are TOML with name, description and tags, kept in `lenses/` with the job
+    definitions and parts, on d4's search path: the repository's work items folder first, then
+    the user's shared folder.
+  - Members are keyed by uid and revision. A lens resolves against a graph to the members it
+    shows, and reports members it cannot show (not loaded, or stale).
+- **Combining.** A perspective's selection may name lenses (`lenses = [...]`, with `combine =
+  "all"`, intersection, the default, or `"any"`, union). Its rules may match on lens membership
+  (`match = { lens = "dag-mutators" }`), so lenses highlight. Interest tiers may count lens
+  membership later (D25).
+- **Review actions in the view:**
+  - **accept**, **reject**, or **correct** one field, each with an optional note, by the
+    person;
+  - a model may propose a review action, which the person approves (as other writes, H3).
+  - Each action is a **review record**: uid, symbol, anchor (file, line, snippet hash), job,
+    record hashes (prompt, pack), revision, verdict, corrected fields, reviewer, note, date.
+  - Review records are files in codegraph's `annotations/reviews/<job>/` (codegraph decision
+    2: annotations are files keyed by stable symbol, loaded as an overlay). The folder is set
+    per source in the source config, so graphkit stays source-agnostic. Review records never
+    go into source files and never edit the results collection: a run's output stays as the
+    model wrote it.
+  - graphkit-core reads a job's review records with its results and applies the latest per
+    uid.
+- **Where the code goes.** Results overlay, lens model and file format, membership,
+  combination and review records: graphkit-core (a `lens` package, no UI toolkit). The lens
+  picker, the highlight and the review actions: qt-graphkit and qt-graphkit-app, as calls to the
+  core. The review tools also go in the view tool surface (D25 step 4), so a chat or an MCP
+  client can walk a reviewer through a sample.
+
+**Consequences.**
+- The hand check of a pilot's sample (30 to 50 records) becomes a walk through the view: a
+  lens of the sample, each record shown as a card beside its source, accept or reject. The
+  precision is read off the review records.
+- codegraph loads review records into Neo4j later, with its overlay (R9). Until then, the view
+  joins them in memory.
+- Writing lenses back into Neo4j stays out of scope (the lenses brief).
+- The source config gains a per-source `reviews` folder and a list of results collections, or
+  a folder of runs to choose from.

@@ -288,7 +288,9 @@ and the focus is set in `[interest]`, not in `[selection]`.
    - a renderer other than the app;
    - camera moves from VS Code (only Show in Graph);
    - the trail itself over the wire (only its end state and length).
-6. **Lenses as a selection**, once reviewed tags exist; review actions in the view.
+6. **Lenses as a selection**, once reviewed tags exist; review actions in the view. Decided
+   in D26: results collections as an overlay, lens files, intersection, review records as
+   codegraph annotations.
 
 ## 6. Test bed and data
 
