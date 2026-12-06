@@ -265,7 +265,9 @@ by graphkit-core (`node_text`), read with `git show` at the revision the graph w
 - [x] App: View menu Show text of selected (Ctrl+T), Hide all text (Ctrl+Shift+T). *Done 2026-12-06*
 - [x] Built text: FreeCAD object properties as tables by property group (qt-graphkit-freecad
   `document.PropertiesText`); open viewers follow changes to their node. *Done 2026-12-06*
-- [ ] Configuration files (HAL, INI) and other built text
+- [x] Configuration files: a HAL node's lines in its configuration's HAL files (qt-graphkit-linuxcnc
+  `HalText`). *Done 2026-12-06*
+- [ ] INI values behind `[SECTION]KEY` in those lines; other built text
 - [ ] Later: the node itself drawn as the viewer, as an option
 
 ### Queued: AI scripting interface
