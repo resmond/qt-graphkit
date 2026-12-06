@@ -271,7 +271,9 @@ by graphkit-core (`node_text`), read with `git show` at the revision the graph w
 - [x] Built text from a source's query (`[[text.tables]]`): codegraph's FreeCAD types show their
   properties, own, inherited and from extensions, with group and doc. *Done 2026-12-06*
 - [ ] Other built text, as wanted
-- [ ] Later: the node itself drawn as the viewer, as an option
+- [x] The text inside the node itself, as an option: `GraphWidget.text_inside` (default beside),
+  `show_text(..., inside=)`, the node menu offers the other place, and the `show_text` tool takes
+  `inside`. A node drawn as a dot shows no text inside it. *Done 2026-12-06*
 
 ### Queued: AI scripting interface
 

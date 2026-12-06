@@ -53,6 +53,7 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_lines: tuple[str, ...] = ()
     graphkit_depth: float = 0.0
     graphkit_view_depth: float = 0.0  # 0 nearest the camera, 1 farthest (arranged views)
+    text_panel = None  # a TextPanel when the node's text is shown inside it
 
     # ---- depth -------------------------------------------------------------------------
     def set_depth(self, depth: float, view: float | None = None) -> None:
@@ -121,10 +122,20 @@ class GraphkitNodeItem(_NodeItem):
         width = max(fm.horizontalAdvance(line) for line in self.graphkit_lines)
         return width + 2 * LINE_PAD, len(self.graphkit_lines) * fm.height() + LINE_PAD
 
+    def set_text_panel(self, panel) -> None:
+        """Show a text panel inside the node, below its lines (None: take it away)."""
+        self.text_panel = panel
+        self.prepareGeometryChange()  # the scene's index must learn the new size
+        self.draw_node()
+
     def calc_size(self, add_w=0.0, add_h=0.0):
         w, h = super().calc_size(add_w, add_h)
         lw, lh = self._lines_size()
-        return max(w, lw), h + lh
+        w, h = max(w, lw), h + lh
+        if self.text_panel is not None:
+            pw, ph = self.text_panel.size()
+            w, h = max(w, pw + 2 * LINE_PAD), h + ph + LINE_PAD
+        return w, h
 
     def _set_base_size(self, add_w=0.0, add_h=0.0):
         if self.graphkit_form == "dot":
@@ -152,8 +163,14 @@ class GraphkitNodeItem(_NodeItem):
             self._paint_dot(painter)
             return
         super().paint(painter, option, widget)
-        if self.graphkit_lines and not self._proxy_mode:
-            self._paint_lines(painter)
+        if self._proxy_mode:
+            return
+        panel_h = 0.0
+        if self.text_panel is not None:
+            panel_h = self.text_panel.size()[1] + LINE_PAD
+            self.text_panel.paint(painter, self._width, self._height, self.text_color)
+        if self.graphkit_lines:
+            self._paint_lines(painter, panel_h)
 
     def _paint_dot(self, painter: QtGui.QPainter) -> None:
         painter.save()
@@ -166,13 +183,13 @@ class GraphkitNodeItem(_NodeItem):
         painter.drawEllipse(QtCore.QRectF(0.5, 0.5, DOT - 1, DOT - 1))
         painter.restore()
 
-    def _paint_lines(self, painter: QtGui.QPainter) -> None:
+    def _paint_lines(self, painter: QtGui.QPainter, above: float = 0.0) -> None:
         painter.save()
         font = self._line_font()
         fm = QtGui.QFontMetricsF(font)
         painter.setFont(font)
         painter.setPen(QtGui.QColor(*self.text_color))
-        y = self._height - len(self.graphkit_lines) * fm.height() - LINE_PAD / 2
+        y = self._height - above - len(self.graphkit_lines) * fm.height() - LINE_PAD / 2
         for line in self.graphkit_lines:
             painter.drawText(QtCore.QPointF(LINE_PAD, y + fm.ascent()), line)
             y += fm.height()

@@ -150,12 +150,13 @@ class Graphkit:
         """A shown node's text (Markdown), e.g. a function's numbered source."""
         return self.widget.node_text(node_id)
 
-    def show_text(self, *node_ids: str) -> dict[str, str]:
-        """Open read-only text viewers beside these nodes (none given: the selected ones);
+    def show_text(self, *node_ids: str, inside: bool | None = None) -> dict[str, str]:
+        """Show these nodes' text read-only (none given: the selected ones), in a viewer
+        beside each or (``inside``) in the node itself (None: the widget's ``text_inside``);
         returns why not, for nodes without text."""
         ids = list(node_ids) or self.selected
-        refused = self.widget.show_text(ids)
-        self._record("show_text", node_ids=ids)
+        refused = self.widget.show_text(ids, inside)
+        self._record("show_text", node_ids=ids, inside=inside)
         return refused
 
     def hide_text(self, *node_ids: str) -> None:

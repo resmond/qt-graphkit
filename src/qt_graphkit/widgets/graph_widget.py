@@ -105,6 +105,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.show_new = True  # live sources: show nodes the source gains
         self.text: TextProvider = NoText()  # the open source's node text (set_source)
         self.text_max_lines = MAX_LINES  # a text viewer grows to this many lines, then scrolls
+        self.text_inside = False  # where text is shown: beside its node (False) or inside it
 
         if properties_side not in ("left", "right"):
             raise ValueError(f"properties_side must be 'left' or 'right', not {properties_side!r}")
@@ -352,8 +353,11 @@ class GraphWidget(QtWidgets.QWidget):
     def node_text(self, node_id: str) -> NodeText:
         return self.text.text(self.graph.node(node_id))
 
-    def show_text(self, node_ids: Iterable[str]) -> dict[str, str]:
-        """Open a text viewer beside each node that has text; returns why not for the rest."""
+    def show_text(self, node_ids: Iterable[str], inside: bool | None = None) -> dict[str, str]:
+        """Show the text of each node that has some, in a viewer beside it or (``inside``)
+        in the node itself (None: ``text_inside``); returns why not for the rest."""
+        if inside is None:
+            inside = self.text_inside
         refused = {}
         for node_id in node_ids:
             if node_id not in self.graph:
@@ -365,7 +369,7 @@ class GraphWidget(QtWidgets.QWidget):
                 continue
             t = self.node_text(node_id)
             title = f"{self.sync.shown_name(node_id)} - text"
-            self.sync.show_text(node_id, t.markdown, title, self.text_max_lines)
+            self.sync.show_text(node_id, t.markdown, title, self.text_max_lines, inside)
         self.texts_changed.emit(self.sync.texts_shown())
         return refused
 
@@ -407,15 +411,27 @@ class GraphWidget(QtWidgets.QWidget):
         if node_id in self.sync.texts_shown():
             act = menu.addAction("Hide text")
             act.triggered.connect(lambda _=False: self.hide_text([node_id]))
+            inside = self.sync.text_inside(node_id)
+            move = menu.addAction(
+                "Show text beside the node" if inside else "Show text inside the node"
+            )
+            move.triggered.connect(lambda _=False: self.show_text([node_id], not inside))
             return
         state = self.text_state(node_id)
         if not state.offered:
             return  # most nodes: no text, no option
-        act = menu.addAction("Show text")
-        act.setEnabled(state.available)
-        if state.reason:
-            act.setToolTip(state.reason)
-        act.triggered.connect(lambda _=False: self.show_text([node_id]))
+        for label, inside in (
+            ("Show text", self.text_inside),
+            (
+                "Show text " + ("beside the node" if self.text_inside else "inside the node"),
+                not self.text_inside,
+            ),
+        ):
+            act = menu.addAction(label)
+            act.setEnabled(state.available)
+            if state.reason:
+                act.setToolTip(state.reason)
+            act.triggered.connect(lambda _=False, i=inside: self.show_text([node_id], i))
 
     # ---- wiring ------------------------------------------------------------------------
     def _activated(self, node_id: str) -> None:

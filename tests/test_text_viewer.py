@@ -176,3 +176,44 @@ def test_a_screenshot_of_the_view_is_a_scaled_png(gk):
     assert max(image.width(), image.height()) == 300
     ratio = port.width() / port.height()
     assert image.width() / image.height() == pytest.approx(ratio, rel=0.02)
+
+
+def test_text_can_be_shown_inside_the_node_instead(gk):
+    sync = gk.widget.sync
+    item = sync.scene_node("f").view
+    plain = (item.width, item.height)
+    gk.widget.text_max_lines = 10
+    assert gk.show_text("f", inside=True) == {}
+    assert gk.texts_shown == ["f"] and sync.text_inside("f")
+    assert gk.trail.steps[-1].args["inside"] is True
+    assert item.text_panel is not None and item.height > plain[1] + 100
+    assert len(gk.widget.sync.node_graph.all_nodes()) == 3  # no viewer node
+    assert item.text_panel.scroll_by(3)  # scrolls like a viewer
+    gk.graph.update_node("f", x=1)  # read again: still inside, at the same place
+    assert sync.text_inside("f") and item.text_panel.scroll > 0
+    gk.show_text("f", inside=False)  # moved beside it
+    assert not sync.text_inside("f") and item.text_panel is None
+    assert (item.width, item.height) == plain and sync.viewer("f")
+    gk.show_text("f", inside=True)
+    assert len(sync.node_graph.all_nodes()) == 3
+    gk.hide_text()
+    assert gk.texts_shown == [] and item.text_panel is None
+
+
+def test_the_widget_default_and_the_menu_offer_both_places(gk):
+    menu_for = gk.widget.sync.node_menu.menu_for
+    view = gk.widget.sync.node_graph.viewer()
+    item = gk.widget.sync.scene_node("f").view
+    view.centerOn(item)
+    at = view.mapFromScene(item.sceneBoundingRect().center())
+    labels = [a.text() for a in menu_for(at).actions()]
+    assert labels == ["Show text", "Show text inside the node"]
+    gk.widget.text_inside = True
+    menu_for(at).actions()[0].trigger()
+    assert gk.widget.sync.text_inside("f")
+    view.centerOn(item)
+    at = view.mapFromScene(item.sceneBoundingRect().center())
+    assert [a.text() for a in menu_for(at).actions()] == [
+        "Hide text",
+        "Show text beside the node",
+    ]

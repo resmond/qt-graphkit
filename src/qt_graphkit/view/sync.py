@@ -54,7 +54,7 @@ from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
 from qt_graphkit.view.pan import RightDragPan
-from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextViewerNode, WheelScroll
+from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
 
 IDENTIFIER = "qt_graphkit"
 VIEWER_GAP = 60.0  # between a node and its text viewer, in an arranged view
@@ -157,6 +157,7 @@ class ViewSync:
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
         self._viewers: dict[str, TextViewerNode] = {}  # model node id -> its text viewer
         self._viewer_pipe: dict[str, tuple] = {}  # model node id -> (out port, in port) drawn
+        self._inside: dict[str, TextPanel] = {}  # model node id -> text shown inside it
         # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
         self.pan = RightDragPan.install(self.node_graph.viewer())
         self.wheel = WheelScroll.install(self.node_graph.viewer())
@@ -535,9 +536,24 @@ class ViewSync:
             nodes[mid].set_property("pos", [x, y], push_undo=False)
 
     # ---- text viewers ----------------------------------------------------------------------
-    def show_text(self, node_id: str, markdown: str, title: str, max_lines: int) -> None:
-        """Show ``markdown`` in a read-only viewer beside a shown node (replacing the one it
-        has); it grows to ``max_lines`` lines, then scrolls."""
+    def show_text(
+        self,
+        node_id: str,
+        markdown: str,
+        title: str,
+        max_lines: int,
+        inside: bool | None = None,
+    ) -> None:
+        """Show ``markdown`` read-only, in a viewer beside a shown node or (``inside``) in the
+        node itself, replacing what it shows; it grows to ``max_lines`` lines, then scrolls.
+        ``inside`` None keeps where the text is already shown (beside, at first)."""
+        if inside is None:
+            inside = node_id in self._inside
+        if inside:
+            self._drop_viewer(node_id)
+            self._show_inside(node_id, markdown, max_lines)
+            return
+        self._drop_inside(node_id)
         owner = self._scene[node_id]
         viewer = self._viewers.get(node_id)
         before = (viewer.view.width, viewer.view.height) if viewer is not None else None
@@ -563,15 +579,41 @@ class ViewSync:
 
     def hide_text(self, node_ids: Iterable[str] = ()) -> None:
         """Close the viewers of these nodes (none given: every viewer)."""
-        ids = list(node_ids) or list(self._viewers)
+        ids = list(node_ids) or self.texts_shown()
         for mid in ids:
             self._drop_viewer(mid)
+            self._drop_inside(mid)
         if ids and self.auto_layout:
             self.layout()
 
     def texts_shown(self) -> list[str]:
-        """The nodes whose text is shown."""
-        return list(self._viewers)
+        """The nodes whose text is shown (beside them, then inside them)."""
+        return list(self._viewers) + list(self._inside)
+
+    def text_inside(self, node_id: str) -> bool:
+        """Whether this node's text is shown inside the node."""
+        return node_id in self._inside
+
+    def _show_inside(self, node_id: str, markdown: str, max_lines: int) -> None:
+        item = self._scene[node_id].view
+        panel = self._inside.get(node_id)
+        before = (item.width, item.height)
+        scroll = panel.scroll if panel is not None else 0.0
+        if panel is None:
+            panel = self._inside[node_id] = TextPanel(item)
+        panel.set_text(markdown, max_lines)
+        item.set_text_panel(panel)
+        if scroll:  # the same text, read again: keep the place in it
+            panel.scroll_by(scroll / panel.line_height())
+        if self.auto_layout and before != (item.width, item.height):
+            self.layout()
+
+    def _drop_inside(self, node_id: str) -> None:
+        if self._inside.pop(node_id, None) is None:
+            return
+        scene = self._scene.get(node_id)
+        if scene is not None:
+            scene.view.set_text_panel(None)
 
     def viewer(self, node_id: str) -> TextViewerNode:
         return self._viewers[node_id]
@@ -655,6 +697,7 @@ class ViewSync:
 
     def _remove_node(self, node_id: str) -> None:
         self._drop_viewer(node_id)
+        self._inside.pop(node_id, None)
         scene = self._scene.pop(node_id, None)
         if scene is None:
             return
