@@ -8,6 +8,10 @@ of it, so nothing here pushes onto NodeGraphQt's undo stack (``push_undo=False``
 NodeGraphQt connects ports, not typed edges: two edges between the same pair of ports share
 one drawn connection. The sync counts edges per port pair, so a connection is removed only
 when its last edge goes.
+
+A perspective (D25) sets how nodes and edges look: ``set_perspective`` resolves it against the
+graph with graphkit-core and draws the result; every change to the graph (and, when a rule
+matches on it, to the selection) is resolved again. Without one, the types' styles apply.
 """
 
 from __future__ import annotations
@@ -25,24 +29,13 @@ from graphkit_core.model import (
     TypeRegistry,
     layered_layout,
 )
+from graphkit_core.perspective import Looks, Perspective, resolve
 
 from qt_graphkit.view._engine import NodeGraphQt
+from qt_graphkit.view.items import GraphkitNodeItem, rgba, style_pipe
 from qt_graphkit.view.pan import RightDragPan
 
 IDENTIFIER = "qt_graphkit"
-
-
-class GraphkitNodeItem(NodeGraphQt.qgraphics.node_base.NodeItem):
-    """NodeGraphQt's node item regenerates its tooltip on every layout (adding ports,
-    enabling); this one supplies the model's text whenever it does."""
-
-    graphkit_tooltip: str = ""
-
-    def _tooltip_disable(self, state):
-        if self.graphkit_tooltip:
-            self.setToolTip(self.graphkit_tooltip)
-        else:
-            super()._tooltip_disable(state)
 
 
 class GraphkitNode(NodeGraphQt.BaseNode):
@@ -56,13 +49,6 @@ class GraphkitNode(NodeGraphQt.BaseNode):
 
 
 NODE_TYPE = f"{IDENTIFIER}.{GraphkitNode.__name__}"
-
-
-def _rgb(color: str) -> tuple[int, int, int]:
-    c = color.lstrip("#")
-    if len(c) == 3:
-        c = "".join(ch * 2 for ch in c)
-    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
 
 
 class ViewSync:
@@ -92,6 +78,9 @@ class ViewSync:
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
         self._selection_listeners: list[Callable[[list[str]], None]] = []
+        self.perspective: Perspective | None = None
+        self.looks: Looks | None = None
+        self._defaults: dict[str, dict] = {}  # model node id -> NodeGraphQt's own colours
         # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
         self.pan = RightDragPan.install(self.node_graph.viewer())
         self.node_graph.node_selection_changed.connect(self._notify_selection)
@@ -140,6 +129,8 @@ class ViewSync:
 
     def _notify_selection(self, *_args) -> None:
         ids = self.selected_ids()
+        if self.perspective is not None and self.perspective.uses_selection:
+            self.restyle()
         for callback in list(self._selection_listeners):
             callback(ids)
 
@@ -164,8 +155,59 @@ class ViewSync:
             self._update_node(node)
         for edge in change.added_edges:
             self._add_edge(edge)
-        if added and self.auto_layout:
+        resized = self.restyle() if change else False
+        if (added or resized) and self.auto_layout:
             self.layout()  # whole graph: fast, and new nodes find their place among the old
+
+    # ---- perspectives (D25) ------------------------------------------------------------
+    def set_perspective(self, perspective: Perspective | None) -> Looks:
+        """Show the graph under ``perspective`` (bound: parameters filled in), or under the
+        types' styles alone with None. Returns what was drawn."""
+        self.perspective = perspective
+        if self.restyle() and self.auto_layout:
+            self.layout()
+        return self.looks
+
+    def restyle(self) -> bool:
+        """Resolve the perspective again and draw it; True if a node changed size."""
+        self.looks = resolve(self.perspective, self.graph, self.types, self.selected_ids())
+        resized = False
+        for mid, look in self.looks.nodes.items():
+            scene = self._scene.get(mid)
+            if scene is None:
+                continue
+            base = self._defaults[mid]
+            for key in ("color", "border_color", "text_color"):
+                value = getattr(look, key)
+                want = rgba(value) if value else base[key]
+                if tuple(scene.get_property(key)) != tuple(want):
+                    scene.set_property(key, want, push_undo=False)
+            scene.view.setOpacity(look.opacity)
+            resized |= scene.view.set_form(look.form, look.lines)
+        drawn: dict[tuple, object] = {}
+        for eid, look in self.looks.edges.items():
+            ports = self._edge_ports.get(eid)
+            if ports is not None and ports not in drawn:  # one drawn pipe per port pair
+                drawn[ports] = look
+                pipe = self._pipe(*ports)
+                if pipe is not None:
+                    style_pipe(pipe, look.color, look.style, look.opacity)
+        return resized
+
+    def frame(self, node_ids: Iterable[str] = ()) -> None:
+        """Fit these nodes in the view; none given (or none shown): every node."""
+        views = [self._scene[i].view for i in node_ids if i in self._scene]
+        if not views:
+            views = [scene.view for scene in self._scene.values()]
+        if views:
+            self.node_graph.viewer().zoom_to_nodes(views)
+
+    @staticmethod
+    def _pipe(out_port, in_port):
+        for pipe in out_port.view.connected_pipes:
+            if pipe.input_port is in_port.view:
+                return pipe
+        return None
 
     def layout(self) -> None:
         """Lay out every node with the layered layout (model.layout), using the drawn node
@@ -192,6 +234,9 @@ class ViewSync:
         scene = self.node_graph.create_node(
             NODE_TYPE, name=self._claim_name(node, t), selected=False, push_undo=False
         )
+        self._defaults[node.id] = {
+            k: tuple(scene.get_property(k)) for k in ("color", "border_color", "text_color")
+        }
         self._style(scene, t, node)
         for p in t.ports:
             if p.direction is PortDirection.IN:
@@ -238,8 +283,7 @@ class ViewSync:
         return self._shown_name[node_id]
 
     def _style(self, scene: GraphkitNode, t: NodeType, node: Node) -> None:
-        if color := t.style.get("color"):
-            scene.set_property("color", (*_rgb(color), 255), push_undo=False)
+        # Colours and forms come from restyle(); here only the tooltip.
         props = ", ".join(f"{k}={v}" for k, v in list(node.properties.items())[:6])
         scene.view.graphkit_tooltip = f"{t.title}: {node.label}" + (f"\n{props}" if props else "")
         scene.view._tooltip_disable(scene.disabled())
@@ -249,6 +293,7 @@ class ViewSync:
         if scene is None:
             return
         self._release_name(node_id)
+        self._defaults.pop(node_id, None)
         self._model_of.pop(scene.id, None)
         self.node_graph.delete_node(scene, push_undo=False)
 

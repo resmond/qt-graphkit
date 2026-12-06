@@ -5,6 +5,8 @@
     gk.expand("PartDesign::Pad")                  # next batch of neighbours
     gk.select("PartDesign::FeatureExtrude")
     gk.on_selection(print)                        # react to the user's clicks
+    gk.use("mutators.toml", module="src/App/")    # a perspective: how the graph is shown
+    gk.frame(*gk.selected)                        # fit nodes in the view
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -12,9 +14,12 @@ what a user does in the window stay one and the same state.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
+from typing import Any
 
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
+from graphkit_core.perspective import Looks, Perspective, load, parse
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 
 from qt_graphkit.widgets import GraphWidget
@@ -98,6 +103,33 @@ class Graphkit:
 
     def layout(self) -> None:
         self.widget.layout_graph()
+
+    def frame(self, *node_ids: str) -> None:
+        """Fit these nodes in the view (none: everything shown)."""
+        self.widget.frame(node_ids)
+
+    # ---- perspectives (D25) ------------------------------------------------------------
+    def use(
+        self, perspective: Perspective | str | Path | Mapping[str, Any] | None, **params
+    ) -> Looks:
+        """Show the graph under a perspective: a ``Perspective``, a TOML file's path, or its
+        dict form; ``params`` fill its placeholders. None goes back to the types' styles.
+        Returns the resolved looks (what each node and edge got)."""
+        if isinstance(perspective, str | Path):
+            perspective = load(perspective)
+        elif isinstance(perspective, Mapping):
+            perspective = parse(perspective)
+        return self.widget.set_perspective(perspective, **params)
+
+    @property
+    def perspective(self) -> Perspective | None:
+        """The perspective in use, with its parameters filled in."""
+        return self.widget.sync.perspective
+
+    @property
+    def looks(self) -> Looks | None:
+        """What each shown node and edge looks like now."""
+        return self.widget.sync.looks
 
     # ---- listening ---------------------------------------------------------------------
     def on_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]:

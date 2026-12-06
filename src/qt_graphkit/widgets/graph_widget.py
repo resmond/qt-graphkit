@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 from graphkit_core.model import Graph, Subgraph, TypeRegistry
+from graphkit_core.perspective import Looks, Perspective
 from graphkit_core.sources import (
     DEFAULT_LIMIT,
     Capability,
@@ -298,6 +299,19 @@ class GraphWidget(QtWidgets.QWidget):
 
     def layout_graph(self) -> None:
         self.sync.layout()
+
+    # ---- perspectives (D25) ------------------------------------------------------------
+    def set_perspective(self, perspective: Perspective | None, **params) -> Looks:
+        """Show what ``perspective`` selects (its named query, if it has one; synchronous) and
+        draw it; None goes back to the types' styles. ``params`` fill its placeholders."""
+        bound = perspective.bind(**params) if perspective is not None else None
+        if bound is not None and bound.selection is not None:
+            self.load((), named=bound.selection.query, params=dict(bound.selection.args))
+        return self.sync.set_perspective(bound)
+
+    def frame(self, node_ids: Iterable[str] = ()) -> None:
+        """Fit these nodes in the view (none given: everything shown)."""
+        self.sync.frame(node_ids)
 
     # ---- wiring ------------------------------------------------------------------------
     def _activated(self, node_id: str) -> None:

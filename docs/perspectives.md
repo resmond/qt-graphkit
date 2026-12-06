@@ -1,6 +1,6 @@
 # Perspectives: how a graph is shown
 
-Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**, not started.
+Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; step 1 done the same day.
 
 A **lens** says which nodes matter. A **perspective** says how to show them: what to fetch, how
 interested we are in each node, how to arrange the nodes, how to draw them and where to look. It is a
@@ -172,7 +172,12 @@ The format is to be settled in step 1; this sketch shows its intent, not its syn
 
 ## 5. Steps
 
-1. **Forms.**
+1. **Forms.** *Done 2026-12-06:* `graphkit_core.perspective` (format, strict validation with
+   errors that say where, `VOCABULARY`, parameters, `resolve`); qt-graphkit draws the forms dot,
+   name, name-type and card, node colours and opacity, edge colour, line style and opacity
+   (`view/items.py`); `gk.use(...)`, `gk.frame(...)`, `gk.perspective`, `gk.looks`. Not yet: edge
+   width (NodeGraphQt resets it on hover) and edge labels, which need our own edge item.
+   Planned for this step:
    - the perspective format and its parsing and validation in graphkit-core;
    - the rules for the forms dot, name, name and type, and card, plus colour, opacity and edge
      style;
