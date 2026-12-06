@@ -167,6 +167,10 @@ class Graphkit:
     def texts_shown(self) -> list[str]:
         return self.widget.texts_shown()
 
+    def screenshot(self, max_side: int = 1280) -> bytes:
+        """The graph view as PNG bytes, its longer side at most ``max_side`` pixels."""
+        return self.widget.screenshot(max_side)
+
     # ---- perspectives (D25) ------------------------------------------------------------
     def use(
         self,

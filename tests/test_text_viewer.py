@@ -164,3 +164,15 @@ def test_an_open_viewer_follows_changes_to_its_node(gk):
     assert "v2" in gk.widget.sync.viewer("f").view.doc.toPlainText()
     gk.graph.update_node("g", x=1)  # no viewer: not read
     assert counter["n"] == 2
+
+
+def test_a_screenshot_of_the_view_is_a_scaled_png(gk):
+    from qt_graphkit._qt import QtGui as G
+
+    png = gk.screenshot(max_side=300)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    image = G.QImage.fromData(png, "PNG")
+    port = gk.widget.sync.node_graph.viewer().viewport().size()
+    assert max(image.width(), image.height()) == 300
+    ratio = port.width() / port.height()
+    assert image.width() / image.height() == pytest.approx(ratio, rel=0.02)
