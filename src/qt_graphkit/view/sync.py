@@ -540,6 +540,7 @@ class ViewSync:
         has); it grows to ``max_lines`` lines, then scrolls."""
         owner = self._scene[node_id]
         viewer = self._viewers.get(node_id)
+        before = (viewer.view.width, viewer.view.height) if viewer is not None else None
         if viewer is None:
             viewer = self.node_graph.create_node(
                 VIEWER_TYPE, name=title, selected=False, push_undo=False
@@ -552,10 +553,13 @@ class ViewSync:
                 pin = viewer.inputs()["of"]
                 out.connect_to(pin, push_undo=False, emit_signal=False)
                 self._viewer_pipe[node_id] = (out, pin)
+        scroll = viewer.view.scroll if before is not None else 0.0
         viewer.view.set_text(markdown, max_lines)
         viewer.view.setToolTip(title)
-        if self.auto_layout:
-            self.layout()
+        if before is not None:  # the same viewer, read again: keep the place in the text
+            viewer.view.scroll_by(scroll / viewer.view._line_height())
+        if self.auto_layout and before != (viewer.view.width, viewer.view.height):
+            self.layout()  # placed, or its size changed
 
     def hide_text(self, node_ids: Iterable[str] = ()) -> None:
         """Close the viewers of these nodes (none given: every viewer)."""

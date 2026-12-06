@@ -146,3 +146,21 @@ def test_in_an_arranged_view_the_viewer_stands_beside_its_node(gk):
     assert viewer.y() == pytest.approx(owner.y())
     gk.pivot(yaw=30)
     assert viewer.x() == pytest.approx(owner.x() + owner.width + 60, abs=1)
+
+
+def test_an_open_viewer_follows_changes_to_its_node(gk):
+    counter = {"n": 0}
+
+    class Counting(Texts):
+        def text(self, node):
+            counter["n"] += 1
+            return NodeText(node.id, node.label, f"**{node.label}** v{counter['n']}", 1)
+
+    gk.widget.text = Counting()
+    gk.show_text("f")
+    doc = gk.widget.sync.viewer("f").view.doc
+    assert "v1" in doc.toPlainText()
+    gk.graph.update_node("f", x=1)
+    assert "v2" in gk.widget.sync.viewer("f").view.doc.toPlainText()
+    gk.graph.update_node("g", x=1)  # no viewer: not read
+    assert counter["n"] == 2

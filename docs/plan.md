@@ -263,7 +263,8 @@ by graphkit-core (`node_text`), read with `git show` at the revision the graph w
 - [x] Drawing: `view/text_viewer.py`, `ViewSync.show_text` / `hide_text`, a node context menu,
   `GraphWidget` and `Graphkit` methods. *Done 2026-12-06*
 - [x] App: View menu Show text of selected (Ctrl+T), Hide all text (Ctrl+Shift+T). *Done 2026-12-06*
-- [ ] Built text: FreeCAD object properties as a table (second, after functions)
+- [x] Built text: FreeCAD object properties as tables by property group (qt-graphkit-freecad
+  `document.PropertiesText`); open viewers follow changes to their node. *Done 2026-12-06*
 - [ ] Configuration files (HAL, INI) and other built text
 - [ ] Later: the node itself drawn as the viewer, as an option
 

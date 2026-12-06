@@ -125,6 +125,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.sync.on_node_activated(self._activated)
         self.sync.on_selection_changed(self._selected)
         self.sync.on_node_menu(self._text_menu)
+        self.graph.subscribe(self._reread_texts)  # live sources: open viewers follow changes
         if source is not None:
             self.set_source(source)
 
@@ -375,6 +376,15 @@ class GraphWidget(QtWidgets.QWidget):
 
     def texts_shown(self) -> list[str]:
         return self.sync.texts_shown()
+
+    def _reread_texts(self, change) -> None:
+        shown = set(self.sync.texts_shown())
+        changed = [n.id for n in change.updated_nodes if n.id in shown]
+        for node_id in changed:
+            if self.text_state(node_id).available:
+                t = self.node_text(node_id)
+                title = f"{self.sync.shown_name(node_id)} - text"
+                self.sync.show_text(node_id, t.markdown, title, self.text_max_lines)
 
     def _text_menu(self, menu: QtWidgets.QMenu, node_id: str) -> None:
         if node_id in self.sync.texts_shown():
