@@ -1,6 +1,6 @@
 # Perspectives: how a graph is shown
 
-Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 to 3 done the same day.
+Decision: D25 (`decisions.md`). Status: **agreed 2026-12-06**; steps 1 to 4 done the same day.
 
 A **lens** says which nodes matter. A **perspective** says how to show them: what to fetch, how
 interested we are in each node, how to arrange the nodes, how to draw them and where to look. It is a
@@ -235,6 +235,35 @@ and the focus is set in `[interest]`, not in `[selection]`.
    - new tools set and save perspectives;
    - the trail is recorded;
    - offered in the app's chat and console.
+
+   *Done 2026-12-06:*
+   - **graphkit-core `graph_tools`.** The six graph tools moved here from the app. They act
+     on a `View` protocol, which `Graphkit` satisfies.
+   - **The perspective tools:**
+     - `perspective_vocabulary`, `describe_perspective` (file form, tiers, forms, planes and
+       the last steps of the trail), `use_perspective` (a whole one, or a saved one by name);
+     - `change_perspective`: remove rules by index, add rules, set or remove sections,
+       rename. Errors name the key at fault. The selection's query runs again only when the
+       selection changed;
+     - `turn_view`, `frame` and `trail_back`;
+     - `list_perspectives` and `save_perspective` (the user approves it).
+     - `PERSPECTIVE_PROMPT` tells a model how to use them.
+   - **Writing back.** `to_dict` and `dumps` write a perspective as TOML, with the camera
+     where the view was turned and the parameters filled in. `PerspectiveStore` keeps one file
+     per perspective, named by slug, and writes a file only if it reads back.
+   - **The trail.** `Graphkit` records each operation (show, query, expand, select, use,
+     viewpoint, pivot, frame) with the selection and the perspective after it.
+     - `gk.back(n)` restores the perspective, camera and selection. It does not restore the
+       nodes loaded: nothing is fetched.
+     - `gk.save(name, tags)` and `gk.use("saved-name")`.
+   - **In the app,** saved perspectives live in `<work items>/perspectives`, shared like the
+     work items.
+
+   Not yet:
+   - the local model is not offered the perspective tools (its tool list is kept short);
+   - mouse selections are not steps (only calls through `gk` and the tools are);
+   - a trail cannot be saved or replayed as a whole;
+   - the app has no menu for saved perspectives.
 5. **Through the sidecar.** Resolved perspectives over `present.*`, so any MCP client drives the
    same view.
 6. **Lenses as a selection**, once reviewed tags exist; review actions in the view.

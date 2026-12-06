@@ -233,7 +233,7 @@ Queued 2026-11-30, not started. Each harness tests this component's choices (des
 
 ### Queued: perspectives (how a graph is shown)
 
-Agreed 2026-12-06 (D25); steps 1 to 3 done the same day. A perspective is a named, parameterized recipe for how to show
+Agreed 2026-12-06 (D25); steps 1 to 4 done the same day. A perspective is a named, parameterized recipe for how to show
 a selection: interest tiers from a focus, an arrangement with relation planes in three
 dimensions, channels (node forms, marks, emphasis; edge styles) and a camera. It is written in a
 language that does not depend on the renderer, so other renderers (a 3D scene, a CAD model's
@@ -243,7 +243,7 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [x] Forms (dot, name, name and type, card), colour, opacity, edge style; format in graphkit-core (2026-12-06)
 - [x] Interest tiers and depth cues (2026-12-06)
 - [x] Relation planes and the camera (pivot, viewpoints) (2026-12-06)
-- [ ] The view tool surface and the trail, in the app's chat and console
+- [x] The view tool surface and the trail, in the app's chat and console (2026-12-06)
 - [ ] Through the sidecar, for any MCP client
 - [ ] Lenses as a selection, once reviewed tags exist
 
