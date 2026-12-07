@@ -504,6 +504,10 @@ Tasks:
 - [x] Work items window: a Materials tab (list, text, provenance; Add file, Paste, Share, Open
   in chat, Show anchors in the view). *Done 2026-12-03 (app `work_items/materials.py`,
   `materials_widget.py`, tools in `work_items/tools.py`); drop files on the tab to add them*
+- [x] Keep the view as a material: a query's answer kept with its work item (nodes and edges as
+  tables, the trail steps that showed them, the source and the revision; anchors to the selection
+  or every shown node). *Done 2026-12-07: graphkit-core `view_material` (tool `keep_view`, with
+  approval), app Materials tab Keep view...*
 - [ ] Later: materials as pinned parts in context policies (with codegraph's format), and as
   citations in a dossier.
 
