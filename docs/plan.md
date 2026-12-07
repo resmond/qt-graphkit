@@ -565,9 +565,9 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
     *Done 2026-12-07: the core gives a stamp of its code in its hello; when the files differ,
     the bridge lists `restart_core` and says so in `graphkit_status`. The core refuses to stop
     while another client uses it or a job draft is open, unless forced.*
-  - [ ] **The dry run does not show the environment.** `first_runs` shows only the command, so
+  - [x] **The dry run does not show the environment.** `first_runs` shows only the command, so
     when `{input}` is in `[env]` every run reads the same. Show each run's environment
-    additions.
+    additions. *Done 2026-12-07: with `[env]`, each first run is `{argv, env}`.*
   - [ ] **Files pass as text.** The patches and the script went into `save_variant_matrix` as
     text in the call (whitespace-sensitive, large). Wanted:
     - name files on disk, a person-only import like `import_material`;
