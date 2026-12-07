@@ -532,11 +532,25 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   estimate from earlier records or the worst case, and what is wrong with a file. Tools
   `list_variant_matrices` and `plan_variants` (effect read). *Done 2026-12-07: graphkit-core
   `variants/`*
-- [ ] Step 2: the runner: make the variants (worktrees at the revision, the patch applied), run
-  each cell with its timeout, one record per repeat (raw numbers, exit, output tail) in a run
-  directory; effect `run`, approved by the person; long matrices to the night queue
-- [ ] Step 3: the comparison: a table per measure (variants x inputs), failures marked, values
-  that agree or differ across variants; kept as a material with the matrix, revision and machine
+- [x] Step 2: the runner. *Done 2026-12-07: graphkit-core `variants/runner.py`.*
+  - `save_variant_matrix` writes the matrix, its patches and its script; the person approves it.
+  - `run_variants` (effect `run`, approved each start) makes each variant's root:
+    - a copy of the matrix's `paths` at the revision, the default, run on an existing build;
+    - or a detached worktree.
+  - The patch is applied to the root, and every cell runs in a background process with its own
+    timeout. A timeout ends the whole process group (wrappers such as `pixi run`).
+  - Records are kept per repeat in `~/.cache/graphkit/variant-runs/<work item>/<run>/`. Roots
+    are removed afterwards.
+  - `when=later` prepares a run and returns its command, for a night queue.
+  - `variant_runs` follows runs and `stop_variant_run` stops one.
+  - The matrix gains `paths`, `[env]` and `{tmp}`. `{input}` may be in `[env]`, because a
+    FreeCADCmd script takes no arguments.
+- [x] Step 3: the comparison. *Done 2026-12-07: graphkit-core `variants/compare.py`.*
+  - `compare_variants` gives a table per measure. Only successful repeats count, so a fast
+    failure is not a fast fix.
+  - Failures are shown with their last output line, and inputs where the variants' values
+    differ are marked.
+  - `keep_variant_comparison` keeps the comparison as a material (the person approves it).
 - [ ] Step 4: the app: start a matrix from the work item, progress, the table
 - Open: whether this becomes a kind of job definition (D23) later; generated inputs (a script
   with parameters) beside plain files; a built-in "hiding vs fixing" post-check
