@@ -518,6 +518,29 @@ Tasks:
 - [ ] Later: materials as pinned parts in context policies (with codegraph's format), and as
   citations in a dossier.
 
+### Queued: variants against inputs (evidence for a fix)
+
+Started 2026-12-07, from a pathfinder note: comparing candidate fixes meant copies of a module,
+each with one change, run on a set of inputs (test files and generated large ones) with repeats
+and timing, by hand. A **variant matrix** is a TOML file beside the work item
+(`<work item>/variants/<name>.toml`): the variants (a revision of a repository, at most one
+patch), the inputs (globs), the command (a list of arguments with placeholders, never a shell
+line), the repeats, how they are summarised (best or median), a timeout, and the measures
+(always `seconds` and `ok`; others from `MEASURE {json}` lines in the run's output).
+
+- [x] Step 1: the file format and the dry run (no code runs): every run with its command, an
+  estimate from earlier records or the worst case, and what is wrong with a file. Tools
+  `list_variant_matrices` and `plan_variants` (effect read). *Done 2026-12-07: graphkit-core
+  `variants/`*
+- [ ] Step 2: the runner: make the variants (worktrees at the revision, the patch applied), run
+  each cell with its timeout, one record per repeat (raw numbers, exit, output tail) in a run
+  directory; effect `run`, approved by the person; long matrices to the night queue
+- [ ] Step 3: the comparison: a table per measure (variants x inputs), failures marked, values
+  that agree or differ across variants; kept as a material with the matrix, revision and machine
+- [ ] Step 4: the app: start a matrix from the work item, progress, the table
+- Open: whether this becomes a kind of job definition (D23) later; generated inputs (a script
+  with parameters) beside plain files; a built-in "hiding vs fixing" post-check
+
 ## Sources
 
 - [NodeGraphQt on PyPI](https://pypi.org/project/NodeGraphQt/): 0.6.44, MIT, requires Qt.py ≥ 1.4.1
