@@ -97,8 +97,30 @@ class Graphkit:
         self.widget.set_source(source, text)
         return self
 
+    def canonical(self, node_id: str) -> str:
+        """The model id for ``node_id``: as given when it is shown or the source cannot say,
+        else what the source makes of it (a Neo4j source finds a bare key, such as a codegraph
+        ``uid``, in any mapped label). KeyError when the source has no such node."""
+        if node_id in self.graph:
+            return node_id
+        explorer = self.widget.explorer
+        find = getattr(explorer.source if explorer is not None else None, "canonical", None)
+        return find(node_id) if find is not None else node_id
+
+    def _known(self, node_ids: Iterable[str]) -> list[str]:
+        """``canonical`` for each id, keeping the ones the source cannot place as given."""
+        out = []
+        for i in node_ids:
+            try:
+                out.append(self.canonical(i))
+            except KeyError:
+                out.append(i)
+        return out
+
     def show(self, *seeds: str, replace: bool = True, **kwargs) -> list[str]:
-        """Show the seeds (and, with depth=, their surroundings); returns the ids shown."""
+        """Show the seeds (and, with depth=, their surroundings); returns the ids shown.
+        A seed may be a bare key the source knows (``canonical``)."""
+        seeds = tuple(self.canonical(s) for s in seeds)
         kwargs.setdefault("depth", 0)
         self.widget.load(seeds, replace=replace, **kwargs)
         self._record("show", seeds=list(seeds), replace=replace, **kwargs)
@@ -117,6 +139,7 @@ class Graphkit:
         types: Iterable[str] | None = None,
         limit: int | None = None,
     ) -> Expansion:
+        node_id = self._known([node_id])[0]
         expansion = self.widget.expand(node_id, direction=direction, edge_types=types, limit=limit)
         self._record("expand", node_id=node_id, direction=direction)
         return expansion
@@ -131,6 +154,7 @@ class Graphkit:
         self.widget.hide(node_ids)
 
     def select(self, *node_ids: str, replace: bool = True) -> None:
+        node_ids = tuple(self._known(node_ids))
         self.widget.select(node_ids, replace)
         self._record("select", node_ids=list(node_ids), replace=replace)
 
@@ -139,6 +163,7 @@ class Graphkit:
 
     def frame(self, *node_ids: str) -> None:
         """Fit these nodes in the view (none: everything shown)."""
+        node_ids = tuple(self._known(node_ids))
         self.widget.frame(node_ids)
         self._record("frame", node_ids=list(node_ids))
 

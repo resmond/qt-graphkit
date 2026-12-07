@@ -65,3 +65,23 @@ def test_set_writes_back_and_shows(gk):
     assert gk.widget.explorer.source.graph.node("pad").properties["note"] == "checked"
     with pytest.raises(KeyError, match="not shown"):
         gk.set("exec", note="x")  # in the source, but not on screen
+
+
+def test_a_bare_key_the_source_knows_works_like_its_id(gk):
+    class Keyed(InMemorySource):  # as Neo4jSource.canonical: a bare key -> the model id
+        def canonical(self, node_id):
+            if node_id in self.graph:
+                return node_id
+            if node_id == "freecad:pad":
+                return "pad"
+            raise KeyError(node_id)
+
+    gk.open(Keyed(gk.widget.explorer.source.graph, name="demo"))
+    assert gk.show("freecad:pad") == ["pad"]
+    assert gk.trail.steps[-1].args["seeds"] == ["pad"]  # the trail keeps the model id
+    gk.select("freecad:pad")
+    assert gk.selected == ["pad"]
+    gk.select("nowhere")  # unknown everywhere: given to the view as it is, which ignores it
+    assert gk.selected == []
+    with pytest.raises(KeyError):
+        gk.show("nowhere")
