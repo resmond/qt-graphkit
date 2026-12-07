@@ -377,6 +377,13 @@ Decisions to take first:
 - [x] `work_items/` store and file format, with tests (no Qt). Done 2026-12-02 (qt-graphkit-app): version file names carry a random suffix (`v2-a91b.md`) so versions saved on separate branches merge side by side; export/import of one work item as a single file
 - [x] Work items window: list, versions, New, Open in Claude chat, Save as new version. Done 2026-12-02: a dock beside the console (Work items menu); Open in chat fills the prompt (not sent) asking the model to read the work item with its tool, so the file's text reaches it as tool data; Settings has the author name and a directory override; a HAL source's files set where `.work-items/` is looked for
 - [x] Claude tools: list, read, save a version (with approval); a saved version records the chat backend and model it came from. Done 2026-12-02: also create (with approval); offered to every chat backend (the local chat now has 10 tools, within decision d3)
+- [x] Who is driving (step H3 of the headless-core plan): an advisory claim per work item, so two
+  agents do not pursue conflicting intents. *Done 2026-12-07: graphkit-core
+  `work_items/driving` (`driving.yaml` beside the versions, out of git; renewed by claiming
+  again, expires after 2 hours by default; another's live claim refused unless `take_over`),
+  tools `claim_work_item` and `release_work_item` (effect write, no approval: a marker, not a
+  change to the work), `driving` in `list_work_items` and `read_work_item`; the app's work items
+  window shows a dot and who and what*
 
 ### Queued: job builder (on work items)
 
