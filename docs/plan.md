@@ -559,9 +559,12 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   - The #31390 replay (312 runs) was prepared with `when=later` and is in the night queue.
 
   Pathfinder notes from that use:
-  - [ ] **A stale core.** Reconnecting the MCP bridge keeps the sidecar that is already
+  - [x] **A stale core.** Reconnecting the MCP bridge keeps the sidecar that is already
     running, so new tools appeared only after the person ended it by hand. Wanted: the bridge
     notices a core older than its own code and offers a restart, or a `restart_core` tool.
+    *Done 2026-12-07: the core gives a stamp of its code in its hello; when the files differ,
+    the bridge lists `restart_core` and says so in `graphkit_status`. The core refuses to stop
+    while another client uses it or a job draft is open, unless forced.*
   - [ ] **The dry run does not show the environment.** `first_runs` shows only the command, so
     when `{input}` is in `[env]` every run reads the same. Show each run's environment
     additions.
