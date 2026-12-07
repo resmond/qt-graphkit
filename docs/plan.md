@@ -552,6 +552,29 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
     differ are marked.
   - `keep_variant_comparison` keeps the comparison as a material (the person approves it).
 - [ ] Step 4: the app: start a matrix from the work item, progress, the table
+- First use, 2026-12-07, on the dxfCreateDraft work item:
+  - Two matrices, 24 runs, each run took about 0.4 s.
+  - The results match what was found by hand: base fails with the NameError, fixes (a) and
+    (b) import, and nothing changes with the legacy importer on.
+  - The #31390 replay (312 runs) was prepared with `when=later` and is in the night queue.
+
+  Pathfinder notes from that use:
+  - [ ] **A stale core.** Reconnecting the MCP bridge keeps the sidecar that is already
+    running, so new tools appeared only after the person ended it by hand. Wanted: the bridge
+    notices a core older than its own code and offers a restart, or a `restart_core` tool.
+  - [ ] **The dry run does not show the environment.** `first_runs` shows only the command, so
+    when `{input}` is in `[env]` every run reads the same. Show each run's environment
+    additions.
+  - [ ] **Files pass as text.** The patches and the script went into `save_variant_matrix` as
+    text in the call (whitespace-sensitive, large). Wanted:
+    - name files on disk, a person-only import like `import_material`;
+    - or take a patch from a repository (`<worktree>@<commit>` against the matrix revision).
+  - [ ] **Two matrices for one setting.** Legacy importer on and off are two matrices that
+    share patches. An environment axis (`[[axes]]`, values crossed with the inputs) would make
+    them one matrix and one table.
+  - [ ] **The build's revision is not recorded.** A path copy runs on an existing build, and
+    the night run rebuilds main before the queue. Record the build's revision in `run.json`
+    and warn when it differs from the matrix's revision.
 - Open: whether this becomes a kind of job definition (D23) later; generated inputs (a script
   with parameters) beside plain files; a built-in "hiding vs fixing" post-check
 
