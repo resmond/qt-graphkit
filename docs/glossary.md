@@ -1,0 +1,79 @@
+# Glossary
+
+The agreed terms of the qt-graphkit family (qt-graphkit, graphkit-core, qt-graphkit-app and the
+host repositories), for code, docs and conversation. Each term has a one-line definition, the
+words not to use for it, and the decision it comes from (`decisions.md` Dnn) where there is one.
+When a new term is agreed, add it here.
+
+## Tool surface
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **tool surface** | The actions a model may take in a host, described as typed tools. | capabilities topology | D18 |
+| **tool registry** | The one list of tools (graphkit-core `ToolSpec`s), from which every engine's tools are projected. | | D18, D20 |
+| **tool profile** | The part of the registry one engine sees in one mode (Claude explore or author, local chat, local sweep). | | plan, tool profiles |
+| **effect** | What a tool call changes: `read` (nothing), `view` (what the person sees), `write` (files or stores) or `run` (code or jobs). | side effect class | plan, tool registry |
+| **chat backend** | The part of a chat window that runs the **agent loop** against one engine. | | plan, chat windows |
+| **agent loop** | The turn loop: ask the model, run the tools it calls, give it the results, ask again. | | plan, chat windows |
+| **inference server** | The local server a local model runs in (for example llama.cpp). | | plan, chat windows |
+| **provider API** | A hosted model's API (for example the Messages API). | | plan, chat windows |
+| **editor link** | The JSON-RPC socket over which an editor or agent calls a running app's tools. | | D18 |
+| **sidecar** | graphkit-core running beside a repository as its own process, one per repository. | daemon | D21 |
+
+## Jobs and runs
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **job definition** | The named, versioned bundle an analysis needs: named queries, parameter sets, context templates, prompt and output schema. | asset collection, task | D23 |
+| **named query** | A query a source offers by name, with parameters. | | D11, D13 |
+| **parameter set** | Saved values for a named query's or a template's parameters. | | plan, job builder |
+| **context template** | How the text for one target is put together. | | plan, job builder |
+| **traversal plan** | How the walk from a target through the graph goes. | | plan, job builder |
+| **context policy** | What each step of a walk sees, graded by distance. | | plan, job builder |
+| **context pack** | The text assembled for one target, which the model reads. | pack (alone) | codegraph |
+| **target set** | The nodes a job definition runs over. | | D23 |
+| **run** | One execution of a job definition, on chosen targets or on the whole target set. | | D23 |
+| **sweep** | A run over the whole target set, as a batch. | scan, batch (alone) | D23 |
+| **dry run** | A plan preview with no model: what would run, with estimates. | | D23 |
+| **pilot run** | A run on a few targets, to check a job definition before a sweep. | | D23 |
+| **results collection** | What a run produces: records with provenance, one per target. | asset collection, output | D26 |
+| **job builder** | The guided steps from a work item to a job definition. | task builder | D23 |
+| **parts catalog** | The reusable parts of job definitions, each with notes and versions. | ingredients, pool | plan, job builder |
+
+## Work items and materials
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **work item** | A purpose with its background, shared between people and developed with a model. | pack, ticket | D19 |
+| **charter** | The part of a work item that rarely changes: title, intent, background, related work, credit. | | D19 |
+| **iteration** | A whole restatement of where a work item stands: plan, open questions, what changed, notes. | version (for this part) | D19 |
+| **material** | A document or clip collected for a work item (excerpt, log, literature, request), kept with its provenance. Private until shared. | source, reference, feedstock | plan, materials |
+| **native file** | A material kept byte for byte in its own format (for example a FreeCAD document), with a text view for models. | | plan, materials |
+
+## Perspectives and lenses
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **lens** | *Which* nodes matter: a named, reviewed selection. | view, filter | D26 |
+| **perspective** | *How* a selection is shown: a named recipe with parameters. | perception, view preset, layout config | D25 |
+| **view tool surface** | The operations that change a perspective. | | D25 |
+| **trail** | The recorded operations of a session, in order. | breadcrumbs | D25 |
+| **focus** | The nodes a perspective centres on. | | D25 |
+| **interest tier** | A band of interest from the focus: focus, context, background. | | D25 |
+| **arrangement** | The dimension bound to each spatial axis, giving each node one position. | layout (for this) | D25 |
+| **relation plane** | The plane two axes span, where the edges of their relations lie. | data plane | D25 |
+| **channel** | A visual property a rule sets: form, colour, opacity, edge style and others. | | D25 |
+| **form** | How a node is drawn: dot, name, name and type, card, expanded, aggregate. | | D25 |
+| **camera** | Target, orientation, projection and zoom of the view. | | D25 |
+| **viewpoint** | A named orientation of the camera. | | D25 |
+| **pivot** | Orbiting the camera about its target. | rotate (alone) | D25 |
+| **resolved perspective** | The plain data a renderer draws: camera, each node's position and channels. | scene | D25 |
+
+## The view
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **source** | Where a graph comes from (a Neo4j database through a mapping, a live document, a configuration). | | D11, D14 |
+| **mapping** | The file that says how a source's records become nodes and edges. | | D13 |
+| **node text** | Read-only text belonging to a node (a function's source at the graph's revision, a node's configuration lines, a property table), shown as Markdown. | | plan, text viewers |
+| **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |

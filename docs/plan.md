@@ -1,7 +1,8 @@
 # qt-graphkit: design and task list (plan of record)
 
 > Started 2026-11-26 as a shared design doc; imported here on 2026-12-01 and maintained in this
-> file from now on. Decisions are recorded in [decisions.md](decisions.md). Machine-specific
+> file from now on. Decisions are recorded in [decisions.md](decisions.md), and the family's
+> agreed terms in [glossary.md](glossary.md). Machine-specific
 > details from the original were left out.
 
 Build one Python-scriptable graph view component on NodeGraphQt, which knows nothing about where a graph comes from. Each data source plugs in as an adapter: codegraph in Neo4j first, then other Neo4j content, FreeCAD's parametric object graph, and later a hybrid CAD/CAM graph shared live between FreeCAD and LinuxCNC. Each host wraps the same component: a standalone app first, then FreeCAD and LinuxCNC plug-ins.

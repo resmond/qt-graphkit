@@ -8,7 +8,7 @@ the standalone app [qt-graphkit-app](https://github.com/resmond/qt-graphkit-app)
 
 Status: Phase 2. Sources: in-memory, and any Neo4j database through a mapping file (labels and
 relationships to node and edge types, named Cypher queries, opt-in write-back); codegraph's
-mapping ships as a preset. Decisions: `docs/decisions.md`.
+mapping ships as a preset. Decisions: `docs/decisions.md`; agreed terms: `docs/glossary.md`.
 
 ## Browsing a Neo4j database
 
