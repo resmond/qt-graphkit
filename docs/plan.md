@@ -271,6 +271,9 @@ by graphkit-core (`node_text`), read with `git show` at the revision the graph w
 - [x] INI values behind `[SECTION]KEY` in those lines, and `[HAL] HALCMD` lines. *Done 2026-12-06*
 - [x] Built text from a source's query (`[[text.tables]]`): codegraph's FreeCAD types show their
   properties, own, inherited and from extensions, with group and doc. *Done 2026-12-06*
+- [x] Whole files and more code: `[text] whole` maps a node type to the property naming its file
+  (codegraph preset: `File` by `path`, `PyModule` by `file`), cut at 2,000 lines and said so;
+  enums and fields read like functions. *Done 2026-12-07*
 - [ ] Other built text, as wanted
 - [x] The text inside the node itself, as an option: `GraphWidget.text_inside` (default beside),
   `show_text(..., inside=)`, the node menu offers the other place, and the `show_text` tool takes
