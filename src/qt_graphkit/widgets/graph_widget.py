@@ -335,7 +335,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.properties.show_node(self.properties.node)
 
     def overlay_of(self, node_id: str) -> dict[str, Any]:
-        return dict(self.sync.overlay.get(node_id, {}))
+        return self.sync.overlay_of(node_id)
 
     def set_highlight(self, node_ids: Iterable[str]) -> None:
         self.sync.set_highlight(node_ids)

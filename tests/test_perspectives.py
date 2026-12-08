@@ -341,3 +341,19 @@ def test_overlay_lenses_and_highlight(graph, qtbot):
     gk.highlight()
     gk.overlay(None)
     assert gk.looks.nodes["extrude"].border_color is None and gk.looks.nodes["pad"].form == "name"
+
+
+def test_lenses_name_nodes_by_bare_key(qapp):
+    """A Neo4j source's ids are <type>:<key>; results and lenses name nodes by the key."""
+    g = Graph()
+    g.add_node(Node("Function:freecad:c:touch", "Function", "touch"))
+    g.add_node(Node("PartDesign::Pad", "Class", "Pad"))  # no type prefix: never aliased
+    sync = ViewSync(g, TYPES, auto_layout=False)
+    sync.lens_members = lambda names: {"m": {"freecad:c:touch"}}
+    sync.set_perspective(parse({"name": "l", "rules": [{"match": {"lens": "m"}, "scale": 0.5}]}))
+    sync.set_overlay({"freecad:c:touch": {"job.x": 1}, ":Pad": {"job.x": 2}})
+    sync.set_highlight(["freecad:c:touch"])
+    look = sync.looks.nodes["Function:freecad:c:touch"]
+    assert look.scale == 0.5 and look.border_color == "#ffb000"
+    assert sync.overlay_of("Function:freecad:c:touch") == {"job.x": 1}
+    assert sync.overlay_of("PartDesign::Pad") == {}

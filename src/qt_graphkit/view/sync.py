@@ -26,7 +26,8 @@ in the model graph: tools, queries and perspectives see only the source's nodes.
 Lenses (D26): ``set_overlay`` gives nodes values that are not theirs (a results collection's
 answers, named by job), which rules and cards see as properties and the model graph never holds;
 ``lens_members`` (set by the host) finds the members of the lenses a perspective's rules name;
-``set_highlight`` draws nodes with a highlight border.
+``set_highlight`` draws nodes with a highlight border. All three may name a node by its id or by
+its bare key (a codegraph ``uid``, where the id is ``<type>:<key>``).
 """
 
 from __future__ import annotations
@@ -468,16 +469,36 @@ class ViewSync:
         self._find_lenses()
         self.restyle()
 
+    def _keys(self) -> dict[str, str]:
+        """Bare key -> node id, for nodes whose id is ``<type>:<key>`` (a Neo4j source's)."""
+        out = {}
+        for n in self.graph.nodes.values():
+            prefix = f"{n.type}:"
+            if n.id.startswith(prefix):
+                out[n.id[len(prefix) :]] = n.id
+        return out
+
+    def overlay_of(self, node_id: str) -> dict[str, Any]:
+        """A shown node's overlay values, given under its id or its bare key."""
+        if node_id in self.overlay:
+            return dict(self.overlay[node_id])
+        node = self.graph.nodes.get(node_id)
+        prefix = f"{node.type}:" if node is not None else None
+        if prefix and node_id.startswith(prefix):
+            return dict(self.overlay.get(node_id[len(prefix) :], {}))
+        return {}
+
     def restyle(self) -> bool:
         """Resolve the perspective again and draw it; True if a node changed size."""
+        alias = self._keys() if self.overlay or self.lenses or self.highlighted else {}
         self.looks = resolve(
             self.perspective,
             self.graph,
             self.types,
             self.selected_ids(),
-            overlay=self.overlay,
-            lenses=self.lenses,
-            highlight=self.highlighted,
+            overlay={alias.get(k, k): v for k, v in self.overlay.items()},
+            lenses={n: {alias.get(u, u) for u in m} for n, m in self.lenses.items()},
+            highlight={alias.get(u, u) for u in self.highlighted},
         )
         resized = False
         glide: list[tuple] = []  # (item, opacity, scale) to reach
