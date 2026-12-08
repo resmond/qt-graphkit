@@ -551,7 +551,11 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   - Failures are shown with their last output line, and inputs where the variants' values
     differ are marked.
   - `keep_variant_comparison` keeps the comparison as a material (the person approves it).
-- [ ] Step 4: the app: start a matrix from the work item, progress, the table
+- [x] Step 4: the app: start a matrix from the work item, progress, the table. *Done
+  2026-12-08: the Work items window's Variants tab (qt-graphkit-app `work_items/
+  variants_widget.py`): the matrices and their dry run, Run... (asks with the estimate),
+  Prepare for later (the command on the clipboard), the runs with progress, the comparison,
+  Keep comparison.... Every action is a core variant tool called as the person.*
 - First use, 2026-12-07, on the dxfCreateDraft work item:
   - Two matrices, 24 runs, each run took about 0.4 s.
   - The results match what was found by hand: base fails with the NameError, fixes (a) and
