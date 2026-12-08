@@ -60,7 +60,7 @@ from graphkit_core.perspective import (
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
-from qt_graphkit.view.pan import RightDragPan
+from qt_graphkit.view.pan import DragPan
 from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
 
 IDENTIFIER = "qt_graphkit"
@@ -171,8 +171,8 @@ class ViewSync:
         self._viewers: dict[str, TextViewerNode] = {}  # model node id -> its text viewer
         self._viewer_pipe: dict[str, tuple] = {}  # model node id -> (out port, in port) drawn
         self._inside: dict[str, TextPanel] = {}  # model node id -> text shown inside it
-        # Right-drag on empty space pans, beside NodeGraphQt's middle / Alt+left drag (D17).
-        self.pan = RightDragPan.install(self.node_graph.viewer())
+        # Left or right drag on empty space pans, Ctrl + left drag anywhere (D17, D27).
+        self.pan = DragPan.install(self.node_graph.viewer())
         self.wheel = WheelScroll.install(self.node_graph.viewer())
         self._menu_fillers: list[Callable[[QtWidgets.QMenu, str], None]] = []
         self.node_menu = NodeMenu.install(self)

@@ -4,6 +4,7 @@ import pytest
 from graphkit_core.model import Edge, Graph, Node, NodeType, TypeRegistry
 from graphkit_core.sources import InMemorySource, SourceDescription
 
+from qt_graphkit._qt import Qt, QtCore
 from qt_graphkit.widgets import GraphWidget, PropertyPanel, describe_expansion, describe_load
 from qt_graphkit.widgets.property_panel import parse_like
 
@@ -329,8 +330,52 @@ def test_property_panel_side(qtbot):
     left = GraphWidget(properties_side="left")
     for w in (right, left):
         qtbot.addWidget(w)
-    assert right.splitter.widget(1) is right.properties  # default: scene, then panel
-    assert left.splitter.widget(0) is left.properties
+    assert right.splitter.widget(1) is right.properties_box  # default: scene, then panel
+    assert left.splitter.widget(0) is left.properties_box
     assert left.splitter.widget(1) is left.sync.node_graph.widget
     with pytest.raises(ValueError):
         GraphWidget(properties_side="top")
+
+
+def test_messages_are_a_bubble_until_clicked_or_the_view_changes(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    widget.load(["hub"], depth=0)
+    bubble = widget.status
+    assert bubble.isVisible() and bubble.text() == "1 node shown"
+    port = widget.sync.node_graph.viewer().viewport().geometry()
+    assert bubble.x() < port.width() // 2 and bubble.y() > port.height() // 2  # bottom left
+    qtbot.mouseClick(bubble, Qt.MouseButton.LeftButton)
+    assert not bubble.isVisible() and bubble.text() == "1 node shown"
+    widget.status.setText("again")
+    widget.graph.add_node(Node("x", "Function", "x"))  # the view changes: the message goes
+    assert not bubble.isVisible()
+    bubble.set_size("large")
+    with pytest.raises(ValueError):
+        bubble.set_size("huge")
+
+
+def test_the_property_panel_floats_over_the_graph_or_docks(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    widget.load(["hub"], depth=0)
+    widget.set_properties_mode("floating")
+    card = widget.properties_card
+    assert not widget.properties_box.isVisible() and not card.isVisible()  # nothing selected
+    nid = next(iter(widget.graph.nodes))
+    widget.select([nid])
+    assert card.isVisible() and widget.properties.parent() is not widget.properties_box
+    port = widget.sync.node_graph.viewer().viewport().geometry()
+    assert card.geometry().right() > port.width() - 20  # at the right edge
+    bar = card.title_bar
+    qtbot.mousePress(bar, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(20, 5))
+    qtbot.mouseMove(bar, QtCore.QPoint(-80, 40))
+    qtbot.mouseRelease(bar, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(-80, 40))
+    assert card.moved and card.geometry().right() < port.width() - 20
+    card.set_opacity(0.7)
+    assert card.graphicsEffect() is not None
+    with qtbot.waitSignal(widget.properties_mode_changed) as sig:
+        card.dock_button.click()
+    assert sig.args == ["docked"] and widget.properties_box.isVisible() and not card.isVisible()
+    widget.float_button.click()
+    assert widget.properties_mode == "floating" and card.isVisible()

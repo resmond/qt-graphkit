@@ -259,6 +259,16 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [ ] Query lenses in rules and selections (now results lenses only: running a query would
   change the view while it is drawn)
 
+### Queued: messages and properties over the graph (D27)
+
+- [x] Messages in a rounded box in the view's bottom left corner, kept until clicked or the view
+  changes; sizes compact, normal, large (2026-12-08)
+- [x] Properties floating as a card over the graph's right side (opacity, move by its title,
+  resize by its grip) or docked beside the view, each with a button to the other (2026-12-08)
+- [x] The left button pans: a drag on empty space, or Ctrl + drag anywhere; Shift + drag is the
+  rubber band (2026-12-08)
+- [x] The app: settings for message size, floating and opacity; the choice remembered (2026-12-08)
+
 ### Queued: read-only text viewers beside nodes
 
 Started 2026-12-06. A node whose text can be read (a function's or class's source, later a

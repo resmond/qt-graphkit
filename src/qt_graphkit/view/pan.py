@@ -1,4 +1,4 @@
-"""Right-drag panning on empty space (D17).
+"""Drag panning (D17, D27): left or right drag on empty space, Ctrl + left drag anywhere.
 
 NodeGraphQt pans with a middle-button drag or Alt + left drag. Alt + left drag often never reaches
 the view (KDE and other window managers take it to move the window), and not every mouse has a
@@ -9,6 +9,12 @@ context menu NodeGraphQt would have shown is shown on release. On platforms that
 menus on press (X11, Wayland, macOS) the menu event is held back until the release says whether
 it was a click or a drag; on Windows (menus open on release) the menu after a drag is dropped.
 Right presses on a node, port or connection are left to NodeGraphQt untouched.
+
+The left button pans too (D27): a left drag that starts on empty space, or a Ctrl + left drag
+that starts anywhere (over small, dense nodes it never grabs one). A left click that does not
+move is given back to NodeGraphQt as it was (a click on empty space clears the selection, a
+Ctrl + click toggles a node's). Shift + left drag on empty space is NodeGraphQt's rubber band
+selection, untouched, as are left presses on a node without Ctrl.
 """
 
 from __future__ import annotations
@@ -18,6 +24,14 @@ from qt_graphkit.view._engine import NodeGraphQt
 
 QEvent = QtCore.QEvent
 _RIGHT = QtCore.Qt.MouseButton.RightButton
+_LEFT = QtCore.Qt.MouseButton.LeftButton
+_MOD = QtCore.Qt.KeyboardModifier
+_MOUSE = (
+    QEvent.Type.MouseButtonPress,
+    QEvent.Type.MouseMove,
+    QEvent.Type.MouseButtonRelease,
+    QEvent.Type.ContextMenu,
+)
 _SCENE_ITEMS = (
     NodeGraphQt.qgraphics.node_abstract.AbstractNodeItem,
     NodeGraphQt.qgraphics.pipe.PipeItem,
@@ -29,13 +43,17 @@ def _pos(event) -> QtCore.QPoint:
     return event.position().toPoint() if hasattr(event, "position") else event.pos()
 
 
-class RightDragPan(QtCore.QObject):
+class DragPan(QtCore.QObject):
     """Event filter on a NodeGraphQt viewer's viewport; ``install`` creates and installs one."""
 
     def __init__(self, viewer: QtWidgets.QGraphicsView) -> None:
         super().__init__(viewer)
         self.viewer = viewer
-        self._armed = False  # right button went down on empty space
+        self._armed = False  # a panning button went down where it may pan
+        self._button = _RIGHT  # ... which one
+        self._left_press: tuple[QtCore.QPointF, QtCore.QPointF, object] | None = (
+            None  # left: replay
+        )
         self._dragging = False  # ... and moved past the drag distance
         self._press_pos = QtCore.QPoint()
         self._last_pos = QtCore.QPoint()
@@ -44,8 +62,9 @@ class RightDragPan(QtCore.QObject):
         self._replaying = False
 
     @classmethod
-    def install(cls, viewer: QtWidgets.QGraphicsView) -> RightDragPan:
+    def install(cls, viewer: QtWidgets.QGraphicsView) -> DragPan:
         pan = cls(viewer)
+        viewer._graphkit_drag_pan = pan  # the filter's Python side lives as long as the viewer
         viewer.viewport().installEventFilter(pan)
         return pan
 
@@ -63,24 +82,36 @@ class RightDragPan(QtCore.QObject):
     # ---- event filter ------------------------------------------------------------------
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         kind = event.type()
+        if kind not in _MOUSE or getattr(self, "_replaying", True):
+            return False
         if kind == QEvent.Type.MouseButtonPress:
             return self._press(event)
         if kind == QEvent.Type.MouseMove and self._armed:
             return self._move(event)
         if kind == QEvent.Type.MouseButtonRelease and self._armed:
             return self._release(event)
-        if kind == QEvent.Type.ContextMenu and not self._replaying:
+        if kind == QEvent.Type.ContextMenu:
             return self._context_menu(event)
         return False
 
     def _press(self, event) -> bool:
         self._drop_next_menu = False
-        if event.button() != _RIGHT or event.buttons() != _RIGHT:
-            return False  # only a right press with no other button held
+        button = event.button()
+        if button not in (_RIGHT, _LEFT) or event.buttons() != button:
+            return False  # only a right or left press with no other button held
         pos = _pos(event)
-        if not self.is_empty_at(pos):
+        mods = event.modifiers()
+        if button == _LEFT:
+            ctrl = bool(mods & _MOD.ControlModifier)
+            if not ctrl and (mods & (_MOD.ShiftModifier | _MOD.AltModifier)):
+                return False  # Shift: the rubber band; Alt: NodeGraphQt's own pan
+            if not ctrl and not self.is_empty_at(pos):
+                return False  # a node: select or move it
+            self._left_press = (event.position(), event.globalPosition(), mods)
+        elif not self.is_empty_at(pos):
             return False
         self._armed, self._dragging, self._held_menu = True, False, None
+        self._button = button
         self._press_pos = self._last_pos = pos
         return True
 
@@ -100,8 +131,17 @@ class RightDragPan(QtCore.QObject):
         return True
 
     def _release(self, event) -> bool:
-        if event.button() != _RIGHT:
+        if event.button() != self._button:
             return False
+        if self._button == _LEFT:
+            dragged, press = self._dragging, self._left_press
+            self._armed = self._dragging = False
+            self._left_press = None
+            if dragged:
+                self.viewer.viewport().unsetCursor()
+            elif press is not None:
+                self._replay_click(*press)  # a click: NodeGraphQt's, as it was
+            return True
         dragged, held = self._dragging, self._held_menu
         self._armed = self._dragging = False
         self._held_menu = None
@@ -113,13 +153,25 @@ class RightDragPan(QtCore.QObject):
         return True
 
     def _context_menu(self, event) -> bool:
-        if self._armed:  # menu-on-press platforms: wait for the release
+        if self._armed and self._button == _RIGHT:  # menu-on-press: wait for the release
             self._held_menu = (QtCore.QPoint(event.pos()), QtCore.QPoint(event.globalPos()))
             return True
         if self._drop_next_menu:  # menu-on-release platforms, after a drag
             self._drop_next_menu = False
             return True
         return False
+
+    def _replay_click(self, pos, global_pos, mods) -> None:
+        self._replaying = True
+        try:
+            for kind, buttons in (
+                (QEvent.Type.MouseButtonPress, _LEFT),
+                (QEvent.Type.MouseButtonRelease, QtCore.Qt.MouseButton.NoButton),
+            ):
+                event = QtGui.QMouseEvent(kind, pos, global_pos, _LEFT, buttons, mods)
+                QtWidgets.QApplication.sendEvent(self.viewer.viewport(), event)
+        finally:
+            self._replaying = False
 
     def _show_menu(self, pos: QtCore.QPoint, global_pos: QtCore.QPoint) -> None:
         menu_event = QtGui.QContextMenuEvent(QtGui.QContextMenuEvent.Reason.Mouse, pos, global_pos)
@@ -128,3 +180,6 @@ class RightDragPan(QtCore.QObject):
             QtWidgets.QApplication.sendEvent(self.viewer.viewport(), menu_event)
         finally:
             self._replaying = False
+
+
+RightDragPan = DragPan  # its name before the left button panned too (D17)

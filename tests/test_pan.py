@@ -81,11 +81,59 @@ def test_right_press_on_a_node_is_left_to_nodegraphqt(sync):
     assert sync.pan.eventFilter(viewer.viewport(), event) is False
 
 
-def test_left_press_is_ignored(sync):
+LEFT = Qt.MouseButton.LeftButton
+CTRL, SHIFT = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
+
+
+def mouse_mod(kind, pos, button, buttons, mods):
+    p = QtCore.QPointF(pos)
+    return QtGui.QMouseEvent(kind, p, p, button, buttons, mods)
+
+
+def drag(sync, start, end, mods=Qt.KeyboardModifier.NoModifier):
     viewer = sync.node_graph.viewer()
-    left = Qt.MouseButton.LeftButton
-    event = mouse(QEvent.Type.MouseButtonPress, empty_point(sync), left, left)
-    assert sync.pan.eventFilter(viewer.viewport(), event) is False
+    send(viewer, mouse_mod(QEvent.Type.MouseButtonPress, start, LEFT, LEFT, mods))
+    send(viewer, mouse_mod(QEvent.Type.MouseMove, end, NONE, LEFT, mods))
+    send(viewer, mouse_mod(QEvent.Type.MouseButtonRelease, end, LEFT, NONE, mods))
+
+
+def test_left_drag_on_empty_space_pans(sync):
+    viewer = sync.node_graph.viewer()
+    centre = viewer.viewport().rect().center()
+    before = viewer.mapToScene(centre)
+    start = empty_point(sync)
+    drag(sync, start, start + QtCore.QPoint(60, 40))
+    assert viewer.mapToScene(centre) != before
+    assert not sync.pan.panning
+
+
+def test_ctrl_left_drag_over_a_node_pans_and_moves_no_node(sync):
+    viewer = sync.node_graph.viewer()
+    centre = viewer.viewport().rect().center()
+    before = viewer.mapToScene(centre)
+    item = sync.scene_node("pad").view
+    at = item.pos()
+    start = node_point(sync, "pad")
+    drag(sync, start, start + QtCore.QPoint(60, 40), CTRL)
+    assert viewer.mapToScene(centre) != before and item.pos() == at
+
+
+def test_left_press_on_a_node_or_with_shift_is_left_to_nodegraphqt(sync):
+    viewer = sync.node_graph.viewer()
+    on_node = mouse(QEvent.Type.MouseButtonPress, node_point(sync, "pad"), LEFT, LEFT)
+    assert sync.pan.eventFilter(viewer.viewport(), on_node) is False
+    rubber = mouse_mod(QEvent.Type.MouseButtonPress, empty_point(sync), LEFT, LEFT, SHIFT)
+    assert sync.pan.eventFilter(viewer.viewport(), rubber) is False
+
+
+def test_a_left_click_on_empty_space_still_clears_the_selection(sync):
+    sync.select(["pad"])
+    assert sync.selected_ids() == ["pad"]
+    viewer = sync.node_graph.viewer()
+    pos = empty_point(sync)
+    send(viewer, mouse(QEvent.Type.MouseButtonPress, pos, LEFT, LEFT))
+    send(viewer, mouse(QEvent.Type.MouseButtonRelease, pos, LEFT, NONE))
+    assert sync.selected_ids() == []
 
 
 def menu_event(pos):

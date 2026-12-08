@@ -1,12 +1,14 @@
-"""``GraphWidget``: the embeddable graph view - scene, property panel and status line.
+"""``GraphWidget``: the embeddable graph view - scene, property panel and messages.
 
 Wiring (decision D10: widgets do it, the api facade wraps a widget):
   double-click a node  -> Explorer.expand(node): its next batch of neighbours appears
   selection changes    -> the property panel shows the first selected node
-  every load / expand  -> the status line says what is shown and what is left
+  every load / expand  -> a message says what is shown and what is left (``status``: a
+                          bubble at the view's bottom left until clicked or the view changes)
   edit a property      -> written back through the source (where it allows), then shown
   right-click a node   -> Show text / Hide text: a read-only viewer beside it (node_text);
                           greyed out, with the reason, when its text cannot be read
+  the property panel   -> docked beside the scene, or floating over it in a card (D27)
 
 Threads: ``load``/``expand`` are synchronous (scripts, tests); ``load_async``/``expand_async``
 and the double-click run ``source.query`` on one worker thread and merge the result on the GUI
@@ -14,8 +16,8 @@ thread, so a slow source (Neo4j) never freezes the view. A source that must stay
 thread (``SourceDescription.gui_thread``, e.g. FreeCAD) is called inline instead.
 Live sources (``Capability.SUBSCRIBE``) are followed: their change events, from any thread,
 are applied on the GUI thread to what is shown (``Explorer.follow``).
-One query runs at a time: a request while busy is refused (returns False, says so in the
-status line). A result that arrives after ``set_source`` is dropped.
+One query runs at a time: a request while busy is refused (returns False, says so in a
+message). A result that arrives after ``set_source`` is dropped.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from graphkit_core.sources import (
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
+from qt_graphkit.widgets.overlays import FloatingCard, MessageBubble
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
@@ -80,6 +83,7 @@ class GraphWidget(QtWidgets.QWidget):
     _changed = Signal(object, object)  # (generation, GraphChange) from a source's listener
     followed = Signal(object)  # GraphChange from a live source, after it is shown
     texts_changed = Signal(list)  # model ids whose text is shown, after a viewer opens or closes
+    properties_mode_changed = Signal(str)  # "docked" or "floating", after the person switches
 
     def __init__(
         self,
@@ -88,9 +92,11 @@ class GraphWidget(QtWidgets.QWidget):
         limit: int = DEFAULT_LIMIT,
         parent: QtWidgets.QWidget | None = None,
         properties_side: str = "right",
+        properties_mode: str = "docked",
     ) -> None:
-        """``properties_side``: "right" (default) or "left" of the scene, for the property panel;
-        the user can still move the splitter."""
+        """``properties_side``: "right" (default) or "left" of the scene, for the property panel
+        when docked; the user can still move the splitter. ``properties_mode``: "docked" (a side
+        panel) or "floating" (a card over the graph, D27); a button on each switches."""
         super().__init__(parent)
         self.limit = limit
         self.graph = Graph()
@@ -98,7 +104,12 @@ class GraphWidget(QtWidgets.QWidget):
         self.explorer: Explorer | None = None
         self.properties = PropertyPanel()
         self.properties.overlay_of = self.overlay_of
-        self.status = QtWidgets.QLabel("no source")
+        view = self.sync.node_graph.viewer()
+        # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
+        self.status = MessageBubble(view, "no source")
+        self.properties_mode = "docked"
+        self.properties_card = FloatingCard("Properties", view)
+        self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
         self._busy = False
@@ -113,16 +124,39 @@ class GraphWidget(QtWidgets.QWidget):
         if properties_side not in ("left", "right"):
             raise ValueError(f"properties_side must be 'left' or 'right', not {properties_side!r}")
         scene = self.sync.node_graph.widget
-        order = [self.properties, scene] if properties_side == "left" else [scene, self.properties]
+        # the docked property panel: a header with a button to float it, then the table
+        self.properties_box = box = QtWidgets.QWidget()
+        head = QtWidgets.QHBoxLayout()
+        head.setContentsMargins(4, 0, 0, 0)
+        title = QtWidgets.QLabel("Properties")
+        font = title.font()
+        font.setBold(True)
+        title.setFont(font)
+        self.float_button = QtWidgets.QToolButton()
+        self.float_button.setIcon(
+            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarNormalButton)
+        )
+        self.float_button.setAutoRaise(True)
+        self.float_button.setToolTip("Float it over the graph")
+        self.float_button.clicked.connect(lambda: self.set_properties_mode("floating"))
+        head.addWidget(title, 1)
+        head.addWidget(self.float_button)
+        self._box_layout = QtWidgets.QVBoxLayout(box)
+        self._box_layout.setContentsMargins(0, 0, 0, 0)
+        self._box_layout.setSpacing(0)
+        self._box_layout.addLayout(head)
+        self._box_layout.addWidget(self.properties, 1)
+        order = [box, scene] if properties_side == "left" else [scene, box]
         self.splitter = split = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
         for w in order:
             split.addWidget(w)
         split.setStretchFactor(order.index(scene), 4)
-        split.setStretchFactor(order.index(self.properties), 1)
+        split.setStretchFactor(order.index(box), 1)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(split, 1)  # the scene takes the height; the status line one row
-        layout.addWidget(self.status)
+        layout.addWidget(split, 1)
+        self.graph.subscribe(lambda _change: self.status.dismiss())  # the view changed
+        self.set_properties_mode(properties_mode)
 
         self.properties.edit_requested.connect(self._edit_requested)
         self.properties.edit_rejected.connect(self.status.setText)
@@ -324,6 +358,7 @@ class GraphWidget(QtWidgets.QWidget):
         has a selection; synchronous; not with ``fetch=False``) and draw it; None goes back to
         the types' styles. ``params`` fill its placeholders."""
         bound = perspective.bind(**params) if perspective is not None else None
+        self.status.dismiss()  # the view changes
         sel = bound.selection if bound is not None else None
         if fetch and sel is not None and sel.query is not None:
             self.load((), named=sel.query, params=dict(sel.args))
@@ -338,6 +373,39 @@ class GraphWidget(QtWidgets.QWidget):
         names = tuple(names)
         found = find(names) if find is not None else {}
         return combine([found.get(n, ()) for n in names], how)
+
+    # ---- the property panel: docked or floating (D27) ------------------------------------
+    def set_properties_mode(self, mode: str) -> None:
+        """ "docked": the property panel in its side panel; "floating": a card over the graph,
+        shown while a node is selected."""
+        if mode not in ("docked", "floating"):
+            raise ValueError(f"properties mode: docked or floating, not {mode!r}")
+        if mode == "floating":
+            self.properties_card.set_content(self.properties)
+            self.properties_box.hide()
+        else:
+            self._box_layout.addWidget(self.properties, 1)
+            self.properties_box.show()
+            self.properties_card.hide()
+        changed = mode != self.properties_mode
+        self.properties_mode = mode
+        self._fit_card()
+        if changed:
+            self.properties_mode_changed.emit(mode)
+
+    def _fit_card(self) -> None:
+        card = self.properties_card
+        if self.properties_mode != "floating":
+            return
+        if self.properties.node is None:
+            card.hide()
+            return
+        table = self.properties
+        rows = table.verticalHeader().length() + table.horizontalHeader().height()
+        chrome = card.title_bar.sizeHint().height() + 2 * table.frameWidth() + 24
+        card.place(rows + chrome)
+        card.show()
+        card.raise_()
 
     # ---- lenses (D26) ------------------------------------------------------------------
     def set_overlay(self, values: Mapping[str, Mapping[str, Any]] | None) -> None:
@@ -481,4 +549,5 @@ class GraphWidget(QtWidgets.QWidget):
     def _selected(self, ids: list[str]) -> None:
         first = next((i for i in ids if i in self.graph), None)
         self.properties.show_node(self.graph.node(first) if first else None)
+        self._fit_card()
         self.selection_changed.emit(ids)

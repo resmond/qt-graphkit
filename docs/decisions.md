@@ -165,7 +165,8 @@ NodeGraphQt's own pan step (`NodeViewer._set_viewer_pan`, private; NodeGraphQt i
 click that stays within the platform's drag distance is still a click: the context menu
 (NodeGraphQt's graph menu, Undo/Redo) is held back on menu-on-press platforms and shown on
 release, and on menu-on-release platforms the menu after a drag is dropped. Right presses on
-nodes and connections go to NodeGraphQt unchanged. Every host gets it.
+nodes and connections go to NodeGraphQt unchanged. Every host gets it. D27 adds the left button
+(the class is now `DragPan`; `RightDragPan` stays as an alias).
 
 ## D18. Editor link: JSON-RPC over a local socket, from the tool registry — 2026-12-02
 An editor (first VS Code, through a new `qt-graphkit-vscode` extension) works with a running
@@ -568,3 +569,41 @@ view, keyed by uid and revision. The lenses brief (cadcam-kg) asks for this deci
 - Writing lenses back into Neo4j stays out of scope (the lenses brief).
 - The source config gains a per-source `reviews` folder and a list of results collections, or
   a folder of runs to choose from.
+
+## D27. Messages and properties over the graph; the left button pans — 2026-12-08
+
+**Context.** The graph widget had a status line under the view ("28 nodes shown") and the
+property panel in a splitter beside it. Both took room from the graph, and the status line kept
+old news on screen. The reviewer asked for messages in a rounded box in the view's bottom left
+corner, kept until clicked or until the view changes, and for the properties as a card over the
+graph's right side that can be docked back into a panel. Dragging the card by its title with the
+left button made the left button the natural pan button too.
+
+**Decision.**
+- **Overlays are child widgets of the view**, not scene nodes: they stay put on screen while the
+  graph pans and zooms, and never take part in layout or selection (`widgets/overlays.py`).
+- **Messages** (`GraphWidget.status`, a `MessageBubble`): a rounded box in the bottom left
+  corner, shown when a message is set. It stays until clicked, or until the next change of the
+  view (a graph change or a new perspective); a change of selection does not dismiss it. Sizes:
+  `compact` (the default), `normal`, `large`. The last text stays readable as `status.text()`.
+- **Properties are floating or docked** (`GraphWidget.set_properties_mode`, signal
+  `properties_mode_changed`). Floating: a card (`FloatingCard`) over the view's right edge,
+  opaque by default (opacity is a setting, never below 0.2), shown while a node is selected,
+  sized to its rows, moved by dragging its title bar with the left button, resized by its
+  corner grip; once moved it stays where it was put. Its title bar has a button to dock it.
+  Docked: the panel beside the view, as before, with a button to float it. The component
+  defaults to docked (hosts opt in); qt-graphkit-app defaults to floating and remembers the
+  choice.
+- **The left button pans** (`view/pan.py`, extends D17):
+  - a left drag that starts on empty space pans;
+  - a Ctrl + left drag pans wherever it starts, so over small, dense nodes it never grabs one;
+  - a left click that does not move is given back to NodeGraphQt as it was (a click on empty
+    space clears the selection, Ctrl + click toggles a node);
+  - Shift + left drag on empty space is NodeGraphQt's rubber band selection, unchanged; a left
+    press on a node without Ctrl selects or moves the node, unchanged;
+  - the right-button pan of D17 stays.
+
+**Consequences.**
+- Rubber band selection moves from a plain left drag to Shift + left drag.
+- Hosts that showed the status line read `status.text()` instead.
+- The core's settings gain `message_size`, `properties_floating` and `properties_opacity`.
