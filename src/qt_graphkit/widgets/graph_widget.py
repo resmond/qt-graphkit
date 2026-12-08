@@ -361,6 +361,10 @@ class GraphWidget(QtWidgets.QWidget):
     def refresh_lenses(self) -> None:
         self.sync.refresh_lenses()
 
+    def on_node_menu(self, fill: Callable[[QtWidgets.QMenu, str], None]) -> Callable[[], None]:
+        """Add to a node's right-click menu: ``fill(menu, node id)``; returns a remover."""
+        return self.sync.on_node_menu(fill)
+
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view (none given: everything shown)."""
         self.sync.frame(node_ids)
