@@ -578,6 +578,13 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   - [ ] **The build's revision is not recorded.** A path copy runs on an existing build, and
     the night run rebuilds main before the queue. Record the build's revision in `run.json`
     and warn when it differs from the matrix's revision.
+- First replay, #31390 (night of 2026-12-07, 312 runs in 8 minutes): it reproduces the work
+  item's numbers. At 5,101 objects, b imports in 23.7 s (by hand: 23.7 s) and a in 31.5 s (by
+  hand: 33 s); the volumes agree; c fails the mirror cases; micro8088 fails in every variant
+  (the DXF library). One note from reading its table:
+  - [x] **Times were marked as differing.** Every row of `import_seconds` was marked, hiding the
+    rows that matter. *Done 2026-12-08: `[[measures]]` takes `kind = "time"`; a name ending
+    in `seconds` is a time by default.*
 - Open: whether this becomes a kind of job definition (D23) later; generated inputs (a script
   with parameters) beside plain files; a built-in "hiding vs fixing" post-check
 
