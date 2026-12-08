@@ -575,9 +575,13 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   - [ ] **Two matrices for one setting.** Legacy importer on and off are two matrices that
     share patches. An environment axis (`[[axes]]`, values crossed with the inputs) would make
     them one matrix and one table.
-  - [ ] **The build's revision is not recorded.** A path copy runs on an existing build, and
+  - [x] **The build's revision is not recorded.** A path copy runs on an existing build, and
     the night run rebuilds main before the queue. Record the build's revision in `run.json`
-    and warn when it differs from the matrix's revision.
+    and warn when it differs from the matrix's revision. *Done 2026-12-08: a `build` key (a
+    checkout or a CMake build directory; by default the repository); the runner records its
+    revision when it runs, and a note in `run.json`, `variant_runs` and the comparison names
+    variants at another revision. The #31390 replay would have noted main (ca49333087)
+    against 6019e3cd64.*
 - First replay, #31390 (night of 2026-12-07, 312 runs in 8 minutes): it reproduces the work
   item's numbers. At 5,101 objects, b imports in 23.7 s (by hand: 23.7 s) and a in 31.5 s (by
   hand: 33 s); the volumes agree; c fails the mirror cases; micro8088 fails in every variant
