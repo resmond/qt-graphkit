@@ -1,7 +1,10 @@
 """Panels drawn over the graph view (D27): a message bubble and a floating card.
 
-Both are child widgets of the view (a ``QGraphicsView``), so they stay where they are on the
-screen while the graph pans and zooms under them, and clicks on them never reach the scene.
+Both are child widgets laid over the view (a ``QGraphicsView``), so they stay where they are on
+the screen while the graph pans and zooms under them, and clicks on them never reach the scene.
+Their parent is ``host`` (default: the view), an ancestor of the view: the graph widget passes
+itself, so NodeGraphQt's dark style sheet (set on its own widget, for every ``QWidget`` in it)
+does not reach them, and they are drawn in the application's colours.
 
 - ``MessageBubble``: what the view has to say ("28 nodes shown"), in a compact rounded box at
   the bottom left. It stays until it is clicked or the graph view changes again (the host calls
@@ -19,11 +22,30 @@ from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
 MESSAGE_WIDTH = 0.6  # of the view's width, at most
+_VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
+
+
+def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QAbstractScrollArea) -> QtCore.QRect:
+    """The view's viewport, in the overlay's parent's coordinates."""
+    vp = view.viewport()
+    parent = overlay.parentWidget()
+    if parent is vp or parent is None:
+        origin = QtCore.QPoint(0, 0)
+    elif parent.isAncestorOf(vp):
+        origin = vp.mapTo(parent, QtCore.QPoint(0, 0))
+    else:  # not laid out in the host yet
+        origin = QtCore.QPoint(0, 0)
+    return QtCore.QRect(origin, vp.size())
 
 
 class MessageBubble(QtWidgets.QLabel):
-    def __init__(self, view: QtWidgets.QAbstractScrollArea, text: str = "") -> None:
-        super().__init__(text, view)
+    def __init__(
+        self,
+        view: QtWidgets.QAbstractScrollArea,
+        text: str = "",
+        host: QtWidgets.QWidget | None = None,
+    ) -> None:
+        super().__init__(text, host or view)
         self.view = view
         self.setObjectName("message-bubble")
         self.setWordWrap(True)
@@ -66,13 +88,14 @@ class MessageBubble(QtWidgets.QLabel):
         self.dismiss()
 
     def _place(self) -> None:
-        port = self.view.viewport().geometry()
+        port = _port(self, self.view)
         self.setMaximumWidth(max(int(port.width() * MESSAGE_WIDTH), 120))
         self.adjustSize()
         self.move(port.left() + MARGIN, port.bottom() - self.height() - MARGIN + 1)
+        self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        if obj is self.view and event.type() == QtCore.QEvent.Type.Resize:
+        if obj is self.view and event.type() in _VIEW_GEOMETRY:
             self._place()
         return False
 
@@ -106,8 +129,13 @@ class _TitleBar(QtWidgets.QWidget):
 class FloatingCard(QtWidgets.QFrame):
     dock_requested = Signal()
 
-    def __init__(self, title: str, view: QtWidgets.QAbstractScrollArea) -> None:
-        super().__init__(view)
+    def __init__(
+        self,
+        title: str,
+        view: QtWidgets.QAbstractScrollArea,
+        host: QtWidgets.QWidget | None = None,
+    ) -> None:
+        super().__init__(host or view)
         self.view = view
         self.setObjectName("floating-card")
         self.setAutoFillBackground(True)
@@ -165,7 +193,7 @@ class FloatingCard(QtWidgets.QFrame):
 
     def place(self, height: int | None = None) -> None:
         """At the right edge (until moved), ``height`` tall if given, inside the view."""
-        port = self.view.viewport().geometry()
+        port = _port(self, self.view)
         if height is not None:
             self.resize(self.width(), min(max(height, 120), port.height() - 2 * MARGIN))
         if not self.moved:
@@ -173,13 +201,14 @@ class FloatingCard(QtWidgets.QFrame):
         self.move_to(self.pos())
 
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
-        port = self.view.viewport().geometry()
+        port = _port(self, self.view)
         x = min(max(pos.x(), port.left()), max(port.right() - self.width() + 1, port.left()))
         y = min(max(pos.y(), port.top()), max(port.bottom() - self.height() + 1, port.top()))
         self.move(x, y)
+        self.raise_()
         self.moved = self.moved or moved
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        if obj is self.view and event.type() == QtCore.QEvent.Type.Resize:
+        if obj is self.view and event.type() in _VIEW_GEOMETRY:
             self.place()
         return False

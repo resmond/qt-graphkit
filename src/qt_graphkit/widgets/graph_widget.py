@@ -106,9 +106,9 @@ class GraphWidget(QtWidgets.QWidget):
         self.properties.overlay_of = self.overlay_of
         view = self.sync.node_graph.viewer()
         # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
-        self.status = MessageBubble(view, "no source")
+        self.status = MessageBubble(view, "no source", host=self)
         self.properties_mode = "docked"
-        self.properties_card = FloatingCard("Properties", view)
+        self.properties_card = FloatingCard("Properties", view, host=self)
         self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
