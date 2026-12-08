@@ -4,7 +4,7 @@ import pytest
 from graphkit_core.model import Edge, Graph, Node, NodeType, TypeRegistry
 from graphkit_core.sources import InMemorySource, SourceDescription
 
-from qt_graphkit._qt import Qt, QtCore
+from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GraphWidget, PropertyPanel, describe_expansion, describe_load
 from qt_graphkit.widgets.property_panel import parse_like
 
@@ -379,3 +379,35 @@ def test_the_property_panel_floats_over_the_graph_or_docks(widget, qtbot):
     assert sig.args == ["docked"] and widget.properties_box.isVisible() and not card.isVisible()
     widget.float_button.click()
     assert widget.properties_mode == "floating" and card.isVisible()
+
+
+def test_panel_buttons_down_the_right_edge_and_cards_in_their_corners(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    style = widget.style()
+    sp = QtWidgets.QStyle.StandardPixmap
+    a = widget.add_panel_button("a", style.standardIcon(sp.SP_FileIcon), "Panel A")
+    b = widget.add_panel_button("b", style.standardIcon(sp.SP_DirIcon), "Panel B")
+    port = widget.sync.node_graph.viewer().viewport()
+    top_right = port.mapTo(widget, port.rect().topRight())
+    assert a.isCheckable() and a.width() == a.height() == 40
+    ga, gb = (QtCore.QRect(x.mapTo(widget, QtCore.QPoint(0, 0)), x.size()) for x in (a, b))
+    assert ga.right() > top_right.x() - 20 and ga.top() < top_right.y() + 20  # top right
+    assert 0 < gb.top() - ga.bottom() <= 10  # below it, a small gap apart
+    widget.panel_buttons.set_available("b", False, "nothing to show")
+    assert not b.isEnabled() and "nothing to show" in b.toolTip()
+    card = widget.add_card("Lower left", anchor="bottom-left", size=(0.4, 0.3), closable=True)
+    card.show()
+    card.place()
+    geo = card.geometry()
+    assert geo.left() < 30 and abs(geo.width() - int(port.width() * 0.4)) <= 1
+    assert geo.bottom() < port.mapTo(widget, port.rect().bottomLeft()).y() - 20  # above messages
+    right = widget.add_card("Right")
+    right.show()
+    right.place()
+    assert right.geometry().right() < ga.left()  # clear of the buttons
+    with qtbot.waitSignal(card.closed):
+        card.close_button.click()
+    controls = QtWidgets.QPushButton("Run")
+    card.add_controls(controls, show_title=False)
+    assert card.title_bar.isAncestorOf(controls) and card.title.isHidden()

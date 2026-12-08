@@ -13,6 +13,11 @@ does not reach them, and they are drawn in the application's colours.
   bar with the left button moves it; the corner grip resizes it; a button asks to put it back in
   its side panel (``dock_requested``). It keeps to the right edge until it is moved, and stays
   inside the view when the view is resized. ``set_opacity`` below 1 lets the graph show through.
+  Other panels use it too: ``anchor`` names the corner it keeps to, ``size`` its first size as
+  fractions of the view, ``add_controls`` puts the panel's own controls in its title row, and
+  ``closable`` adds a close button (``closed``).
+- ``ButtonColumn``: medium buttons down the view's top right edge, each on its own (not a
+  toolbar), that show and hide panels; a host greys out one that cannot be used now.
 """
 
 from __future__ import annotations
@@ -96,7 +101,8 @@ class MessageBubble(QtWidgets.QLabel):
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         if obj is self.view and event.type() in _VIEW_GEOMETRY:
-            self._place()
+            # the viewport takes its new size after the view's resize event: place again then
+            QtCore.QTimer.singleShot(0, self, self._place)
         return False
 
 
@@ -126,17 +132,35 @@ class _TitleBar(QtWidgets.QWidget):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
 
+ANCHORS = ("top-right", "top-left", "bottom-left", "bottom-right")
+
+
 class FloatingCard(QtWidgets.QFrame):
     dock_requested = Signal()
+    closed = Signal()  # the close button (``closable``)
 
     def __init__(
         self,
         title: str,
         view: QtWidgets.QAbstractScrollArea,
         host: QtWidgets.QWidget | None = None,
+        *,
+        anchor: str = "top-right",
+        size: tuple[float, float] | None = None,
+        dock_icon: QtWidgets.QStyle.StandardPixmap = QtWidgets.QStyle.StandardPixmap.SP_ArrowRight,
+        dock_tip: str = "Put it in the side panel",
+        closable: bool = False,
     ) -> None:
+        """``anchor``: the corner of the view it keeps to until moved; ``size``: its first size
+        as fractions (width, height) of the view (None: 320 x 260 px)."""
         super().__init__(host or view)
+        if anchor not in ANCHORS:
+            raise ValueError(f"anchor: one of {', '.join(ANCHORS)}")
         self.view = view
+        self.anchor = anchor
+        self.size_share = size
+        self.right_inset = 0  # px kept free at the view's right edge (the button column)
+        self.bottom_inset = 0  # px kept free at the bottom (the message bubble)
         self.setObjectName("floating-card")
         self.setAutoFillBackground(True)
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
@@ -150,16 +174,23 @@ class FloatingCard(QtWidgets.QFrame):
         font.setBold(True)
         self.title.setFont(font)
         self.dock_button = QtWidgets.QToolButton()
-        self.dock_button.setIcon(
-            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_ArrowRight)
-        )
+        self.dock_button.setIcon(self.style().standardIcon(dock_icon))
         self.dock_button.setAutoRaise(True)
-        self.dock_button.setToolTip("Put it in the side panel")
+        self.dock_button.setToolTip(dock_tip)
         self.dock_button.clicked.connect(self.dock_requested)
-        row = QtWidgets.QHBoxLayout(self.title_bar)
+        self.close_button = QtWidgets.QToolButton()
+        self.close_button.setIcon(
+            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarCloseButton)
+        )
+        self.close_button.setAutoRaise(True)
+        self.close_button.setToolTip("Close it (its button brings it back)")
+        self.close_button.clicked.connect(self.closed)
+        self.close_button.setVisible(closable)
+        self.title_row = row = QtWidgets.QHBoxLayout(self.title_bar)
         row.setContentsMargins(8, 2, 2, 2)
         row.addWidget(self.title, 1)
         row.addWidget(self.dock_button)
+        row.addWidget(self.close_button)
         self.body = QtWidgets.QVBoxLayout()
         self.body.setContentsMargins(4, 0, 4, 0)
         grip_row = QtWidgets.QHBoxLayout()
@@ -172,7 +203,8 @@ class FloatingCard(QtWidgets.QFrame):
         layout.addWidget(self.title_bar)
         layout.addLayout(self.body, 1)
         layout.addLayout(grip_row)
-        self.moved = False  # the person moved it: it no longer keeps to the right edge
+        self.moved = False  # the person moved it: it no longer keeps to its corner
+        self._sized = size is None  # the first size from ``size`` is set when first placed
         self.opacity = 1.0
         self.resize(320, 260)
         view.installEventFilter(self)
@@ -180,6 +212,15 @@ class FloatingCard(QtWidgets.QFrame):
 
     def set_content(self, widget: QtWidgets.QWidget) -> None:
         self.body.addWidget(widget, 1)
+        widget.show()
+
+    def add_controls(self, controls: QtWidgets.QWidget, show_title: bool = True) -> None:
+        """A panel's own controls in the title row, after the title (or instead of it)."""
+        self.title_row.insertWidget(1, controls, 1)
+        controls.show()
+        self.title.setVisible(show_title)
+        if not show_title:
+            self.title_row.setStretch(0, 0)
 
     def set_opacity(self, opacity: float) -> None:
         """1.0 (the default): opaque; lower lets the graph show through."""
@@ -192,12 +233,24 @@ class FloatingCard(QtWidgets.QFrame):
             self.setGraphicsEffect(effect)
 
     def place(self, height: int | None = None) -> None:
-        """At the right edge (until moved), ``height`` tall if given, inside the view."""
+        """In its corner (until moved), ``height`` tall if given, inside the view."""
         port = _port(self, self.view)
+        if not self._sized and port.width() > 1:
+            self._sized = True
+            w, h = self.size_share or (0, 0)
+            self.resize(max(int(port.width() * w), 240), max(int(port.height() * h), 140))
         if height is not None:
             self.resize(self.width(), min(max(height, 120), port.height() - 2 * MARGIN))
         if not self.moved:
-            self.move(port.right() - self.width() - MARGIN + 1, port.top() + MARGIN)
+            if self.anchor.endswith("right"):
+                x = port.right() - self.right_inset - self.width() - MARGIN + 1
+            else:
+                x = port.left() + MARGIN
+            if self.anchor.startswith("top"):
+                y = port.top() + MARGIN
+            else:
+                y = port.bottom() - self.bottom_inset - self.height() - MARGIN + 1
+            self.move(x, y)
         self.move_to(self.pos())
 
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
@@ -210,5 +263,75 @@ class FloatingCard(QtWidgets.QFrame):
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         if obj is self.view and event.type() in _VIEW_GEOMETRY:
-            self.place()
+            # the viewport takes its new size after the view's resize event: place again then
+            QtCore.QTimer.singleShot(0, self, self.place)
+        return False
+
+
+class ButtonColumn(QtWidgets.QWidget):
+    """Medium buttons down the view's top right edge, a small gap between them, each with a
+    frame of its own. ``add`` makes one (checkable: checked while its panel shows)."""
+
+    BUTTON = 40  # px
+    ICON = 24  # px
+    GAP = 6  # px
+
+    def __init__(
+        self, view: QtWidgets.QAbstractScrollArea, host: QtWidgets.QWidget | None = None
+    ) -> None:
+        super().__init__(host or view)
+        self.view = view
+        self.buttons: dict[str, QtWidgets.QToolButton] = {}
+        self.setObjectName("panel-buttons")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet(
+            "QToolButton#panel-button { background: palette(button); color: palette(button-text);"
+            " border: 1px solid palette(mid); border-radius: 7px; }"
+            " QToolButton#panel-button:hover { border-color: palette(highlight); }"
+            " QToolButton#panel-button:checked { background: palette(highlight);"
+            " color: palette(highlighted-text); border-color: palette(highlight); }"
+            " QToolButton#panel-button:disabled { background: palette(window);"
+            " color: palette(mid); border-color: palette(midlight); }"
+        )
+        self.column = QtWidgets.QVBoxLayout(self)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.column.setSpacing(self.GAP)
+        view.installEventFilter(self)
+        self.hide()
+
+    def add(self, name: str, icon, tip: str) -> QtWidgets.QToolButton:
+        b = QtWidgets.QToolButton(self)
+        b.setObjectName("panel-button")
+        b.setIcon(icon)
+        b.setIconSize(QtCore.QSize(self.ICON, self.ICON))
+        b.setFixedSize(self.BUTTON, self.BUTTON)
+        b.setCheckable(True)
+        b.setToolTip(tip)
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.column.addWidget(b)
+        b.show()  # added to a shown column, a child stays hidden until shown
+        self.buttons[name] = b
+        self.show()
+        self.place()
+        return b
+
+    def set_available(self, name: str, available: bool, why: str = "") -> None:
+        """Grey out a button whose panel cannot be used now (``why`` joins its tool tip)."""
+        b = self.buttons[name]
+        b.setEnabled(available)
+        tip = b.toolTip().split("\n")[0]
+        b.setToolTip(tip if available or not why else f"{tip}\n{why}")
+
+    def place(self) -> None:
+        self.adjustSize()
+        self.column.activate()  # the buttons' places now, not at the next layout pass
+        port = _port(self, self.view)
+        self.move(port.right() - self.width() - MARGIN + 1, port.top() + MARGIN)
+        self.raise_()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if obj is self.view and event.type() in _VIEW_GEOMETRY:
+            # the viewport takes its new size after the view's resize event: place again then
+            QtCore.QTimer.singleShot(0, self, self.place)
         return False

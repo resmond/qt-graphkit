@@ -607,3 +607,32 @@ left button made the left button the natural pan button too.
 - Rubber band selection moves from a plain left drag to Shift + left drag.
 - Hosts that showed the status line read `status.text()` instead.
 - The core's settings gain `message_size`, `properties_floating` and `properties_opacity`.
+
+## D28. Panels shown from buttons over the graph — 2026-12-08
+
+**Context.** With messages and properties over the graph (D27), the bottom row (Cypher viewer,
+console) and the Lenses panel still took room whether used or not. The reviewer asked for them
+to start hidden, each shown from a medium button at the graph's top right, the buttons in a
+column with a small gap between them rather than a toolbar, greyed out when a panel cannot be
+used, and each panel shown as a card over the graph or docked, as properties are.
+
+**Decision.**
+- **qt-graphkit gives the pieces:**
+  - `ButtonColumn` (`GraphWidget.panel_buttons`, `add_panel_button`): checkable buttons, 40 px,
+    a 6 px gap, each with its own rounded frame, down the view's top right edge;
+    `set_available(name, available, why)` greys one out, with the reason in its tool tip.
+  - `GraphWidget.add_card`: a `FloatingCard` with an `anchor` corner, a first `size` as
+    fractions of the view, the panel's own controls in its title row (`add_controls`) and a
+    close button (`closable`). Cards keep clear of the button column, and a card in the bottom
+    left corner keeps clear of the message bubble.
+- **The host wires them** (qt-graphkit-app's `PanelSwitch`): a button shows and hides its panel
+  where it was last put, a card's arrow docks it, the dock's arrow floats it again, and the
+  choice is remembered. Nothing is shown at start. Which panels can be used when is still open;
+  for now every button is available (the rule belongs in graphkit-core when it comes).
+
+**Consequences.**
+- The app's Cypher viewer, console and Lenses panel start hidden; the View menu and Ctrl+`
+  still show the console, Ctrl+Shift+L the lenses.
+- Overlays place themselves again one event after the view is resized (the viewport takes its
+  size after the view's resize event).
+

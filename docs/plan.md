@@ -259,7 +259,7 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [ ] Query lenses in rules and selections (now results lenses only: running a query would
   change the view while it is drawn)
 
-### Queued: messages and properties over the graph (D27)
+### Queued: messages, properties and panels over the graph (D27, D28)
 
 - [x] Messages in a rounded box in the view's bottom left corner, kept until clicked or the view
   changes; sizes compact, normal, large (2026-12-08)
@@ -268,6 +268,9 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [x] The left button pans: a drag on empty space, or Ctrl + drag anywhere; Shift + drag is the
   rubber band (2026-12-08)
 - [x] The app: settings for message size, floating and opacity; the choice remembered (2026-12-08)
+- [x] Panels shown from buttons down the graph's top right edge (D28): the Cypher viewer, the
+  console and the lenses as cards over the graph or docked, hidden at start (2026-12-08)
+- [ ] When a panel's button is available (greyed otherwise): the rule, in graphkit-core
 
 ### Queued: read-only text viewers beside nodes
 

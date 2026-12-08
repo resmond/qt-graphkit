@@ -42,7 +42,7 @@ from graphkit_core.sources import (
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
-from qt_graphkit.widgets.overlays import FloatingCard, MessageBubble
+from qt_graphkit.widgets.overlays import MARGIN, ButtonColumn, FloatingCard, MessageBubble
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
@@ -108,7 +108,10 @@ class GraphWidget(QtWidgets.QWidget):
         # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
         self.status = MessageBubble(view, "no source", host=self)
         self.properties_mode = "docked"
-        self.properties_card = FloatingCard("Properties", view, host=self)
+        # buttons down the top right edge that show a host's panels (D28)
+        self.panel_buttons = ButtonColumn(view, host=self)
+        self.cards: list[FloatingCard] = []
+        self.properties_card = self.add_card("Properties")
         self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
@@ -392,6 +395,28 @@ class GraphWidget(QtWidgets.QWidget):
         self._fit_card()
         if changed:
             self.properties_mode_changed.emit(mode)
+
+    def add_card(self, title: str, **options) -> FloatingCard:
+        """A card over the view (``FloatingCard`` options: anchor, size, dock_icon, dock_tip,
+        closable), kept clear of the panel buttons and of the message bubble's corner."""
+        card = FloatingCard(title, self.sync.node_graph.viewer(), host=self, **options)
+        self.cards.append(card)
+        self._card_insets()
+        return card
+
+    def add_panel_button(self, name: str, icon, tip: str) -> QtWidgets.QToolButton:
+        """A button in the column at the view's top right (checkable; the host wires it)."""
+        button = self.panel_buttons.add(name, icon, tip)
+        self._card_insets()
+        return button
+
+    def _card_insets(self) -> None:
+        column = self.panel_buttons
+        right = column.sizeHint().width() + MARGIN if column.buttons else 0
+        bottom = self.status.sizeHint().height() + MARGIN
+        for card in self.cards:
+            card.right_inset = right
+            card.bottom_inset = bottom if card.anchor == "bottom-left" else 0
 
     def _fit_card(self) -> None:
         card = self.properties_card
