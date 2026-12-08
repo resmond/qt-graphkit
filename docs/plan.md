@@ -571,7 +571,10 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
   - [ ] **Files pass as text.** The patches and the script went into `save_variant_matrix` as
     text in the call (whitespace-sensitive, large). Wanted:
     - name files on disk, a person-only import like `import_material`;
-    - or take a patch from a repository (`<worktree>@<commit>` against the matrix revision).
+    - [x] or take a patch from a repository (`<worktree>@<commit>` against the matrix revision).
+      *Done 2026-12-08: a variant's `changes` (a commit, or a range `a..b`) read from `from`
+      (default the repository), within `paths`; the dry run resolves it; a run keeps the
+      diff it started with. The command's script still passes as text.*
   - [x] **Two matrices for one setting.** Legacy importer on and off are two matrices that
     share patches. An environment axis (`[[axes]]`, values crossed with the inputs) would make
     them one matrix and one table. *Done 2026-12-08: `[[axes]]` (name, values), the name a
