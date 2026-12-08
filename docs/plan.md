@@ -246,7 +246,13 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [x] Relation planes and the camera (pivot, viewpoints) (2026-12-06)
 - [x] The view tool surface and the trail, in the app's chat and console (2026-12-06)
 - [x] Through the sidecar, for any MCP client (2026-12-06)
-- [ ] Lenses as a selection, once reviewed tags exist
+- [x] Lenses as a selection (D26): the lens model in graphkit-core (`lens`: a results
+  collection with its reviews, lens files, membership, all/any, the lens tools), and the app's
+  Lenses pane (pick, combine, show in the view, accept, reject, correct) (2026-12-08)
+- [ ] Lens walkthrough with the reviewer: a real lens saved, a sample reviewed in the pane
+- [ ] A lens's results as a view-only overlay (namespaced by job, stale at another revision) in
+  the property panel and in perspective rules (`where` on lens membership or overlay fields);
+  needs an overlay layer in the view, since `gk.set` writes to the source
 
 ### Queued: read-only text viewers beside nodes
 
