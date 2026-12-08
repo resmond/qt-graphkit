@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from graphkit_core.lens import combine
 from graphkit_core.model import Graph, Subgraph, TypeRegistry
 from graphkit_core.node_text import MAX_LINES, NodeText, NoText, TextProvider, TextState
 from graphkit_core.perspective import VIEWPOINTS, Camera, Looks, Perspective
@@ -319,13 +320,24 @@ class GraphWidget(QtWidgets.QWidget):
     def set_perspective(
         self, perspective: Perspective | None, fetch: bool = True, **params
     ) -> Looks:
-        """Show what ``perspective`` selects (its named query, if it has one; synchronous;
-        not with ``fetch=False``) and draw it; None goes back to the types' styles.
-        ``params`` fill its placeholders."""
+        """Show what ``perspective`` selects (its named query or its lenses' members, if it
+        has a selection; synchronous; not with ``fetch=False``) and draw it; None goes back to
+        the types' styles. ``params`` fill its placeholders."""
         bound = perspective.bind(**params) if perspective is not None else None
-        if fetch and bound is not None and bound.selection is not None:
-            self.load((), named=bound.selection.query, params=dict(bound.selection.args))
+        sel = bound.selection if bound is not None else None
+        if fetch and sel is not None and sel.query is not None:
+            self.load((), named=sel.query, params=dict(sel.args))
+        elif fetch and sel is not None and sel.lenses:
+            self.load(self.lens_selection(sel.lenses, sel.combine), depth=0)
         return self.sync.set_perspective(bound)
+
+    def lens_selection(self, names: Iterable[str], how: str = "all") -> list[str]:
+        """The members of saved lenses, combined (D26), as the host finds them; none without
+        a way to find them (``set_lens_members``)."""
+        find = self.sync.lens_members
+        names = tuple(names)
+        found = find(names) if find is not None else {}
+        return combine([found.get(n, ()) for n in names], how)
 
     # ---- lenses (D26) ------------------------------------------------------------------
     def set_overlay(self, values: Mapping[str, Mapping[str, Any]] | None) -> None:

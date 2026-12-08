@@ -253,8 +253,9 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
 - [x] A lens's results as a view-only overlay (namespaced by job, stale at another revision) in
   the property panel, cards and perspective rules; rules match `lens = "..."`; picked lenses
   highlighted (`gk.overlay`, `gk.highlight`, `gk.lens_members`) (2026-12-08)
-- [ ] A perspective's selection from lenses (`lenses = [...]`, `combine`), and query lenses in
-  rules (now results lenses only: a query would change the view while it is drawn)
+- [x] A perspective's selection from lenses (`[selection] lenses = [...]`, `combine`) (2026-12-08)
+- [ ] Query lenses in rules and selections (now results lenses only: running a query would
+  change the view while it is drawn)
 
 ### Queued: read-only text viewers beside nodes
 

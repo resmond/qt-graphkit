@@ -357,3 +357,14 @@ def test_lenses_name_nodes_by_bare_key(qapp):
     assert look.scale == 0.5 and look.border_color == "#ffb000"
     assert sync.overlay_of("Function:freecad:c:touch") == {"job.x": 1}
     assert sync.overlay_of("PartDesign::Pad") == {}
+
+
+def test_a_selection_from_lenses_shows_their_members(graph, qtbot):
+    gk = Graphkit(source=InMemorySource(graph, name="demo"), types=TYPES)
+    qtbot.addWidget(gk.widget)
+    gk.lens_members(lambda names: {"a": ["pad", "exec"], "b": ["exec", "extrude"]})
+    p = {"name": "sel", "selection": {"lenses": ["a", "b"]}}
+    gk.use(p)
+    assert set(gk.graph.nodes) == {"exec"}
+    gk.use({**p, "selection": {"lenses": ["a", "b"], "combine": "any"}})
+    assert set(gk.graph.nodes) == {"pad", "exec", "extrude"}
