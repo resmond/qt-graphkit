@@ -572,9 +572,10 @@ line), the repeats, how they are summarised (best or median), a timeout, and the
     text in the call (whitespace-sensitive, large). Wanted:
     - name files on disk, a person-only import like `import_material`;
     - or take a patch from a repository (`<worktree>@<commit>` against the matrix revision).
-  - [ ] **Two matrices for one setting.** Legacy importer on and off are two matrices that
+  - [x] **Two matrices for one setting.** Legacy importer on and off are two matrices that
     share patches. An environment axis (`[[axes]]`, values crossed with the inputs) would make
-    them one matrix and one table.
+    them one matrix and one table. *Done 2026-12-08: `[[axes]]` (name, values), the name a
+    placeholder for the command or `[env]`; a row per input and setting, `<input> [legacy=on]`.*
   - [x] **The build's revision is not recorded.** A path copy runs on an existing build, and
     the night run rebuilds main before the queue. Record the build's revision in `run.json`
     and warn when it differs from the matrix's revision. *Done 2026-12-08: a `build` key (a
