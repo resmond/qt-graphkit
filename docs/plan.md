@@ -254,6 +254,8 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
   the property panel, cards and perspective rules; rules match `lens = "..."`; picked lenses
   highlighted (`gk.overlay`, `gk.highlight`, `gk.lens_members`) (2026-12-08)
 - [x] A perspective's selection from lenses (`[selection] lenses = [...]`, `combine`) (2026-12-08)
+- [x] Review actions in the view (a lens member's node menu) and the lens tools in the core,
+  for editors and Claude Code (results from every source's results folders) (2026-12-08)
 - [ ] Query lenses in rules and selections (now results lenses only: running a query would
   change the view while it is drawn)
 
