@@ -250,9 +250,11 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
   collection with its reviews, lens files, membership, all/any, the lens tools), and the app's
   Lenses pane (pick, combine, show in the view, accept, reject, correct) (2026-12-08)
 - [ ] Lens walkthrough with the reviewer: a real lens saved, a sample reviewed in the pane
-- [ ] A lens's results as a view-only overlay (namespaced by job, stale at another revision) in
-  the property panel and in perspective rules (`where` on lens membership or overlay fields);
-  needs an overlay layer in the view, since `gk.set` writes to the source
+- [x] A lens's results as a view-only overlay (namespaced by job, stale at another revision) in
+  the property panel, cards and perspective rules; rules match `lens = "..."`; picked lenses
+  highlighted (`gk.overlay`, `gk.highlight`, `gk.lens_members`) (2026-12-08)
+- [ ] A perspective's selection from lenses (`lenses = [...]`, `combine`), and query lenses in
+  rules (now results lenses only: a query would change the view while it is drawn)
 
 ### Queued: read-only text viewers beside nodes
 
