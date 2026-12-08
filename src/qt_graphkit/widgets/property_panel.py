@@ -4,16 +4,20 @@ Values are read-only unless the source accepts edits to that property
 (``SourceDescription.can_edit_node``, set by ``GraphWidget``). An edited cell is parsed to the type
 the value had (bool, int, float, str; lists stay read-only) and offered as ``edit_requested``;
 the widget writes it back and redisplays the node, so a refused edit shows the old value again.
+
+Overlay values (D26: a results collection's answers, named by job) follow the node's own, in
+italics and never editable: they are not the node's facts. A job's values judged at another
+revision than the graph's (``<job>.stale``) are greyed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from graphkit_core.model import Node
 
-from qt_graphkit._qt import Qt, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtGui, QtWidgets, Signal
 
 FIXED = ("id", "type", "label")
 EDITABLE_TYPES = (bool, int, float, str)
@@ -51,6 +55,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
         )
         self.node: Node | None = None
         self.can_edit: Callable[[Node, str], bool] = lambda node, prop: False
+        self.overlay_of: Callable[[str], Mapping[str, Any]] = lambda node_id: {}
         self._filling = False
         self.itemChanged.connect(self._changed)
 
@@ -70,9 +75,14 @@ class PropertyPanel(QtWidgets.QTableWidget):
     def show_node(self, node: Node | None) -> None:
         self.node = node
         rows: list[tuple[str, str]] = []
+        overlay: Mapping[str, Any] = {}
         if node is not None:
             rows = [("id", node.id), ("type", node.type), ("label", node.label)]
             rows += [(k, str(v)) for k, v in sorted(node.properties.items())]
+            overlay = self.overlay_of(node.id)
+        own = len(rows)
+        rows += [(k, str(v)) for k, v in overlay.items()]
+        stale = {k.rsplit(".", 1)[0] for k, v in overlay.items() if k.endswith(".stale") and v}
         self._filling = True
         try:
             self.setRowCount(len(rows))
@@ -80,7 +90,20 @@ class PropertyPanel(QtWidgets.QTableWidget):
                 name = QtWidgets.QTableWidgetItem(key)
                 name.setFlags(name.flags() & ~_EDITABLE)
                 cell = QtWidgets.QTableWidgetItem(value)
-                if self.editable(key):
+                if r >= own:  # an overlay value
+                    job = key.split(".", 1)[0]
+                    for item in (name, cell):
+                        font = item.font()
+                        font.setItalic(True)
+                        item.setFont(font)
+                        item.setToolTip(
+                            f"overlay from the {job} results, not the source's"
+                            + (": judged at another revision (stale)" if job in stale else "")
+                        )
+                        if job in stale:
+                            item.setForeground(QtGui.QBrush(QtGui.QColor("#888")))
+                    cell.setFlags(cell.flags() & ~_EDITABLE)
+                elif self.editable(key):
                     font = cell.font()
                     font.setUnderline(True)  # a hint that it can be edited
                     cell.setFont(font)

@@ -22,12 +22,18 @@ new places.
 A node's text (graphkit-core's ``node_text``) can be shown beside it in a read-only text viewer
 (``show_text``): a scene node of its own, joined to its owner, placed by the layout. It is not
 in the model graph: tools, queries and perspectives see only the source's nodes.
+
+Lenses (D26): ``set_overlay`` gives nodes values that are not theirs (a results collection's
+answers, named by job), which rules and cards see as properties and the model graph never holds;
+``lens_members`` (set by the host) finds the members of the lenses a perspective's rules name;
+``set_highlight`` draws nodes with a highlight border.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 
 from graphkit_core.model import (
     Edge,
@@ -148,6 +154,12 @@ class ViewSync:
         self._selection_listeners: list[Callable[[list[str]], None]] = []
         self.perspective: Perspective | None = None
         self.looks: Looks | None = None
+        # Lenses (D26): values shown on nodes without being theirs, lens members for rules
+        # that match a lens (found by the host, on demand), and nodes drawn highlighted.
+        self.overlay: dict[str, dict[str, Any]] = {}  # model node id -> overlay values
+        self.lens_members: Callable[[tuple[str, ...]], Mapping[str, Any]] | None = None
+        self.lenses: Mapping[str, Any] = {}  # lens name -> member ids, for the perspective
+        self.highlighted: frozenset[str] = frozenset()
         self._defaults: dict[str, dict] = {}  # model node id -> NodeGraphQt's own colours
         self.camera: Camera | None = None  # arranged perspectives: where the view looks from
         self._proj_scale: dict[str, float] = {}  # model node id -> perspective projection size
@@ -261,6 +273,7 @@ class ViewSync:
         """Show the graph under ``perspective`` (bound: parameters filled in), or under the
         types' styles alone with None. Returns what was drawn."""
         self.perspective = perspective
+        self._find_lenses()
         arranged = perspective is not None and perspective.arrangement is not None
         self.camera = (perspective.camera or Camera()) if arranged else None
         self._proj_scale = {}
@@ -435,9 +448,37 @@ class ViewSync:
             item.setPos(p.x, p.y)  # the anchor; the item's own transform aligns the text
             item.setOpacity(fades[label.axis])
 
+    def _find_lenses(self) -> None:
+        names = self.perspective.lenses if self.perspective is not None else ()
+        found = self.lens_members(names) if names and self.lens_members is not None else {}
+        self.lenses = dict(found)
+
+    def set_overlay(self, values: Mapping[str, Mapping[str, Any]] | None) -> None:
+        """Values shown on nodes as if properties, for rules and cards (D26); None clears."""
+        self.overlay = {k: dict(v) for k, v in (values or {}).items()}
+        self.restyle()
+
+    def set_highlight(self, node_ids: Iterable[str]) -> None:
+        """Draw these nodes highlighted (a border over the perspective's); empty clears."""
+        self.highlighted = frozenset(node_ids)
+        self.restyle()
+
+    def refresh_lenses(self) -> None:
+        """Find the perspective's lenses' members again (a lens or a review changed)."""
+        self._find_lenses()
+        self.restyle()
+
     def restyle(self) -> bool:
         """Resolve the perspective again and draw it; True if a node changed size."""
-        self.looks = resolve(self.perspective, self.graph, self.types, self.selected_ids())
+        self.looks = resolve(
+            self.perspective,
+            self.graph,
+            self.types,
+            self.selected_ids(),
+            overlay=self.overlay,
+            lenses=self.lenses,
+            highlight=self.highlighted,
+        )
         resized = False
         glide: list[tuple] = []  # (item, opacity, scale) to reach
         for mid, look in self.looks.nodes.items():

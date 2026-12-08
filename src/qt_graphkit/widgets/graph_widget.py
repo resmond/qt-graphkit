@@ -20,8 +20,9 @@ status line). A result that arrives after ``set_source`` is dropped.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from graphkit_core.model import Graph, Subgraph, TypeRegistry
 from graphkit_core.node_text import MAX_LINES, NodeText, NoText, TextProvider, TextState
@@ -95,6 +96,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.sync = ViewSync(self.graph, types, animate_ms=GLIDE_MS)
         self.explorer: Explorer | None = None
         self.properties = PropertyPanel()
+        self.properties.overlay_of = self.overlay_of
         self.status = QtWidgets.QLabel("no source")
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
@@ -324,6 +326,28 @@ class GraphWidget(QtWidgets.QWidget):
         if fetch and bound is not None and bound.selection is not None:
             self.load((), named=bound.selection.query, params=dict(bound.selection.args))
         return self.sync.set_perspective(bound)
+
+    # ---- lenses (D26) ------------------------------------------------------------------
+    def set_overlay(self, values: Mapping[str, Mapping[str, Any]] | None) -> None:
+        """Show overlay values on nodes (node id -> values; None clears): rules, cards and the
+        property panel see them, the source and the model graph never do."""
+        self.sync.set_overlay(values)
+        self.properties.show_node(self.properties.node)
+
+    def overlay_of(self, node_id: str) -> dict[str, Any]:
+        return dict(self.sync.overlay.get(node_id, {}))
+
+    def set_highlight(self, node_ids: Iterable[str]) -> None:
+        self.sync.set_highlight(node_ids)
+
+    def set_lens_members(self, find: Callable[[tuple[str, ...]], Mapping[str, Any]] | None) -> None:
+        """How the members of named lenses are found (lens names -> member ids), for
+        perspective rules that match ``lens = "..."``."""
+        self.sync.lens_members = find
+        self.sync.refresh_lenses()
+
+    def refresh_lenses(self) -> None:
+        self.sync.refresh_lenses()
 
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view (none given: everything shown)."""

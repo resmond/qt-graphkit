@@ -11,6 +11,7 @@
     gk.trail.describe(); gk.back(2)               # the steps so far; undo two
     gk.save("calls into DocumentObject", tags=["test-bed"])   # needs gk.perspectives
     gk.show_text("Function:...")                  # its source in a read-only viewer beside it
+    gk.overlay(values); gk.highlight(*ids)        # results on nodes, a lens marked (D26)
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -160,6 +161,24 @@ class Graphkit:
 
     def layout(self) -> None:
         self.widget.layout_graph()
+
+    # ---- lenses (D26) ------------------------------------------------------------------
+    def overlay(self, values: Mapping[str, Mapping[str, Any]] | None) -> None:
+        """Show values on nodes that are not theirs (node id -> values, e.g. a results
+        collection's answers named by job; None clears). Rules, cards, the property panel
+        and the ``node`` tool see them; the source and the model graph never do."""
+        self.widget.set_overlay(values)
+
+    def overlay_of(self, node_id: str) -> dict[str, Any]:
+        return self.widget.overlay_of(node_id)
+
+    def highlight(self, *node_ids: str) -> None:
+        """Draw these nodes highlighted (none: no highlight)."""
+        self.widget.set_highlight(node_ids)
+
+    def lens_members(self, find: Callable[[tuple[str, ...]], Mapping[str, Any]] | None) -> None:
+        """How the host finds named lenses' members, for rules matching ``lens = "..."``."""
+        self.widget.set_lens_members(find)
 
     def frame(self, *node_ids: str) -> None:
         """Fit these nodes in the view (none: everything shown)."""

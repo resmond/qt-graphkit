@@ -295,3 +295,49 @@ def test_nodes_glide_when_the_perspective_changes(graph, qtbot):
     qtbot.waitUntil(lambda: sync._slide.state() == sync._slide.State.Stopped, timeout=2000)
     x, _ = centre(exec_.view)
     assert x == pytest.approx(sync.looks.nodes["exec"].position[0])
+
+
+# ---- lenses (D26): an overlay, lens membership in rules, a highlight -----------------------
+LENSED = {
+    "name": "lensed",
+    "rules": [
+        {"match": {"lens": "mutators"}, "color": "#c33"},
+        {
+            "match": {"where": {"job.directness": "direct"}},
+            "form": "card",
+            "fields": ["job.directness"],
+        },
+    ],
+}
+
+
+def test_overlay_lenses_and_highlight(graph, qtbot):
+    gk = Graphkit(source=InMemorySource(graph, name="demo"), types=TYPES)
+    qtbot.addWidget(gk.widget)
+    gk.show("pad", depth=1)
+    asked = []
+
+    def find(names):
+        asked.append(names)
+        return {"mutators": {"exec"}}
+
+    gk.lens_members(find)
+    gk.use(parse(LENSED))
+    assert asked[-1] == ("mutators",)
+    assert gk.looks.nodes["exec"].color == "#c33" and gk.looks.nodes["pad"].color == "#3a7"
+    gk.overlay({"pad": {"job.directness": "direct", "job.stale": True}})
+    assert gk.looks.nodes["pad"].lines == ("job.directness: direct",)
+    assert "job.directness" not in gk.graph.nodes["pad"].properties  # never the node's own
+    assert gk.overlay_of("pad")["job.stale"] is True
+    gk.select("pad")
+    rows = dict(gk.widget.properties.rows())
+    assert rows["job.directness"] == "direct" and rows["file"] == "FeaturePad.h"
+    r = gk.widget.properties.row_of("job.directness")
+    cell = gk.widget.properties.item(r, 1)
+    assert cell.font().italic() and "stale" in cell.toolTip()
+    assert not gk.widget.properties.editable("job.directness")
+    gk.highlight("extrude")
+    assert gk.looks.nodes["extrude"].border_color == "#ffb000"
+    gk.highlight()
+    gk.overlay(None)
+    assert gk.looks.nodes["extrude"].border_color is None and gk.looks.nodes["pad"].form == "name"
