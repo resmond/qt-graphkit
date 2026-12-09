@@ -77,7 +77,7 @@ FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
 # the view to fit them), then the new nodes fade in where they belong.
-PHASE_MS = (1500, 1500, 1500)  # out, move, in: each step's length (ViewSync.phase_ms)
+PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.phase_ms)
 LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
