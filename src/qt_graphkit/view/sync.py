@@ -53,6 +53,7 @@ from graphkit_core.perspective import (
     Label,
     Looks,
     Perspective,
+    ViewSettings,
     detail_lines,
     end_on_opacity,
     foreshortening,
@@ -195,6 +196,7 @@ class ViewSync:
         # Few nodes with room to spare show their properties (no perspective only).
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
+        self.layer_gap, self.node_gap = LAYER_GAP, NODE_GAP
         self._rolled_out = False
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
@@ -538,6 +540,22 @@ class ViewSync:
             except RuntimeError:
                 pass
         self._revealing = {}
+
+    @property
+    def settings(self) -> ViewSettings:
+        """The view's own settings (D31, D32): change steps, layered gaps, roll-out policy."""
+        return ViewSettings(self.phase_ms, self.layer_gap, self.node_gap, self.detail or Detail())
+
+    def set_settings(self, settings: ViewSettings) -> None:
+        """Use ``settings`` from now on; the layout and the roll-out follow at once."""
+        if settings == self.settings:
+            return
+        self.phase_ms = tuple(settings.phase_ms)
+        self.layer_gap, self.node_gap = settings.layer_gap, settings.node_gap
+        if self.detail is not None:
+            self.detail = settings.detail
+        self.restyle()
+        self.layout(glide=True)
 
     def settle(self) -> None:
         """Finish any transition at once (tests, screenshots)."""
@@ -972,8 +990,8 @@ class ViewSync:
             items,
             edges,
             size=lambda mid: (items[mid].width, items[mid].height),
-            layer_gap=LAYER_GAP,
-            node_gap=NODE_GAP,
+            layer_gap=self.layer_gap,
+            node_gap=self.node_gap,
             aspect=room_w / room_h if self.node_graph.viewer().isVisible() else None,
         )
         return items, nodes, positions

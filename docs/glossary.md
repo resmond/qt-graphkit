@@ -87,8 +87,8 @@ When a new term is agreed, add it here.
 | **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
-| **workings graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph | D32 (proposed) |
-| **workings window** | A floating window showing a workings graph, which can be moved to another screen. | inspector | D32 (proposed) |
-| **tuning** | One change to the app's state made in a workings window, checked by the core and logged in the trail. | tweak | D32 (proposed) |
-| **tuning set** | A named, saved collection of tunings. | preset | D32 (proposed) |
-| **view script** | Python run against `gk`, from the console or a file. | macro | D32 (proposed) |
+| **workings graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph | D32 |
+| **workings window** | A floating window showing a workings graph, which can be moved to another screen. | inspector | D32 |
+| **tuning** | One change to the app's state made in a workings window, checked by the core and logged in the trail. | tweak | D32 |
+| **tuning set** | A named, saved collection of tunings. | preset | D32 |
+| **view script** | Python run against `gk`, from the console or a file. | macro | D32 |

@@ -41,6 +41,7 @@ from graphkit_core.perspective import (
     to_dict,
 )
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
+from graphkit_core.workings import Tuning, TuningStore, Why, Workings, tune
 
 from qt_graphkit.widgets import GraphWidget
 
@@ -57,6 +58,8 @@ class Graphkit:
         self.widget = widget if widget is not None else GraphWidget(types=types, limit=limit)
         self.trail = Trail()
         self.perspectives: PerspectiveStore | None = None  # where save() writes; set by a host
+        self.tuning_sets: TuningStore | None = None  # where save_tunings() writes (D32)
+        self.tunings: list[Tuning] = []  # made since the last save_tunings / clear
         self._replaying = False
         if source is not None:
             self.open(source)
@@ -261,6 +264,53 @@ class Graphkit:
         if turned:
             self._record("pivot", yaw=yaw, pitch=pitch)
         return turned
+
+    # ---- workings: the view's own state, tuned (D32) ------------------------------------
+    @property
+    def workings(self) -> Workings:
+        """What a workings window shows and tunes: the perspective in use (dict form, with the
+        camera where the view is turned) and the view's settings."""
+        p = self.perspective
+        snap = to_dict(p, self.camera) if p is not None else None
+        return Workings(snap, self.widget.sync.settings)
+
+    def tune(self, path: str, value: Any) -> Tuning:
+        """Set one value of the workings (``pose.gap``, ``rules[2].opacity``,
+        ``selection.args.members``, ``view.steps.move``), checked whole; the view follows at
+        once and the change is a step of the trail. Raises TuningError saying what is allowed."""
+        new, tuning = tune(self.workings, path, value)
+        if path.startswith("view."):
+            self.widget.sync.set_settings(new.settings)
+        else:  # a changed argument runs the query again; anything else restyles what is shown
+            fetch = path.startswith("selection.")
+            self.widget.set_perspective(parse(new.perspective), fetch=fetch)
+        self.tunings.append(tuning)
+        self._record("tune", path=path, before=tuning.before, after=tuning.after)
+        return tuning
+
+    def why(self, node_id: str) -> Why | None:
+        """How a shown node got its look: the rules that matched, its tier, its port, its form."""
+        node = self.graph.nodes.get(node_id)
+        if node is None:
+            return None
+        sync = self.widget.sync
+        rolled = sync._rolled_out and sync.perspective is None
+        look = sync.looks.nodes.get(node_id) if sync.looks is not None else None
+        if look is None:
+            return Why(node_id, node.label, rolled_out=rolled)
+        form = "card" if rolled else look.form
+        return Why(
+            node_id, node.label, look.rules, look.tier, look.distance, look.port, form, rolled
+        )
+
+    def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path:
+        """Keep the tunings made so far, and the state they reached, as a named tuning set in
+        ``gk.tuning_sets``; returns its file. The list starts again empty."""
+        if self.tuning_sets is None:
+            raise RuntimeError("gk.tuning_sets is not set: no place to save tuning sets")
+        path = self.tuning_sets.save(name, self.tunings, self.workings, description, overwrite)
+        self.tunings = []
+        return path
 
     # ---- the trail ---------------------------------------------------------------------
     def back(self, steps: int = 1) -> Perspective | None:

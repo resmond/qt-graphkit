@@ -754,10 +754,10 @@ at a readable floor, so the view zooms out rather than shrink them.
   measure, then lay out. Nodes stand apart by the widest and tallest node plus `clear`, a new
   pose key. On a pose at the bottom, the focus's name goes below its slot names.
 
-## D32. Workings windows: the view's own state as an editable graph (proposed) — 2026-12-09
+## D32. Workings windows: the view's own state as an editable graph — 2026-12-09
 
-**Status.** Proposed; not built. The first slice starts after the views of D29–D31 have been
-used.
+**Status.** Accepted 2026-12-09, when the reviewer asked to start; slice 1 (the presentation
+chain) built the same day. Slices 2 and 3 wait on its use.
 
 **Context.** Tuning a view now takes four slow steps: say in a chat what should change, edit
 code, restart and look, then report what happened. Most of these changes are values the core
