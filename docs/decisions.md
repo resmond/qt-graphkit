@@ -712,3 +712,37 @@ threading and flow control, communication) are part of the experiment.
   node vertical.
 - Next, once these have been used: a graph of the current presentation choices (query, lens,
   pose, rules), to change them and watch the view, then save the result as a pattern.
+
+## D31. A change in three steps; layout for the room; detail for the room (experimental) — 2026-12-09
+
+**Context.** After D30 the reviewer asked for wider gaps between nodes, a layout that uses the
+room the view has, and the transition of a graph viewer they built in about 2015 in HTML5 and
+TypeScript. In that viewer, a change ran in steps: nodes leaving went away quickly; the focus
+and the nodes that stayed moved to their new places; then the new nodes, already measured and
+placed while hidden, faded in. Nodes in both results never disappeared. They also asked for a
+policy: few nodes with room to spare show more (properties, labelled ports), and many nodes stay
+at a readable floor, so the view zooms out rather than shrink them.
+
+**Decision.**
+- **qt-graphkit, `ViewSync`:** a change runs in three steps.
+  1. Out, 140 ms: removed nodes and pipes fade, then are deleted. Until then they are ghosts,
+     renamed so a node drawn again under the same id is a new one.
+  2. Move, 500 ms: the nodes that stay glide to their places. With `auto_fit` (on in
+     `GraphWidget`) the view moves with them, scale and centre together, to fit the result.
+  3. In, 220 ms: new nodes and pipes, drawn at opacity 0 at their final places, fade in.
+  - `settle()` ends every step at once (tests, scripts). With `animate_ms` 0 there are no steps.
+  - `GraphWidget.fit_after_next_load` is gone: every change now ends fitted.
+- **graphkit-core:**
+  - `layered_layout(..., aspect=)`. A layer longer than the room's shape allows wraps into
+    columns, and the layout tries the row counts that suit the room's width-to-height ratio.
+  - `perspective.detail`: `Detail` and `rolled_out()`. Without a perspective, when the layout
+    would fit at 1.3 times or larger and at most 24 nodes are shown, nodes become cards with
+    their first properties. They go back to names below 0.9 times; the gap between the two
+    scales stops the view from switching back and forth. Names are the floor.
+- Gaps between layers and between nodes are wider (170 and 44).
+
+**Consequences.**
+- NodeGraphQt allowed all of it: each item has its own opacity, and a delete can wait.
+- Labelled ports as a roll-out are not done yet. Perspectives keep their own spacing and do not
+  roll out.
+- The camera and the nodes move as one, so a delayed frame of the result is no longer needed.

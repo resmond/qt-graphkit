@@ -85,3 +85,5 @@ When a new term is agreed, add it here.
 | **mapping** | The file that says how a source's records become nodes and edges. | | D13 |
 | **node text** | Read-only text belonging to a node (a function's source at the graph's revision, a node's configuration lines, a property table), shown as Markdown. | | plan, text viewers |
 | **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |
+| **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
+| **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
