@@ -753,3 +753,84 @@ at a readable floor, so the view zooms out rather than shrink them.
 - A pose is composed from the nodes' drawn sizes, in the order the earlier viewer used: draw,
   measure, then lay out. Nodes stand apart by the widest and tallest node plus `clear`, a new
   pose key. On a pose at the bottom, the focus's name goes below its slot names.
+
+## D32. Workings windows: the view's own state as an editable graph (proposed) — 2026-12-09
+
+**Status.** Proposed; not built. The first slice starts after the views of D29–D31 have been
+used.
+
+**Context.** Tuning a view now takes four slow steps: say in a chat what should change, edit
+code, restart and look, then report what happened. Most of these changes are values the core
+already holds as checked objects:
+- a named query's parameter set;
+- a perspective's rules and interest tiers;
+- a pose's spacing and `clear`;
+- the roll-out policy (`Detail`);
+- the change steps' lengths.
+
+The reviewer wants this state drawn with the view's own means, in floating windows that can sit
+on a second monitor, and edited there through guided controls, live. Each change should be
+logged, and named collections of changes kept. A chat then works from that log rather than from
+descriptions.
+
+**Proposal.**
+- **Terms.**
+  - A **workings graph** is the app's own state as a graph.
+  - A **workings window** is a floating, top-level window that shows one workings graph.
+  - A **tuning** is one change to that state made in a workings window.
+  - A **tuning set** is a named, saved collection of tunings.
+  - A **view script** is Python run against `gk` (console or file); there was no term before.
+- **The systems a workings graph can show**, in the order they act:
+  1. the named query and its parameter set, and the derived graph it gives;
+  2. the mapping, from records to nodes and edges;
+  3. lenses;
+  4. the perspective: rules, interest tiers, forms, and then a pose, nest or arrangement;
+  5. roll-out, change steps and camera;
+  6. the tool surface, and view scripts.
+- **graphkit-core** builds the workings graph from the state objects (`to_dict`, the parsers'
+  ranges and choices), with no UI toolkit.
+  - A tuning is an operation: target, key, before, after.
+  - A tuning goes through the same parser as a perspective file, so a guided control cannot
+    make invalid state. Ranges become sliders, choices become buttons.
+  - Each tuning is a trail step. A tuning set is saved as ordinary perspective or
+    parameter-set files, with the trail steps beside them.
+- **Explanation.** With a node selected in the main view, the workings graph marks what decided
+  its look:
+  - the rules that matched it;
+  - its interest tier;
+  - the port it stands under;
+  - whether it was rolled out.
+
+  The core records this while resolving (a "why" per node), so the window only shows it.
+- **qt-graphkit** offers a workings window as a top-level window with its own `GraphWidget`, fed
+  by an in-memory source of the workings graph.
+  - The window's own state is never in its graph, so it does not feed back on itself.
+  - Edits use the existing overlays (action ring, cards).
+- **The host** opens and closes workings windows and remembers each one's place and screen.
+
+**Order of slices.**
+1. **The presentation chain.** One workings window shows the current view's chain, from
+   parameter set to change steps, as cards with the values in effect.
+   - The values can be edited within the parsers' ranges and are applied live.
+   - Each edit is logged in the trail.
+   - "Save tuning set" keeps the result.
+   - The explanation of a selected node is part of this slice.
+2. **Cypher as a graph.**
+   - MATCH patterns are drawn as nodes and relationships; WHERE conditions are attached to what
+     they test; parameters are inputs.
+   - The query text stays the source of truth: an edit rewrites only the span it came from, so
+     comments and layout survive.
+   - The parser covers the subset the named queries use first; the openCypher grammar later, if
+     needed.
+3. **Tool surface and view scripts.**
+   - The registry and profile are shown as nodes.
+   - View scripts are shown and can be run. They are not edited through guided controls, which
+     cannot make code safe.
+
+**Consequences.**
+- An agent can read the workings graph through the view tool surface, and a tuning proposed by
+  an agent is the same operation as one made in the window, so approval has one shape.
+- Tuning sets and the trail give code sessions a precise record of what was changed by hand
+  and how often. Repeated tunings become defaults or code.
+- Risk: scope. Each slice must be usable on its own, and the second and third wait on the use
+  of the first.
