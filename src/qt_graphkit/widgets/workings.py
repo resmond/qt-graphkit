@@ -1,15 +1,22 @@
-"""A workings window: the main view's own state as a graph, tuned live (decision D32).
+"""A workings window: the main view's own state as a graph, tuned live (decisions D32, D33).
 
     window = WorkingsWindow(gk)     # gk: the Graphkit of the main view
     window.show()                   # a top-level window: move it to another screen
 
 It shows graphkit-core's workings graph of ``gk`` (the presentation chain from the query to
 the change steps, the perspective's rules, and a Why for the node selected in the main view)
-in its own ``GraphWidget``, as cards. Selecting a part lists what it offers to tune beside the
-graph, as controls built from the core's fields: a spin box and a slider for a number, buttons
-for a choice, a check box, a colour, a line of text. A change goes through ``gk.tune``: checked
-by the core, applied to the main view at once, and recorded in ``gk.trail``; a refused value
-says why under the controls. ``Save tuning set…`` keeps what was tuned (``gk.save_tunings``).
+in its own ``GraphWidget``, as cards. Selecting a card opens its controls **inside the card**
+and moves the view to it: a spin box and a slider for a number, buttons for a choice, a check
+box, a colour wheel over the palette (named colours and roles), a line of text. A rule's card
+lists the channels it sets, each with × to take it away, and offers the others under *Add*.
+Around the selected card stand **guideposts**: the ways on (the stage before and after, the
+rules, what a Why names) and quick settings where a few choices say most (a rule's emphasis,
+the face of a pose, the pace of the change steps).
+
+A change goes through ``gk.tune``: checked by the core, applied to the main view at once, and
+recorded in ``gk.trail``; a refused value says why inside the card. ``Save tuning set…`` keeps
+what was tuned (``gk.save_tunings``). Escape, or a click on the empty canvas, closes the card
+and shows the whole chain again.
 
 The window follows the main view (each trail step, each selection) and never shows its own
 state, so it does not feed back on itself.
@@ -23,20 +30,24 @@ from typing import Any, Protocol
 
 from graphkit_core.model import Graph
 from graphkit_core.perspective import Detail, Trail
+from graphkit_core.perspective.palette import palette
 from graphkit_core.workings import (
     TYPES,
     Field,
+    Guidepost,
     Tuning,
     TuningError,
     TuningStore,
     Why,
     Workings,
     fields,
+    guideposts,
     parse_input,
     workings_graph,
 )
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.color_wheel import ColorWheel
 from qt_graphkit.widgets.graph_widget import GraphWidget
 
 
@@ -62,20 +73,35 @@ class Tunable(Protocol):
 
 APPLY_AFTER_MS = 250  # a control held still this long applies its value
 STEPS_MS = (250, 400, 250)  # the window's own change steps: quick, it is a tool
+LOOK_MS = 350  # the view's move to the card being edited
 SLIDER_STEPS = 1000
-SIDE_WIDTH = 380  # the controls' column: room for a spin box, a slider and four choices
+EDITOR_WIDTH = 360  # the controls inside a card, at least
+EDITOR_STYLE = """
+QWidget#workings-editor { background: transparent; color: #e8e8e8; }
+QLabel { color: #e8e8e8; background: transparent; }
+QLabel#error { color: #ff8a7a; }
+QLabel#add { color: #9aa4ae; }
+QToolButton { color: #e8e8e8; background: #2b2f35; border: 1px solid #50565e;
+              border-radius: 4px; padding: 1px 5px; }
+QToolButton:checked { background: #c9962a; color: #111; border-color: #c9962a; }
+QToolButton#remove { background: transparent; border: none; color: #9aa4ae; }
+QToolButton#add-channel { background: transparent; border: 1px dashed #6a727c; color: #c8cdd2; }
+QSpinBox, QDoubleSpinBox, QLineEdit { background: #1f2226; color: #e8e8e8;
+              border: 1px solid #50565e; border-radius: 3px; }
+QCheckBox { color: #e8e8e8; background: transparent; }
+"""
 
 
 def sync_graph(target: Graph, new: Graph) -> None:
-    """Make ``target`` hold what ``new`` holds, as one change: nodes in both stay (and glide),
-    the others leave or arrive."""
+    """Make ``target`` hold what ``new`` holds, as one change: nodes in both stay (renamed and
+    restyled in place, so a card being edited keeps its controls), the others leave or come."""
     with target.batch():
         for eid, e in list(target.edges.items()):
             if new.edges.get(eid) != e:
                 target.remove_edge(eid)
         for nid, n in list(target.nodes.items()):
             m = new.nodes.get(nid)
-            if m is None or (m.type, m.label) != (n.type, n.label):
+            if m is None or m.type != n.type:
                 target.remove_node(nid)
         for nid, n in new.nodes.items():
             if target.nodes.get(nid) != n:
@@ -85,10 +111,20 @@ def sync_graph(target: Graph, new: Graph) -> None:
                 target.add_edge(e)
 
 
+def _quiet(widget: QtWidgets.QWidget, setter: Callable[[Any], None], value: Any) -> None:
+    widget.blockSignals(True)
+    try:
+        setter(value)
+    finally:
+        widget.blockSignals(False)
+
+
 class FieldEditor(QtWidgets.QWidget):
-    """One field as a control; ``changed(path, value)`` once the user settles on a value."""
+    """One field as a control; ``changed(path, value)`` once the user settles on a value
+    (None: take a rule's channel away)."""
 
     changed = QtCore.Signal(str, object)
+    failed = QtCore.Signal(str)
 
     def __init__(self, f: Field, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -98,6 +134,7 @@ class FieldEditor(QtWidgets.QWidget):
         self._pending: Any = None
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
         self.set_value: Callable[[Any], None]
         if f.kind in ("number", "whole"):
             self._number(row, f)
@@ -108,11 +145,20 @@ class FieldEditor(QtWidgets.QWidget):
             box.setChecked(bool(f.value))
             box.toggled.connect(lambda v: self._now(bool(v)))
             row.addWidget(box)
+            row.addStretch(1)
             self.set_value = lambda v: _quiet(box, box.setChecked, bool(v))
         elif f.kind == "color":
             self._color(row, f)
         else:
             self._text(row, f)
+        if f.path.startswith("rules["):  # a rule's channel can be taken away
+            remove = QtWidgets.QToolButton()
+            remove.setObjectName("remove")
+            remove.setText("×")
+            remove.setToolTip(f"take {f.label} away from this rule")
+            remove.clicked.connect(lambda: self._now(None))
+            row.addWidget(remove)
+            self.remove = remove
         if f.help:
             self.setToolTip(f.help)
 
@@ -178,26 +224,31 @@ class FieldEditor(QtWidgets.QWidget):
         self.set_value = show
 
     def _color(self, row: QtWidgets.QHBoxLayout, f: Field) -> None:
-        swatch = QtWidgets.QPushButton()
-        swatch.setFixedWidth(36)
-        line = QtWidgets.QLineEdit()
+        swatch = QtWidgets.QToolButton()
+        swatch.setFixedSize(34, 20)
+        name = QtWidgets.QLabel()
 
         def show(v: Any) -> None:
-            _quiet(line, line.setText, str(v or ""))
-            swatch.setStyleSheet(f"background: {v};" if v else "")
+            self.field_value = v
+            hexa = palette().hex_of(v) if isinstance(v, str) else None
+            swatch.setStyleSheet(
+                f"QToolButton {{ background: {hexa}; border: 1px solid #111; border-radius: 4px; }}"
+                if hexa
+                else ""
+            )
+            name.setText(str(v or "—"))
 
         def pick() -> None:
-            c = QtWidgets.QColorDialog.getColor(QtGui.QColor(line.text() or "#888888"), self)
-            if c.isValid():
-                show(c.name())
-                self._now(c.name())
+            self.wheel = ColorWheel(palette(), self.field_value)
+            self.wheel.chosen.connect(lambda value: (show(value), self._now(value)))
+            self.wheel.pop_at(QtGui.QCursor.pos())
 
         swatch.clicked.connect(pick)
-        line.returnPressed.connect(lambda: self._now(line.text().strip()))
+        swatch.setToolTip("pick from the palette: a named colour, or a role")
         row.addWidget(swatch)
-        row.addWidget(line, 1)
+        row.addWidget(name, 1)
         show(f.value)
-        self.line = line
+        self.swatch, self.name, self.pick = swatch, name, pick
         self.set_value = show
 
     def _text(self, row: QtWidgets.QHBoxLayout, f: Field) -> None:
@@ -211,7 +262,7 @@ class FieldEditor(QtWidgets.QWidget):
             try:
                 self._now(parse_input(self.field, line.text()))
             except TuningError as exc:
-                self.window_error(str(exc))
+                self.failed.emit(str(exc))
 
         line.returnPressed.connect(done)
         row.addWidget(line, 1)
@@ -220,11 +271,6 @@ class FieldEditor(QtWidgets.QWidget):
         self.set_value = show
 
     # ---- emitting --------------------------------------------------------------------------
-    def window_error(self, text: str) -> None:
-        panel = self.parent()
-        if isinstance(panel, TuningPanel):
-            panel.show_error(text)
-
     def _later(self, value: Any) -> None:
         self._pending = value
         self._timer.start()
@@ -238,66 +284,97 @@ class FieldEditor(QtWidgets.QWidget):
         self.changed.emit(self.field.path, self._pending)
 
 
-def _quiet(widget: QtWidgets.QWidget, setter: Callable[[Any], None], value: Any) -> None:
-    widget.blockSignals(True)
-    try:
-        setter(value)
-    finally:
-        widget.blockSignals(False)
-
-
-class TuningPanel(QtWidgets.QWidget):
-    """The fields of one part of the workings graph, as controls."""
+class NodeEditor(QtWidgets.QWidget):
+    """The controls of one part of the workings graph, drawn inside its card: a row per value
+    it has, the rule channels it could add as ``+`` buttons, and why a value was refused."""
 
     changed = QtCore.Signal(str, object)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
-        self.title = QtWidgets.QLabel("Select a stage or a rule to tune it")
-        self.title.setWordWrap(True)
-        font = self.title.font()
-        font.setBold(True)
-        self.title.setFont(font)
+        self.setObjectName("workings-editor")
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet(EDITOR_STYLE)
+        self.setMinimumWidth(EDITOR_WIDTH)
         self.form = QtWidgets.QFormLayout()
+        self.form.setContentsMargins(0, 4, 0, 0)
+        self.form.setVerticalSpacing(4)
+        self.add_label = QtWidgets.QLabel("Add:")
+        self.add_label.setObjectName("add")
+        self.add_box = QtWidgets.QWidget()
+        self.add_row = QtWidgets.QGridLayout(self.add_box)
+        self.add_row.setContentsMargins(0, 0, 0, 0)
+        self.add_row.setSpacing(4)
         self.error = QtWidgets.QLabel()
+        self.error.setObjectName("error")
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color: #d0453a;")
         self.error.hide()
         lay = QtWidgets.QVBoxLayout(self)
-        lay.addWidget(self.title)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
         lay.addLayout(self.form)
+        lay.addWidget(self.add_label)
+        lay.addWidget(self.add_box)
         lay.addWidget(self.error)
-        lay.addStretch(1)
         self.editors: dict[str, FieldEditor] = {}
+        self.adders: dict[str, QtWidgets.QToolButton] = {}
         self.part: str | None = None
 
-    def show_fields(self, part: str | None, title: str, items: list[Field]) -> None:
-        """Show ``items`` for ``part``; the same fields again only update their values, so a
-        control being dragged is not rebuilt under the cursor."""
-        same = part == self.part and [f.path for f in items] == list(self.editors)
-        if same:
-            for f in items:
+    def show_fields(self, part: str, items: list[Field]) -> bool:
+        """Show ``items``; True when the controls were rebuilt (the card changes size). The
+        same fields again only take their new values, so a control being dragged stays."""
+        on = [f for f in items if f.set]
+        off = [f for f in items if not f.set]
+        if (
+            part == self.part
+            and [f.path for f in on] == list(self.editors)
+            and [f.path for f in off] == list(self.adders)
+        ):
+            for f in on:
                 self.editors[f.path].field = f
                 self.editors[f.path].set_value(f.value)
-            return
+            return False
         self.part = part
         while self.form.rowCount():
             self.form.removeRow(0)
-        self.editors = {}
-        self.title.setText(title if items else f"{title}\n(nothing to tune here)")
-        for f in items:
+        while self.add_row.count():
+            w = self.add_row.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        self.editors, self.adders = {}, {}
+        for f in on:
             ed = FieldEditor(f, self)
             ed.changed.connect(self.changed)
+            ed.failed.connect(self.show_error)
             label = QtWidgets.QLabel(f.label)
             if f.help:
                 label.setToolTip(f.help)
             self.form.addRow(label, ed)
             self.editors[f.path] = ed
+        for i, f in enumerate(off):
+            b = QtWidgets.QToolButton()
+            b.setObjectName("add-channel")
+            b.setText(f"+ {f.label}")
+            b.setToolTip(f"set {f.label} for the nodes this rule matches")
+            b.clicked.connect(lambda _=False, f=f: self.changed.emit(f.path, f.value))
+            self.add_row.addWidget(b, i // 3, i % 3)
+            self.adders[f.path] = b
+        self.add_label.setVisible(bool(off))
+        self.add_box.setVisible(bool(off))
+        if not items:
+            self.form.addRow(QtWidgets.QLabel("nothing to tune here"))
         self.show_error("")
+        return True
+
+    def settle(self) -> None:
+        """Lay the controls out now, so the card can take their size."""
+        self.layout().activate()
+        self.adjustSize()
 
     def show_error(self, text: str) -> None:
         self.error.setText(text)
         self.error.setVisible(bool(text))
+        self.settle()
 
 
 class WorkingsWindow(QtWidgets.QWidget):
@@ -313,74 +390,137 @@ class WorkingsWindow(QtWidgets.QWidget):
         sync = self.view.sync
         sync.detail = Detail(0.01, 0.01, 1000, 12)  # always cards: the values are the point
         sync.phase_ms = STEPS_MS
-        sync.proxy_below = 0.0  # small cards keep their text: the values are what it shows
-        self.panel = TuningPanel()
-        self.panel.changed.connect(self.apply)
+        sync.proxy_below = 0.0  # small cards keep their text
+        sync.auto_fit = False  # the window decides: the card being edited, or everything
+        self.editor: NodeEditor | None = None
+        self.editing: str | None = None
+        self._posts: dict[str, Guidepost] = {}
         self.count = QtWidgets.QLabel()
         self.save_button = QtWidgets.QPushButton("Save tuning set…")
         self.save_button.clicked.connect(self.save)
-        side = QtWidgets.QWidget()
-        side_lay = QtWidgets.QVBoxLayout(side)
-        side_lay.setContentsMargins(0, 0, 0, 0)
-        scroll = QtWidgets.QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self.panel)
-        side_lay.addWidget(scroll, 1)
         bar = QtWidgets.QHBoxLayout()
+        bar.setContentsMargins(8, 2, 8, 4)
         bar.addWidget(self.count, 1)
         bar.addWidget(self.save_button)
-        side_lay.addLayout(bar)
-        split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
-        split.addWidget(self.view)
-        split.addWidget(side)
-        split.setStretchFactor(0, 3)
-        split.setStretchFactor(1, 1)
-        side.setMinimumWidth(SIDE_WIDTH)
-        split.setSizes([1100 - SIDE_WIDTH, SIDE_WIDTH])
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(split)
+        lay.setSpacing(0)
+        lay.addWidget(self.view, 1)
+        lay.addLayout(bar)
         self.resize(1100, 650)
-        self.view.selection_changed.connect(lambda _ids: self._show_part())
+        self.view.set_action_provider(self._guideposts)
+        self.view.action_chosen.connect(self._on_guidepost)
+        self.view.selection_changed.connect(lambda _ids: self._edit_selected())
+        QtGui.QShortcut(QtGui.QKeySequence("Escape"), self, activated=lambda: self.view.select([]))
         self._unsubscribe = [
             gk.trail.subscribe(lambda _step: self.refresh()),
             gk.on_selection(lambda _ids: self.refresh()),
         ]
         self.refresh()
+        QtCore.QTimer.singleShot(0, lambda: self.view.sync.look_at((), 0))
 
     # ---- following the main view -----------------------------------------------------------
+    def _why(self) -> Why | None:
+        chosen = self.gk.selected
+        return self.gk.why(chosen[0]) if chosen else None
+
     def refresh(self) -> None:
-        """Draw the main view's workings as they are now."""
+        """Draw the main view's workings as they are now; an open card takes the new values."""
         gk = self.gk
-        chosen = gk.selected
-        why = gk.why(chosen[0]) if chosen else None
-        new = workings_graph(gk.workings, why, shown=len(gk.graph))
+        new = workings_graph(gk.workings, self._why(), shown=len(gk.graph))
         sync_graph(self.view.graph, new)
-        matched = [e.target for e in new.edges.values() if e.type == "MATCHED"]
-        self.view.set_highlight(matched)
+        self.view.set_highlight([e.target for e in new.edges.values() if e.type == "MATCHED"])
         n = len(gk.tunings)
         self.count.setText(f"{n} tuning{'s' if n != 1 else ''} not saved" if n else "")
         self.save_button.setEnabled(bool(n) and gk.tuning_sets is not None)
-        self._show_part()
+        if self.editing is not None:
+            if self.editing in self.view.graph:
+                self._fill(self.editing)
+            else:
+                self.view.select([])
+        self.view.set_action_provider(self._guideposts)  # offer the guideposts afresh
 
-    def _show_part(self) -> None:
+    # ---- the card being edited -------------------------------------------------------------
+    def _item(self, part: str | None):
+        scene = self.view.sync._scene.get(part) if part else None
+        return scene.view if scene is not None else None
+
+    def _edit_selected(self) -> None:
         ids = self.view.selected_ids()
-        part = ids[0] if ids else None
-        if part is None or part not in self.view.graph:
-            self.panel.show_fields(None, "Select a stage or a rule to tune it", [])
+        part = ids[0] if len(ids) == 1 and ids[0] in self.view.graph else None
+        if part == self.editing:
             return
-        node = self.view.graph.node(part)
-        self.panel.show_fields(part, node.label, fields(self.gk.workings, part))
+        old = self._item(self.editing)
+        if old is not None:
+            old.set_editor(None)  # the old card shows its values again
+        self.editor, self.editing = None, part
+        if part is not None:
+            self.editor = NodeEditor()
+            self.editor.changed.connect(self.apply)
+            self._fill(part, opened=True)
+        self._relayout()
+
+    def _fill(self, part: str, opened: bool = False) -> None:
+        if self.editor is None:
+            return
+        items = fields(self.gk.workings, part)
+        rebuilt = self.editor.show_fields(part, items)
+        item = self._item(part)
+        if item is None:
+            return
+        if opened:
+            self.editor.settle()
+            item.set_editor(self.editor)
+        elif rebuilt:
+            QtCore.QTimer.singleShot(0, self, lambda: self._refit(part))
+
+    def _refit(self, part: str) -> None:
+        """After a rebuild (once the old controls are gone): the card takes the new size."""
+        item = self._item(part)
+        if self.editor is None or item is None or part != self.editing:
+            return
+        self.editor.settle()
+        item.refit_editor()
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Make room for the card's new size, then move the view to it (or to all)."""
+        sync = self.view.sync
+        sync.layout(glide=True)
+        wait = sync.phase_ms[1] + 30 if sync.animate_ms > 0 else 0
+        part = self.editing
+        QtCore.QTimer.singleShot(wait, self, lambda: sync.look_at([part] if part else (), LOOK_MS))
+
+    # ---- guideposts --------------------------------------------------------------------------
+    def _guideposts(self, part: str) -> list[tuple[str, str, str, bool]]:
+        posts = guideposts(self.gk.workings, part, self._why())
+        self._posts = {g.key: g for g in posts}
+        return [(g.key, g.label, g.tip, g.enabled) for g in posts]
+
+    def _on_guidepost(self, _part: str, key: str) -> None:
+        g = self._posts.get(key)
+        if g is None:
+            return
+        if g.select is not None:
+            self.view.select([g.select])
+        elif g.path is not None:
+            self.apply(g.path, g.value)
 
     # ---- tuning ----------------------------------------------------------------------------
     def apply(self, path: str, value: Any) -> None:
         try:
             self.gk.tune(path, value)
         except TuningError as exc:
-            self.panel.show_error(str(exc))
-            self._show_part()  # back to the value in effect
+            if self.editor is not None:
+                self.editor.show_error(str(exc))
+                if self.editing is not None:
+                    self._fill(self.editing)  # back to the values in effect
+                    item = self._item(self.editing)
+                    if item is not None:
+                        item.refit_editor()
             return
-        self.panel.show_error("")
+        if self.editor is not None:
+            self.editor.show_error("")
 
     def save(self) -> None:
         name, ok = QtWidgets.QInputDialog.getText(self, "Save tuning set", "Name:")
@@ -389,9 +529,8 @@ class WorkingsWindow(QtWidgets.QWidget):
         try:
             path = self.gk.save_tunings(name.strip())
         except (FileExistsError, RuntimeError, ValueError, OSError) as exc:
-            self.panel.show_error(str(exc))
+            self.count.setText(str(exc))
             return
-        self.panel.show_error("")
         self.count.setText(f"saved: {path.name}")
         self.save_button.setEnabled(False)
 

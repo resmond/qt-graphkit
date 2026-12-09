@@ -198,6 +198,7 @@ class ViewSync:
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
         self.layer_gap, self.node_gap = LAYER_GAP, NODE_GAP
+        self._look: QtCore.QVariantAnimation | None = None  # look_at's move
         # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
         self.proxy_below = PROXY_BELOW
         self._rolled_out = False
@@ -784,6 +785,7 @@ class ViewSync:
             resized |= scene.view.set_form(form, lines)
             resized |= scene.view.set_shape(look.width, look.height, look.ports, look.port_at)
             scene.view.set_depth(look.depth)
+            resized |= scene.view.set_emphasis(look.emphasis) and look.emphasis == "bold"
             scale = look.scale * self._proj_scale.get(mid, 1.0)
             if scene.view in self._hidden:  # fades in later, to this opacity
                 self._hidden[scene.view] = look.opacity
@@ -928,6 +930,42 @@ class ViewSync:
         if rect.isEmpty():
             return False
         self._view_at(*self._fit_target(rect, margin, bottom))
+        return True
+
+    def look_at(self, node_ids: Iterable[str] = (), ms: int = 400) -> bool:
+        """Move the view, over ``ms``, to fit these nodes (none given, or none shown: all), no
+        closer than ``FIT_MAX_SCALE``; False when there is nothing to look at."""
+        views = [self._scene[i].view for i in node_ids if i in self._scene]
+        rect = QtCore.QRectF()
+        for v in views:
+            rect = rect.united(v.sceneBoundingRect())
+        if rect.isEmpty():
+            rect = self._shown_rect()
+        if rect.isEmpty():
+            return False
+        if self._look is not None:
+            self._look.stop()
+        viewer = self.node_graph.viewer()
+        s0 = viewer.transform().m11() or 1.0
+        c0 = viewer.mapToScene(viewer.viewport().rect().center())
+        s1, c1 = self._fit_target(rect)
+        if ms <= 0 or self.animate_ms <= 0:
+            self._view_at(s1, c1)
+            return True
+        self._look = anim = QtCore.QVariantAnimation()
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(ms)
+        anim.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+
+        def step(t: float) -> None:
+            try:
+                self._view_at(s0 * (s1 / s0) ** t, c0 + (c1 - c0) * t)
+            except RuntimeError:  # the viewer is gone
+                anim.stop()
+
+        anim.valueChanged.connect(lambda t: step(float(t)))
+        anim.start()
         return True
 
     @staticmethod
@@ -1110,6 +1148,7 @@ class ViewSync:
             self._slide_wait,
             self._out_anim,
             self._in_anim,
+            self._look,
         ):
             if anim is not None:
                 anim.stop()

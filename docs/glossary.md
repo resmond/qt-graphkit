@@ -92,3 +92,8 @@ When a new term is agreed, add it here.
 | **tuning** | One change to the app's state made in a workings window, checked by the core and logged in the trail. | tweak | D32 |
 | **tuning set** | A named, saved collection of tunings. | preset | D32 |
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
+| **palette** | The finite list of named colours a perspective's colour channels choose from, each with aliases for its roles. | colour scheme | D33 |
+| **swatch** | One colour of the palette: a name, a colour value and its roles. | | D33 |
+| **role** | An alias of a swatch that says what a colour is for ("2nd level - key"); a rule that names a role follows the palette. | theme colour | D33 |
+| **emphasis** | How a node stands out besides colour: strong border, halo, dashed border, bold name. | highlight (a different thing) | D33 |
+| **guidepost** | A button around the selected card of a workings window: a way on to another part, or a quick setting. | | D33 |

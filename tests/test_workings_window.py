@@ -1,12 +1,14 @@
-"""The workings window (D32): the main view's state as a graph, tuned live (offscreen)."""
+"""The workings window (D32, D33): the main view's state as a graph, tuned in its cards."""
 
 import pytest
 from graphkit_core.model import Edge, Graph, Node
 from graphkit_core.sources import InMemorySource
 from graphkit_core.workings import TuningStore
 
+from qt_graphkit._qt import QtCore
 from qt_graphkit.api import Graphkit
 from qt_graphkit.widgets import WorkingsWindow
+from qt_graphkit.widgets.color_wheel import ColorWheel
 from qt_graphkit.widgets.workings import APPLY_AFTER_MS
 
 POSE = {
@@ -37,51 +39,92 @@ def gk(qapp):
 @pytest.fixture
 def window(gk, qtbot):
     w = WorkingsWindow(gk)
+    w.view.sync.animate_ms = 0
     qtbot.addWidget(w)
     yield w
 
 
-def test_it_shows_the_chain_and_offers_a_parts_fields(window):
+def card(window, part):
+    window.view.select([part])
+    return window.editor
+
+
+def test_selecting_a_card_opens_its_controls_inside_it(window):
     g = window.view.graph
     for part in ("stage:query", "stage:rules", "rule:0", "rule:1", "stage:shape", "stage:steps"):
         assert part in g
-    assert g.node("stage:shape").label == "Pose: gui on the top"
-    window.view.select(["stage:shape"])
-    assert "pose.gap" in window.panel.editors and "pose.face" in window.panel.editors
-    assert window.panel.editors["pose.gap"].spin.value() == 200
+    item = window.view.sync.scene_node("stage:shape").view
+    before = item.height
+    ed = card(window, "stage:shape")
+    assert item.editor is not None and item.editor.widget() is ed  # inside the node
+    assert item.height > before
+    assert "pose.gap" in ed.editors and ed.editors["pose.gap"].spin.value() == 200
+    window.view.select([])
+    assert item.editor is None and window.editor is None
 
 
 def test_a_control_tunes_the_main_view_and_the_trail_records_it(window, gk, qtbot):
-    window.view.select(["stage:shape"])
-    gap = window.panel.editors["pose.gap"]
+    ed = card(window, "stage:shape")
+    gap = ed.editors["pose.gap"]
     gap.spin.setValue(320)
     qtbot.waitUntil(lambda: gk.perspective.pose.gap == 320, timeout=APPLY_AFTER_MS * 8)
     step = gk.trail.steps[-1]
     assert step.op == "tune" and step.args == {"path": "pose.gap", "before": 200.0, "after": 320}
-    assert [t.path for t in gk.tunings] == ["pose.gap"]
-    assert window.panel.editors["pose.gap"] is gap  # not rebuilt under the cursor
-    window.panel.editors["pose.face"].buttons["left"].click()
+    assert window.editor.editors["pose.gap"] is gap  # not rebuilt under the cursor
+    ed.editors["pose.face"].buttons["left"].click()
     assert gk.perspective.pose.face == "left"
     gk.back()  # a tuning is undone like any step
     assert gk.perspective.pose.face == "top" and gk.perspective.pose.gap == 320
 
 
-def test_a_refused_value_says_why(window, gk):
-    window.view.select(["stage:shape"])
+def test_a_refused_value_says_why_inside_the_card(window, gk):
+    ed = card(window, "stage:shape")
     window.apply("pose.gap", 5)
-    assert window.panel.error.isVisibleTo(window.panel)
-    assert "pose.gap" in window.panel.error.text()
+    assert ed.error.isVisibleTo(ed) and "pose.gap" in ed.error.text()
     assert gk.perspective.pose.gap == 200 and gk.tunings == []
 
 
-def test_rules_and_view_settings_are_tuned_too(window, gk):
-    window.view.select(["rule:0"])
-    assert set(window.panel.editors) == {"rules[0].form", "rules[0].opacity"}
-    window.panel.editors["rules[0].form"].buttons["card"].click()
-    assert gk.perspective.rules[0].set["form"] == "card"
-    window.view.select(["stage:steps"])
-    window.apply("view.steps.move", 600)
-    assert gk.widget.sync.phase_ms == (1000, 600, 1000)
+def test_a_rules_channels_are_added_and_taken_away(window, gk):
+    ed = card(window, "rule:0")
+    assert set(ed.editors) == {"rules[0].form", "rules[0].opacity"}
+    assert "rules[0].emphasis" in ed.adders and "rules[0].color" in ed.adders
+    ed.adders["rules[0].emphasis"].click()  # added, at its starting value
+    assert gk.perspective.rules[0].set["emphasis"] == "strong"
+    ed = window.editor
+    assert "rules[0].emphasis" in ed.editors
+    ed.editors["rules[0].emphasis"].buttons["halo"].click()
+    assert gk.perspective.rules[0].set["emphasis"] == "halo"
+    assert gk.widget.sync.scene_node("a").view.graphkit_emphasis == "halo"  # the main view
+    window.editor.editors["rules[0].opacity"].remove.click()
+    assert "opacity" not in gk.perspective.rules[0].set
+
+
+def test_colours_come_from_the_palette_wheel(window, gk, qtbot):
+    ed = card(window, "rule:1")
+    colour = ed.editors["rules[1].color"]
+    colour.pick()
+    wheel = colour.wheel
+    assert isinstance(wheel, ColorWheel) and wheel.isVisible()
+    spot = wheel.spot_of("azure").toPoint()
+    qtbot.mouseClick(wheel, QtCore.Qt.MouseButton.LeftButton, pos=spot)
+    assert gk.perspective.rules[1].set["color"] == "azure"
+    assert gk.looks.nodes["gui"].color == "#3d6c9e"
+    colour = window.editor.editors["rules[1].color"]
+    colour.pick()
+    colour.wheel.role_buttons["1st level - key"].click()  # a role, not a colour
+    assert gk.perspective.rules[1].set["color"] == "1st level - key"
+
+
+def test_guideposts_lead_on_and_set_quickly(window, gk):
+    card(window, "rule:0")
+    posts = dict((label, key) for key, label, _tip, _on in window._guideposts("rule:0"))
+    window._on_guidepost("rule:0", posts["Halo"])
+    assert gk.perspective.rules[0].set["emphasis"] == "halo"
+    window._on_guidepost("rule:0", posts["#1 →"])
+    assert window.editing == "rule:1"
+    shape = dict((label, key) for key, label, _tip, _on in window._guideposts("stage:shape"))
+    window._on_guidepost("stage:shape", shape["Focus left"])
+    assert gk.perspective.pose.face == "left"
 
 
 def test_a_selected_node_says_why_it_looks_so(window, gk):

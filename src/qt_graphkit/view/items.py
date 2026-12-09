@@ -8,7 +8,7 @@ survive NodeGraphQt's hover and selection resets.
 
 from __future__ import annotations
 
-from qt_graphkit._qt import QtCore, QtGui
+from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 
 DOT = 18.0  # diameter of a node drawn as a dot
@@ -23,6 +23,7 @@ PIPE_STYLE = {
 PIPE_COLOR = tuple(_Pipe.COLOR.value)
 VERTICAL = NodeGraphQt.constants.LayoutDirectionEnum.VERTICAL.value
 SLOT_LABEL_PAD = 4.0
+HALO = 7.0  # how far a halo reaches beyond the node
 
 
 Z_NODE = NodeGraphQt.constants.Z_VAL_NODE
@@ -59,6 +60,87 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_slots: tuple[str, ...] = ()  # a posed focus's ports, in slot order on its face
     graphkit_slot_at: tuple[float, ...] = ()  # where each stands along the face, 0 to 1
     text_panel = None  # a TextPanel when the node's text is shown inside it
+    graphkit_emphasis: str = "none"  # strong, halo, dashed, bold (D33)
+    editor = None  # a QGraphicsProxyWidget: controls drawn inside the node (D33)
+
+    # ---- emphasis (D33) ------------------------------------------------------------------
+    def set_emphasis(self, emphasis: str) -> bool:
+        """Stand out besides colour: "strong" (a heavy border), "halo" (a glow around the
+        node), "dashed" (a dashed border), "bold" (a bold name), "none"; True if changed."""
+        if emphasis == self.graphkit_emphasis:
+            return False
+        self.prepareGeometryChange()  # a halo reaches beyond the node
+        self.graphkit_emphasis = emphasis
+        font = self._text_item.font()
+        if font.bold() != (emphasis == "bold"):
+            font.setBold(emphasis == "bold")
+            self._text_item.setFont(font)
+            self.draw_node()
+        self.update()
+        return True
+
+    _base_rect = False  # True while NodeGraphQt paints: it draws its body over boundingRect()
+
+    def boundingRect(self):  # noqa: N802 - Qt's name
+        rect = super().boundingRect()
+        if self.graphkit_emphasis == "halo" and not self._base_rect:
+            return rect.adjusted(-HALO, -HALO, HALO, HALO)
+        return rect
+
+    def _paint_emphasis(self, painter: QtGui.QPainter, behind: bool) -> None:
+        e = self.graphkit_emphasis
+        if e not in ("strong", "halo", "dashed") or (e == "halo") != behind:
+            return
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+        rect = QtCore.QRectF(0.0, 0.0, self._width, self._height)
+        color = QtGui.QColor(*self.border_color[:3])
+        if e == "halo":
+            for k, alpha in ((HALO, 40), (HALO * 0.6, 70), (HALO * 0.3, 110)):
+                c = QtGui.QColor(color)
+                c.setAlpha(alpha)
+                painter.setPen(QtGui.QPen(c, k))
+                painter.drawRoundedRect(rect.adjusted(-k / 2, -k / 2, k / 2, k / 2), 6, 6)
+        else:
+            pen = QtGui.QPen(color, 3.5 if e == "strong" else 2.0)
+            if e == "dashed":
+                pen.setStyle(QtCore.Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 4, 4)
+        painter.restore()
+
+    # ---- controls inside the node (D33) --------------------------------------------------
+    def set_editor(self, widget: QtWidgets.QWidget | None) -> None:
+        """Show ``widget`` inside the node, below its name, in place of its lines (None: take
+        it away). The node grows to hold it; the widget gets the mouse and the keyboard."""
+        if self.editor is not None:
+            old = self.editor
+            self.editor = None
+            w = old.widget()
+            if w is not None:
+                old.setWidget(None)
+                w.deleteLater()
+            if old.scene() is not None:
+                old.scene().removeItem(old)
+        if widget is not None:
+            proxy = QtWidgets.QGraphicsProxyWidget(self)
+            proxy.setWidget(widget)
+            proxy.setZValue(5)
+            self.editor = proxy
+        self.prepareGeometryChange()
+        self.draw_node()
+
+    def _editor_size(self) -> tuple[float, float]:
+        if self.editor is None or self.editor.widget() is None:
+            return 0.0, 0.0
+        hint = self.editor.widget().sizeHint()
+        return float(hint.width()), float(hint.height())
+
+    def refit_editor(self) -> None:
+        """The editor's content changed size: grow or shrink the node to it."""
+        self.prepareGeometryChange()
+        self.draw_node()
 
     # ---- depth -------------------------------------------------------------------------
     def set_depth(self, depth: float, view: float | None = None) -> None:
@@ -202,6 +284,13 @@ class GraphkitNodeItem(_NodeItem):
     def draw_node(self):
         super().draw_node()  # sizes, then shows the port labels again
         self._show_parts()
+        if self.editor is not None:
+            ew, eh = self._editor_size()
+            self.editor.setGeometry(
+                QtCore.QRectF(
+                    LINE_PAD, self._height - eh - LINE_PAD, self._width - 2 * LINE_PAD, eh
+                )
+            )
 
     def _show_parts(self) -> None:
         """What a form shows: a dot has no title, icon or port labels, and its ports are
@@ -240,7 +329,9 @@ class GraphkitNodeItem(_NodeItem):
             h = max(h, self._text_item.boundingRect().height() + 22)
             if self.graphkit_slots:
                 h += QtGui.QFontMetricsF(self._line_font()).height() + SLOT_LABEL_PAD
-        lw, lh = self._lines_size()
+        lw, lh = self._lines_size() if self.editor is None else self._editor_size()
+        if self.editor is not None:
+            lw, lh = lw + 2 * LINE_PAD, lh + LINE_PAD
         w, h = max(w, lw), h + lh
         want_w, want_h = self.graphkit_size
         w, h = max(w, want_w or 0.0), max(h, want_h or 0.0)
@@ -276,14 +367,20 @@ class GraphkitNodeItem(_NodeItem):
         if self.graphkit_form == "dot":
             self._paint_dot(painter)
             return
-        super().paint(painter, option, widget)
+        self._paint_emphasis(painter, behind=True)
+        self._base_rect = True
+        try:
+            super().paint(painter, option, widget)
+        finally:
+            self._base_rect = False
+        self._paint_emphasis(painter, behind=False)
         if self._proxy_mode:
             return
         panel_h = 0.0
         if self.text_panel is not None:
             panel_h = self.text_panel.size()[1] + LINE_PAD
             self.text_panel.paint(painter, self._width, self._height, self.text_color)
-        if self.graphkit_lines:
+        if self.graphkit_lines and self.editor is None:
             self._paint_lines(painter, panel_h)
         if self.graphkit_slots:
             self._paint_slots(painter)

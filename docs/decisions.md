@@ -855,3 +855,58 @@ descriptions.
   - editing a rule's match;
   - loading a tuning set back from the window (the core can read one);
   - parameters of a bound perspective, which are shown with the query's arguments.
+
+## D33. Editing inside the cards; a palette with roles; emphasis; guideposts — 2026-12-09
+
+**Context.** After using the first workings window (D32), the reviewer asked for four things:
+- the editing done inside the cards themselves, not in a column beside the graph;
+- colours chosen from a colour wheel over a finite list of named colours. Each colour has
+  aliases for the roles it plays ("1st level - key", "2nd level - key", filled in over time),
+  as a first, small step towards themes;
+- several kinds of emphasis besides colour (a strong border and others);
+- floating buttons around the selected card as guideposts, where they help.
+
+**Decision.**
+- **graphkit-core:**
+  - `perspective.palette`: `Palette` of `Swatch`es (name, colour, aliases).
+    - Colour channels take a `#hex`, a swatch's name or an alias. These are resolved when a
+      perspective is resolved, so moving a role to another swatch moves every rule that names
+      it.
+    - The default palette has 16 colours around the wheel and 5 neutrals, with first roles:
+      1st, 2nd and 3rd level key, context, background and highlight.
+    - `use_palette` and `load_palette` let a host use its own palette.
+  - A node channel **emphasis**: `strong` (a heavy border), `halo` (a glow around the node),
+    `dashed` (a dashed border), `bold` (a bold name), or `none`.
+  - Workings:
+    - A rule's card offers every channel of its kind (`Field.set` says which it sets). A tuning
+      to None takes a channel away, but the last one stays.
+    - `view.<section>` takes a whole section at once (a preset).
+    - **Guideposts** (`guideposts`) are of two kinds:
+      - ways on: the stage before and after, the rules, and what a Why names;
+      - quick settings: a rule's emphasis, the face of a pose, and the pace of the change
+        steps.
+- **qt-graphkit:**
+  - `GraphkitNodeItem.set_editor` puts a widget inside a node, in place of its lines, and the
+    node grows to hold it. Clicks and keys reach it through the graph view.
+  - The workings window opens the selected card's controls inside the card, lays the chain
+    out again to make room, and moves the view to the card. Escape closes the card.
+  - Inside a card:
+    - the channels a rule sets are listed, each with × to take it away;
+    - the channels it could set are offered under *Add*.
+  - `ColorWheel` is a popup with the palette's colours in hue order around a ring and the
+    neutrals in the middle. The colour pointed at shows its name and roles, and the roles are
+    chips below the wheel. A click chooses a name or a role, never an arbitrary colour.
+  - Guideposts stand around the selected card in the action ring of D30.
+  - `ViewSync.look_at` is an animated move of the view to some nodes.
+  - Emphasis is drawn by the node item. A halo is drawn outside the node's body, which keeps
+    its own size.
+
+**Consequences.**
+- A rule that names a role follows the palette. Themes need only more roles and palettes, not
+  new channels.
+- A card being edited is large, so the view moves to it. The chain is seen whole again when the
+  card is closed.
+- Not yet:
+  - a palette file in the app;
+  - editing a rule's match;
+  - adding or removing rules.
