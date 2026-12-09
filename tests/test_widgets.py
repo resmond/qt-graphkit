@@ -488,3 +488,37 @@ def test_actions_around_the_selected_node_fade_with_the_cursor(widget, qtbot):
     qtbot.waitUntil(lambda: ring.opacity == 1.0, timeout=1000)
     widget.select([])
     assert ring.node_id is None and ring.buttons == []
+
+
+def test_fit_all_fills_the_view_with_a_margin(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    widget.load(["hub"])
+    view = widget.sync.node_graph.viewer()
+    view.scale(0.2, 0.2)  # far out, and off to one side
+    view.translate(4000, 3000)
+    assert widget.fit_all()
+    port = view.viewport().rect()
+    shown = QtCore.QRect()
+    for scene in widget.sync._scene.values():
+        shown = shown.united(view.mapFromScene(scene.view.sceneBoundingRect()).boundingRect())
+    margin = 24
+    assert port.adjusted(margin - 2, margin - 2, 2 - margin, 2 - margin).contains(shown)
+    # it fills the view one way: width or height, up to the margins
+    fills_w = shown.width() >= port.width() - 2 * margin - 4
+    fills_h = shown.height() >= port.height() - 2 * margin - 4
+    capped = abs(view.transform().m11() - 1.5) < 1e-6  # a few nodes: zoomed in no further
+    assert fills_w or fills_h or capped
+    assert abs(shown.center().x() - port.center().x()) < 3  # centred
+
+
+def test_a_load_after_fit_after_next_load_is_fitted(widget, qtbot, monkeypatch):
+    fits = []
+    monkeypatch.setattr(widget, "fit_all", lambda: fits.append(1) or True)
+    widget.fit_after_next_load()
+    widget.load(["hub"])
+    assert fits == [1]
+    qtbot.waitUntil(lambda: len(fits) == 2, timeout=2000)  # again once the glide is over
+    widget.load(["hub"])
+    qtbot.wait(700)
+    assert len(fits) == 2  # only the next load

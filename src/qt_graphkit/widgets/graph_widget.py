@@ -53,6 +53,7 @@ from qt_graphkit.widgets.overlays import (
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
+FIT_AFTER_MS = 3 * GLIDE_MS + 60  # a load's nodes have glided to their places by then
 
 
 def shown_text(n: int) -> str:
@@ -131,6 +132,7 @@ class GraphWidget(QtWidgets.QWidget):
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
         self._busy = False
+        self._fit_pending = False  # fit everything after the next load (fit_after_next_load)
         self._delivered.connect(self._deliver)
         self._changed.connect(self._follow, Qt.ConnectionType.QueuedConnection)
         self._unsubscribe = None
@@ -344,6 +346,10 @@ class GraphWidget(QtWidgets.QWidget):
 
     def _after_load(self, sub: Subgraph) -> None:
         self.status.setText(describe_load(sub, len(self.graph)))
+        if self._fit_pending:
+            self._fit_pending = False
+            self.fit_all()  # now, then again once the nodes have glided into place
+            QtCore.QTimer.singleShot(FIT_AFTER_MS, self, self.fit_all)
         self.loaded.emit(sub)
 
     def _after_expand(self, exp: Expansion) -> None:
@@ -511,8 +517,21 @@ class GraphWidget(QtWidgets.QWidget):
         return self.sync.on_node_menu(fill)
 
     def frame(self, node_ids: Iterable[str] = ()) -> None:
-        """Fit these nodes in the view (none given: everything shown)."""
-        self.sync.frame(node_ids)
+        """Fit these nodes in the view (none given: everything shown, as ``fit_all``)."""
+        if any(i in self.graph for i in node_ids):
+            self.sync.frame(node_ids)
+        else:
+            self.fit_all()
+
+    def fit_all(self) -> bool:
+        """Zoom and pan so that everything shown fills the view, a small margin from its
+        edges and clear of the button row along the bottom; False when nothing is shown."""
+        return self.sync.fit_all(bottom=self.choices.reserved())
+
+    def fit_after_next_load(self) -> None:
+        """Fit everything once the next load is shown and its nodes have glided into place
+        (a new source's starting view)."""
+        self._fit_pending = True
 
     def set_camera(self, camera: Camera) -> bool:
         """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""

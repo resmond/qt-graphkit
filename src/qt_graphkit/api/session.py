@@ -186,6 +186,12 @@ class Graphkit:
         self.widget.frame(node_ids)
         self._record("frame", node_ids=list(node_ids))
 
+    def fit_all(self) -> bool:
+        """Zoom and pan so that everything shown fills the view, with a small margin."""
+        fitted = self.widget.fit_all()
+        self._record("fit_all")
+        return fitted
+
     # ---- text viewers ------------------------------------------------------------------
     def text_state(self, node_id: str) -> TextState:
         return self.widget.text_state(node_id)

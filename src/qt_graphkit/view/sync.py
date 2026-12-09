@@ -69,6 +69,8 @@ LABEL_COLOR = (170, 170, 170)
 Z_LABEL = -10.0  # below pipes and nodes
 Z_BOX = -30.0  # containers below labels, the inner ones above the outer (D30)
 BOX_RADIUS = 10.0
+FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting it all
+FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
 
@@ -654,13 +656,41 @@ class ViewSync:
             self._glide = []
 
     def frame(self, node_ids: Iterable[str] = ()) -> None:
-        """Fit these nodes in the view; none given (or none shown): every node."""
+        """Fit these nodes in the view; none given (or none shown): fit everything."""
         views = [self._scene[i].view for i in node_ids if i in self._scene]
-        if not views:  # everything: the nodes and the containers round them
-            views = [scene.view for scene in self._scene.values()]
-            views += [item for item, _ in self._boxes]
         if views:
             self.node_graph.viewer().zoom_to_nodes(views)
+        else:
+            self.fit_all()
+
+    def fit_all(self, margin: int = FIT_MARGIN, bottom: int = 0) -> bool:
+        """Zoom and pan so that everything shown (nodes, text viewers, containers) fills the
+        view, ``margin`` px from each edge and ``bottom`` px more kept free at the bottom (a
+        row of buttons over it). Never zooms in past ``FIT_MAX_SCALE``. False when nothing is
+        shown."""
+        items = [scene.view for scene in self._scene.values()]
+        items += [viewer.view for viewer in self._viewers.values()]
+        items += [item for item, _ in self._boxes]
+        rect = QtCore.QRectF()
+        for item in items:
+            rect = rect.united(item.sceneBoundingRect())
+        if rect.isEmpty():
+            return False
+        viewer = self.node_graph.viewer()
+        port = viewer.viewport().rect()
+        room_w = max(port.width() - 2 * margin, 1)
+        room_h = max(port.height() - 2 * margin - bottom, 1)
+        scale = min(room_w / rect.width(), room_h / rect.height(), FIT_MAX_SCALE)
+        # the scene region the whole viewport shows, with the content centred in the room
+        w, h = port.width() / scale, port.height() / scale
+        left = rect.center().x() - w / 2
+        top = rect.center().y() - (margin + room_h / 2) / scale
+        region = QtCore.QRectF(left, top, w, h)
+        viewer._scene_range = region  # NodeGraphQt pans and zooms within this range
+        viewer.setSceneRect(region)
+        viewer.setTransform(QtGui.QTransform.fromScale(scale, scale))
+        viewer.centerOn(region.center())
+        return True
 
     @staticmethod
     def _pipe(out_port, in_port):
