@@ -57,6 +57,7 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_view_depth: float = 0.0  # 0 nearest the camera, 1 farthest (arranged views)
     graphkit_size: tuple[float | None, float | None] = (None, None)  # a pose's size (D30)
     graphkit_slots: tuple[str, ...] = ()  # a posed focus's ports, in slot order on its face
+    graphkit_slot_at: tuple[float, ...] = ()  # where each stands along the face, 0 to 1
     text_panel = None  # a TextPanel when the node's text is shown inside it
 
     # ---- depth -------------------------------------------------------------------------
@@ -96,16 +97,30 @@ class GraphkitNodeItem(_NodeItem):
         return self.layout_direction == VERTICAL
 
     def set_shape(
-        self, width: float | None, height: float | None, slots: tuple[str, ...] = ()
+        self,
+        width: float | None,
+        height: float | None,
+        slots: tuple[str, ...] = (),
+        at: tuple[float, ...] = (),
     ) -> bool:
-        """A size the layout asks for (None: the node's own) and the ports that stand at
-        equal slots along its face; True when the node was redrawn."""
-        if ((width, height), slots) == (self.graphkit_size, self.graphkit_slots):
+        """A size the layout asks for (None: the node's own), the ports that stand in slots
+        along its face and where (0 to 1; none: equal slots); True when it was redrawn."""
+        shape = ((width, height), slots, at)
+        if shape == (self.graphkit_size, self.graphkit_slots, self.graphkit_slot_at):
             return False
-        self.graphkit_size, self.graphkit_slots = (width, height), slots
+        self.graphkit_size, self.graphkit_slots, self.graphkit_slot_at = shape
         self.prepareGeometryChange()
         self.draw_node()
         return True
+
+    def align_label(self, h_offset=0.0, v_offset=0.0):
+        if not self.vertical:
+            super().align_label(h_offset, v_offset)
+            return
+        # NodeGraphQt puts a vertical node's name outside it, to the right: keep it inside,
+        # centred below the top edge, so nodes side by side do not cover each other's names
+        r = self._text_item.boundingRect()
+        self._text_item.setPos((self._width - r.width()) / 2, 10.0)
 
     def _slot_ports(self):
         """(port, its text item, slot index or None) for every port, outputs first."""
@@ -114,18 +129,25 @@ class GraphkitNodeItem(_NodeItem):
             for port, text in items.items():
                 yield port, text, index.get(port.name)
 
+    def _slot_centres(self) -> list[float]:
+        """Where each slot's port stands along the face, 0 to 1."""
+        n = len(self.graphkit_slots)
+        if len(self.graphkit_slot_at) == n:
+            return list(self.graphkit_slot_at)
+        return [(k + 0.5) / n for k in range(n)]
+
     def _align_slots(self) -> None:
         """Slotted ports at their slots' centres along the face; the others in a corner."""
-        n = len(self.graphkit_slots)
+        at = self._slot_centres()
         w, h = self._width, self._height
         for port, text, k in self._slot_ports():
             r = port.boundingRect()
             out = port in self._output_items
             if self.vertical:
-                x = (k + 0.5) * w / n if k is not None else (w - 8 if out else 8)
+                x = at[k] * w if k is not None else (w - 8 if out else 8)
                 port.setPos(x - r.width() / 2, port.y())
                 continue
-            y = (k + 0.5) * h / n if k is not None else h - 8
+            y = at[k] * h if k is not None else h - 8
             port.setPos(port.x(), y - r.height() / 2)
             t = text.boundingRect()
             tx = port.x() - t.width() + 2 if out else port.x() + r.width() - 2
@@ -134,17 +156,18 @@ class GraphkitNodeItem(_NodeItem):
     def _paint_slots(self, painter: QtGui.QPainter) -> None:
         """Faint dividers between the slots and, sideways (vertical layout), the slots' names
         on the face their ports stand on (NodeGraphQt hides port names there)."""
-        n = len(self.graphkit_slots)
+        at = self._slot_centres()
+        bounds = [0.0, *((a + b) / 2 for a, b in zip(at, at[1:], strict=False)), 1.0]
         painter.save()
         color = QtGui.QColor(*self.text_color)
         color.setAlpha(60)
         painter.setPen(QtGui.QPen(color, 1.0, QtCore.Qt.PenStyle.DashLine))
         w, h = self._width, self._height
-        for k in range(1, n):
+        for b in bounds[1:-1]:
             if self.vertical:
-                painter.drawLine(QtCore.QPointF(k * w / n, h * 0.45), QtCore.QPointF(k * w / n, h))
+                painter.drawLine(QtCore.QPointF(b * w, h * 0.45), QtCore.QPointF(b * w, h))
             else:
-                painter.drawLine(QtCore.QPointF(w * 0.4, k * h / n), QtCore.QPointF(w, k * h / n))
+                painter.drawLine(QtCore.QPointF(w * 0.4, b * h), QtCore.QPointF(w, b * h))
         if self.vertical:
             font = self._line_font()
             fm = QtGui.QFontMetricsF(font)
@@ -153,8 +176,9 @@ class GraphkitNodeItem(_NodeItem):
             on_bottom = any(p.name in self.graphkit_slots for p in self._output_items)
             y = h - SLOT_LABEL_PAD - fm.descent() - 6 if on_bottom else fm.ascent() + 10
             for k, name in enumerate(self.graphkit_slots):
-                text = fm.elidedText(name, QtCore.Qt.TextElideMode.ElideRight, w / n - 6)
-                cx = (k + 0.5) * w / n
+                room = (bounds[k + 1] - bounds[k]) * w - 6
+                text = fm.elidedText(name, QtCore.Qt.TextElideMode.ElideRight, room)
+                cx = at[k] * w
                 painter.drawText(QtCore.QPointF(cx - fm.horizontalAdvance(text) / 2, y), text)
         painter.restore()
 

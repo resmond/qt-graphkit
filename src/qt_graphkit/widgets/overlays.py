@@ -27,7 +27,6 @@ does not reach them, and they are drawn in the application's colours.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -437,9 +436,9 @@ class ActionRing(QtCore.QObject):
 
     ``locate(node_id)`` (set by the host) gives the node's rectangle in the viewport's
     coordinates, or None when it is not shown; the ring follows it as it moves (a glide). A
-    small node has its buttons on an ellipse around it, starting at the top; a wide one (a
-    posed focus) in a row above it, or below when there is no room above. Each button is a
-    child of the host, so clicks between them reach the graph.
+    small node has its buttons in columns either side of it (one side only near the view's
+    edge); a wide one (a posed focus) in a row above it, or below when there is no room above.
+    Each button is a child of the host, so clicks between them reach the graph.
     """
 
     chosen = Signal(str, str)  # node id, action name
@@ -554,16 +553,28 @@ class ActionRing(QtCore.QObject):
             for s in sizes:
                 corners.append(QtCore.QPoint(x, y))
                 x += s.width() + self.GAP
-        else:  # small: on an ellipse round it, from the top, clockwise
-            wide = max(s.width() for s in sizes)
-            a = node.width() / 2 + wide / 2 + self.GAP
-            b = node.height() / 2 + self.HEIGHT / 2 + self.GAP
-            c = node.center()
-            corners = []
-            for k, s in enumerate(sizes):
-                t = -math.pi / 2 + 2 * math.pi * k / len(sizes)
-                cx, cy = c.x() + a * math.cos(t), c.y() + b * math.sin(t)
-                corners.append(QtCore.QPoint(round(cx - s.width() / 2), round(cy - s.height() / 2)))
+        else:  # small: in columns either side of it, the first on the right
+            sides = []
+            room_right = port.right() - node.right() - MARGIN
+            room_left = node.left() - port.left() - MARGIN
+            wide = max(s.width() for s in sizes) + self.GAP
+            if room_right >= wide and room_left >= wide:
+                sides = ["right", "left"]
+            else:
+                sides = ["right"] if room_right >= room_left else ["left"]
+            columns: dict[str, list[int]] = {side: [] for side in sides}
+            for k in range(len(sizes)):
+                columns[sides[k % len(sides)]].append(k)
+            corners = [QtCore.QPoint()] * len(sizes)
+            step = self.HEIGHT + self.GAP // 2
+            for side, ks in columns.items():
+                y = node.center().y() - (len(ks) * step - self.GAP // 2) // 2
+                for k in ks:
+                    x = node.right() + self.GAP if side == "right" else node.left() - self.GAP
+                    if side == "left":
+                        x -= sizes[k].width()
+                    corners[k] = QtCore.QPoint(x, y)
+                    y += step
 
         def inside(at: QtCore.QPoint, s: QtCore.QSize) -> QtCore.QRect:
             x = min(max(at.x(), port.left() + MARGIN), port.right() - s.width() - MARGIN)

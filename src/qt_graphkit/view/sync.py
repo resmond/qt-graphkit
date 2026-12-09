@@ -155,6 +155,7 @@ class ViewSync:
         self._name_owner: dict[str, str] = {}  # name in the scene -> model node id
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
+        self._added_ports: dict[str, set[tuple[bool, str]]] = {}  # (is output, name) (D30)
         self._selection_listeners: list[Callable[[list[str]], None]] = []
         self.perspective: Perspective | None = None
         self.looks: Looks | None = None
@@ -269,7 +270,8 @@ class ViewSync:
             self._update_node(node)
         for edge in change.added_edges:
             self._add_edge(edge)
-        resized = self.restyle() if change else False
+        pruned = self._prune_ports()
+        resized = (self.restyle() or pruned) if change else False
         arranged = bool(change) and self.looks is not None and self.looks.arranged
         if (added or resized or arranged) and self.auto_layout:
             self.layout()  # whole graph: fast, and new nodes find their place among the old
@@ -596,7 +598,7 @@ class ViewSync:
                 if tuple(scene.get_property(key)) != tuple(want):
                     scene.set_property(key, want, push_undo=False)
             resized |= scene.view.set_form(look.form, look.lines)
-            resized |= scene.view.set_shape(look.width, look.height, look.ports)
+            resized |= scene.view.set_shape(look.width, look.height, look.ports, look.port_at)
             scene.view.set_depth(look.depth)
             glide.append((scene.view, look.opacity, look.scale * self._proj_scale.get(mid, 1.0)))
         drawn: dict[tuple, object] = {}
@@ -654,8 +656,9 @@ class ViewSync:
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view; none given (or none shown): every node."""
         views = [self._scene[i].view for i in node_ids if i in self._scene]
-        if not views:
+        if not views:  # everything: the nodes and the containers round them
             views = [scene.view for scene in self._scene.values()]
+            views += [item for item, _ in self._boxes]
         if views:
             self.node_graph.viewer().zoom_to_nodes(views)
 
@@ -858,6 +861,7 @@ class ViewSync:
             return
         self._release_name(node_id)
         self._defaults.pop(node_id, None)
+        self._added_ports.pop(node_id, None)
         self._model_of.pop(scene.id, None)
         self.node_graph.delete_node(scene, push_undo=False)
 
@@ -875,12 +879,38 @@ class ViewSync:
         in_name = edge.target_port or next(
             p.name for p in dt.ports if p.direction is PortDirection.IN
         )
-        # a port the type does not declare (a derived graph's category, D30) is added
+        # a port the type does not declare (a derived graph's category, D30) is added, and
+        # taken away again when its last edge goes (_prune_ports)
         if out_name not in src.outputs():
             src.add_output(out_name, multi_output=True)
+            self._added_ports.setdefault(edge.source, set()).add((True, out_name))
         if in_name not in dst.inputs():
             dst.add_input(in_name, multi_input=True)
+            self._added_ports.setdefault(edge.target, set()).add((False, in_name))
         return src.outputs()[out_name], dst.inputs()[in_name]
+
+    def _prune_ports(self) -> bool:
+        """Take away added ports no edge uses any more; True if a node lost one."""
+        used = {p for pair in self._pair_count for p in pair}
+        pruned = False
+        for mid, ports in list(self._added_ports.items()):
+            scene = self._scene.get(mid)
+            if scene is None:
+                del self._added_ports[mid]
+                continue
+            for out, name in list(ports):
+                port = (scene.outputs() if out else scene.inputs()).get(name)
+                if port is not None and port in used:
+                    continue
+                ports.discard((out, name))
+                if port is None:
+                    continue
+                for other in list(port.connected_ports()):  # (a text viewer's pipe)
+                    port.disconnect_from(other, push_undo=False, emit_signal=False)
+                scene.set_port_deletion_allowed(True)
+                (scene.delete_output if out else scene.delete_input)(port)
+                pruned = True
+        return pruned
 
     def _add_edge(self, edge: Edge) -> None:
         if edge.id in self._edge_ports:

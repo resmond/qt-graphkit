@@ -401,8 +401,8 @@ def test_a_pose_lays_out_vertically_with_the_focus_across_its_ports(uses):
     assert item.width >= looks.nodes["gui"].width
     ports = {p.name: p for p in item.outputs}
     xs = [ports[n].pos().x() + ports[n].boundingRect().width() / 2 for n in item.graphkit_slots]
-    for k, x in enumerate(xs):
-        assert abs(x - (k + 0.5) * item.width / 3) < 1  # each at its slot's centre
+    for x, at in zip(xs, looks.nodes["gui"].port_at, strict=True):
+        assert abs(x - at * item.width) < 1  # each at its slot's centre
     assert ports["Memory"].pos().y() > item.height / 2  # on the bottom face
     # the members stand below the focus, under their port's slot
     a, c = sync.scene_node("a").view, sync.scene_node("c").view
@@ -410,6 +410,9 @@ def test_a_pose_lays_out_vertically_with_the_focus_across_its_ports(uses):
     assert a.pos().x() < c.pos().x()
     sync.set_perspective(None)
     assert sync.node_graph.layout_direction() == 0 and item.graphkit_slots == ()
+    for i in ("ua", "ub"):  # the Memory port's last edges go: the port goes with them
+        uses.remove_edge(i)
+    assert "Memory" not in gui.outputs() and "Threads" in gui.outputs()
 
 
 NEST = {"name": "layers", "nest": {"by": ["kind"], "direction": ["row", "column"]}}
