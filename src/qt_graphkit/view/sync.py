@@ -78,6 +78,7 @@ FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
 # the view to fit them), then the new nodes fade in where they belong.
+PROXY_BELOW = 70.0  # NodeGraphQt's own threshold
 PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.phase_ms)
 LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
@@ -197,6 +198,8 @@ class ViewSync:
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
         self.layer_gap, self.node_gap = LAYER_GAP, NODE_GAP
+        # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
+        self.proxy_below = PROXY_BELOW
         self._rolled_out = False
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
@@ -1123,6 +1126,7 @@ class ViewSync:
         self._defaults[node.id] = {
             k: tuple(scene.get_property(k)) for k in ("color", "border_color", "text_color")
         }
+        scene.view._proxy_mode_threshold = self.proxy_below
         self._style(scene, t, node)
         for p in t.ports:
             if p.direction is PortDirection.IN:

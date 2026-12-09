@@ -63,6 +63,7 @@ class Tunable(Protocol):
 APPLY_AFTER_MS = 250  # a control held still this long applies its value
 STEPS_MS = (250, 400, 250)  # the window's own change steps: quick, it is a tool
 SLIDER_STEPS = 1000
+SIDE_WIDTH = 380  # the controls' column: room for a spin box, a slider and four choices
 
 
 def sync_graph(target: Graph, new: Graph) -> None:
@@ -312,6 +313,7 @@ class WorkingsWindow(QtWidgets.QWidget):
         sync = self.view.sync
         sync.detail = Detail(0.01, 0.01, 1000, 12)  # always cards: the values are the point
         sync.phase_ms = STEPS_MS
+        sync.proxy_below = 0.0  # small cards keep their text: the values are what it shows
         self.panel = TuningPanel()
         self.panel.changed.connect(self.apply)
         self.count = QtWidgets.QLabel()
@@ -333,6 +335,8 @@ class WorkingsWindow(QtWidgets.QWidget):
         split.addWidget(side)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
+        side.setMinimumWidth(SIDE_WIDTH)
+        split.setSizes([1100 - SIDE_WIDTH, SIDE_WIDTH])
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(split)
