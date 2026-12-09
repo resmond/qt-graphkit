@@ -18,6 +18,8 @@ does not reach them, and they are drawn in the application's colours.
   ``closable`` adds a close button (``closed``).
 - ``ButtonColumn``: medium buttons down the view's top right edge, each on its own (not a
   toolbar), that show and hide panels; a host greys out one that cannot be used now.
+- ``ButtonRow``: text buttons along the bottom edge, centred, one of them checked: choices a
+  host offers (a journey's guesses). The message bubble stands above it while it shows.
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ class MessageBubble(QtWidgets.QLabel):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click to dismiss")
         self.size_name = "compact"
+        self.bottom_inset = 0  # px kept free below it (a button row)
         self.set_size("compact")
         view.installEventFilter(self)
         self.hide()
@@ -96,7 +99,8 @@ class MessageBubble(QtWidgets.QLabel):
         port = _port(self, self.view)
         self.setMaximumWidth(max(int(port.width() * MESSAGE_WIDTH), 120))
         self.adjustSize()
-        self.move(port.left() + MARGIN, port.bottom() - self.height() - MARGIN + 1)
+        y = port.bottom() - self.bottom_inset - self.height() - MARGIN + 1
+        self.move(port.left() + MARGIN, y)
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
@@ -328,6 +332,90 @@ class ButtonColumn(QtWidgets.QWidget):
         self.column.activate()  # the buttons' places now, not at the next layout pass
         port = _port(self, self.view)
         self.move(port.right() - self.width() - MARGIN + 1, port.top() + MARGIN)
+        self.raise_()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if obj is self.view and event.type() in _VIEW_GEOMETRY:
+            # the viewport takes its new size after the view's resize event: place again then
+            QtCore.QTimer.singleShot(0, self, self.place)
+        return False
+
+
+class ButtonRow(QtWidgets.QWidget):
+    """Text buttons along the view's bottom edge, centred, a small gap between them; at most
+    one is checked. ``set_choices`` replaces them; ``chosen`` says which was pressed."""
+
+    chosen = Signal(str)
+    HEIGHT = 30  # px
+    GAP = 6  # px
+
+    def __init__(
+        self, view: QtWidgets.QAbstractScrollArea, host: QtWidgets.QWidget | None = None
+    ) -> None:
+        super().__init__(host or view)
+        self.view = view
+        self.buttons: dict[str, QtWidgets.QToolButton] = {}
+        self.setObjectName("choice-buttons")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet(
+            "QToolButton#choice-button { background: palette(button); color: palette(button-text);"
+            " border: 1px solid palette(mid); border-radius: 7px; padding: 0 10px; }"
+            " QToolButton#choice-button:hover { border-color: palette(highlight); }"
+            " QToolButton#choice-button:checked { background: palette(highlight);"
+            " color: palette(highlighted-text); border-color: palette(highlight); }"
+        )
+        self.row = QtWidgets.QHBoxLayout(self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(self.GAP)
+        self.group = QtWidgets.QButtonGroup(self)
+        self.group.setExclusive(True)
+        view.installEventFilter(self)
+        self.hide()
+
+    def set_choices(self, choices) -> None:
+        """``choices``: (name, text, tool tip) each, in order; none hides the row."""
+        for b in self.buttons.values():
+            self.group.removeButton(b)
+            self.row.removeWidget(b)
+            b.deleteLater()
+        self.buttons = {}
+        for name, text, tip in choices:
+            b = QtWidgets.QToolButton(self)
+            b.setObjectName("choice-button")
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setCheckable(True)
+            b.setFixedHeight(self.HEIGHT)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, n=name: self.chosen.emit(n))
+            self.group.addButton(b)
+            self.row.addWidget(b)
+            b.show()
+            self.buttons[name] = b
+        self.setVisible(bool(self.buttons))
+        self.place()
+
+    def check(self, name: str | None) -> None:
+        """Mark ``name`` as the current choice (None: none)."""
+        if name is None:
+            self.group.setExclusive(False)
+            for b in self.buttons.values():
+                b.setChecked(False)
+            self.group.setExclusive(True)
+        elif name in self.buttons:
+            self.buttons[name].setChecked(True)
+
+    def reserved(self) -> int:
+        """Height kept free above the view's bottom edge while the row shows."""
+        return self.HEIGHT + MARGIN if self.buttons else 0
+
+    def place(self) -> None:
+        self.adjustSize()
+        self.row.activate()
+        port = _port(self, self.view)
+        x = port.left() + max((port.width() - self.width()) // 2, MARGIN)
+        self.move(x, port.bottom() - self.height() - MARGIN + 1)
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override

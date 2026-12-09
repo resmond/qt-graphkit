@@ -636,3 +636,31 @@ used, and each panel shown as a card over the graph or docked, as properties are
 - Overlays place themselves again one event after the view is resized (the viewport takes its
   size after the view's resize event).
 
+
+## D29. Journeys and guesses: thought experiments shown from buttons (experimental) — 2026-12-09
+
+**Context.** The reviewer wants to explore how the view can reveal meaning, both to the person
+and to the chat session, through **journeys**: a starting view, then steps towards a purpose
+(`[x]`), such as understanding the render loop or finding where to add a capability. Open
+questions are explored by showing best guesses and discussing them. A journey's design is kept
+in qt-graphkit-app's `docs/journeys.md`, sorted three ways: context saved as parameters, new
+code, and what stays with the chat.
+
+**Decision.**
+- **graphkit-core:**
+  - A named query may return a **derived graph** (`returns = "graph"`): nodes and edges the
+    query computes, for example components and how often one includes another. A derived node
+    is its own model id, and has nothing stored to expand.
+  - The codegraph preset gains `components` (FreeCAD's components in layers).
+  - **Journey files** (`graphkit_core.journey`, experimental): guesses, each a best-guess answer
+    with the view that shows it. That view is a perspective and its parameters, the nodes
+    selected and the panels shown. Each guess also says what the chat would be told and what
+    is not built yet.
+- **qt-graphkit:** `ButtonRow` (`GraphWidget.set_choices`, `choices.chosen`, `choices.check`).
+  Text buttons along the view's bottom edge, centred, with one checked. The message bubble and
+  bottom cards stand above the row.
+- **The host** reads a journey and shows its guesses as choices. Pressing one shows its view and
+  a card with the guess.
+
+**Consequences.**
+- Neither the format nor the names are settled. Both change as the guesses are discussed.

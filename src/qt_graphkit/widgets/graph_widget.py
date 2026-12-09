@@ -42,7 +42,13 @@ from graphkit_core.sources import (
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
-from qt_graphkit.widgets.overlays import MARGIN, ButtonColumn, FloatingCard, MessageBubble
+from qt_graphkit.widgets.overlays import (
+    MARGIN,
+    ButtonColumn,
+    ButtonRow,
+    FloatingCard,
+    MessageBubble,
+)
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
@@ -110,6 +116,8 @@ class GraphWidget(QtWidgets.QWidget):
         self.properties_mode = "docked"
         # buttons down the top right edge that show a host's panels (D28)
         self.panel_buttons = ButtonColumn(view, host=self)
+        # choices along the bottom edge that a host offers (a journey's guesses; D29)
+        self.choices = ButtonRow(view, host=self)
         self.cards: list[FloatingCard] = []
         self.properties_card = self.add_card("Properties")
         self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
@@ -410,13 +418,25 @@ class GraphWidget(QtWidgets.QWidget):
         self._card_insets()
         return button
 
+    def set_choices(self, choices: Iterable[tuple[str, str, str]]) -> None:
+        """Buttons along the bottom edge: (name, text, tool tip) each; none removes them.
+        ``choices.chosen`` says which was pressed; ``choices.check`` marks the current one."""
+        self.choices.set_choices(list(choices))
+        self._card_insets()
+        self.status._place()
+        for card in self.cards:
+            if card.isVisible():
+                card.place()
+
     def _card_insets(self) -> None:
         column = self.panel_buttons
         right = column.sizeHint().width() + MARGIN if column.buttons else 0
+        row = self.choices.reserved()
         bottom = self.status.sizeHint().height() + MARGIN
+        self.status.bottom_inset = row
         for card in self.cards:
             card.right_inset = right
-            card.bottom_inset = bottom if card.anchor == "bottom-left" else 0
+            card.bottom_inset = row + (bottom if card.anchor == "bottom-left" else 0)
 
     def _fit_card(self) -> None:
         card = self.properties_card

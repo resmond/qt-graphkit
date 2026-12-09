@@ -411,3 +411,33 @@ def test_panel_buttons_down_the_right_edge_and_cards_in_their_corners(widget, qt
     controls = QtWidgets.QPushButton("Run")
     card.add_controls(controls, show_title=False)
     assert card.title_bar.isAncestorOf(controls) and card.title.isHidden()
+
+
+def test_choices_along_the_bottom_with_messages_and_cards_above(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    port = widget.sync.node_graph.viewer().viewport()
+    bottom = port.mapTo(widget, port.rect().bottomLeft()).y()
+    widget.set_choices([("a", "Overview", "The top"), ("b", "Qt in parts", "Qt split")])
+    row = widget.choices
+    a, b = row.buttons["a"], row.buttons["b"]
+    assert row.isVisible() and a.text() == "Overview" and a.isCheckable()
+    ga, gb = (QtCore.QRect(x.mapTo(widget, QtCore.QPoint(0, 0)), x.size()) for x in (a, b))
+    assert bottom - 30 < ga.bottom() <= bottom and 0 < gb.left() - ga.right() <= 10
+    centre = port.mapTo(widget, port.rect().center()).x()
+    assert abs((ga.left() + gb.right()) / 2 - centre) < 5  # centred
+    widget.status.setText("57 nodes shown")
+    assert widget.status.geometry().bottom() < ga.top()  # the message stands above the row
+    card = widget.add_card("Guess", anchor="bottom-left", closable=True)
+    card.show()
+    card.place()
+    assert card.geometry().bottom() < ga.top()
+    with qtbot.waitSignal(row.chosen) as sig:
+        b.click()
+    assert sig.args == ["b"] and b.isChecked()
+    row.check("a")
+    assert a.isChecked() and not b.isChecked()
+    row.check(None)
+    assert not a.isChecked() and not b.isChecked()
+    widget.set_choices([])
+    assert not row.isVisible() and row.reserved() == 0

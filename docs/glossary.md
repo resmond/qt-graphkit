@@ -68,6 +68,9 @@ When a new term is agreed, add it here.
 | **viewpoint** | A named orientation of the camera. | | D25 |
 | **pivot** | Orbiting the camera about its target. | rotate (alone) | D25 |
 | **resolved perspective** | The plain data a renderer draws: camera, each node's position and channels. | scene | D25 |
+| **journey** | A thought experiment kept so it can be shown again: a starting view, then steps towards a purpose (`[x]`). Experimental; the name may change. | | D29 |
+| **guess** | A best-guess answer to a journey's open question, with the view that shows it and what it would tell the chat. | | D29 |
+| **derived graph** | Nodes and edges a query computes (groupings, counts), not stored ones. | virtual nodes | D29 |
 
 ## The view
 
