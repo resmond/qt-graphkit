@@ -77,7 +77,7 @@ FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
 # the view to fit them), then the new nodes fade in where they belong.
-OUT_MS, MOVE_MS, IN_MS = 140, 500, 220
+PHASE_MS = (1500, 1500, 1500)  # out, move, in: each step's length (ViewSync.phase_ms)
 LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
@@ -194,6 +194,7 @@ class ViewSync:
         self.fit_bottom: Callable[[], int] = lambda: 0  # px kept free at the bottom
         # Few nodes with room to spare show their properties (no perspective only).
         self.detail: Detail | None = Detail()
+        self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
         self._rolled_out = False
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
@@ -471,11 +472,11 @@ class ViewSync:
         items = [g.view for g in self._ghosts]
         items += [p for p in (self._pipe(*ports) for ports in self._ghost_pipes) if p is not None]
         start = [(item, item.opacity()) for item in items]
-        self._out_until = time.monotonic() + OUT_MS / 1000
+        self._out_until = time.monotonic() + self.phase_ms[0] / 1000
         self._out_anim = anim = QtCore.QVariantAnimation()
         anim.setStartValue(1.0)
         anim.setEndValue(0.0)
-        anim.setDuration(OUT_MS)
+        anim.setDuration(self.phase_ms[0])
 
         def step(v) -> None:
             for item, op in start:
@@ -517,7 +518,7 @@ class ViewSync:
         self._in_anim = anim = QtCore.QVariantAnimation()
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setDuration(IN_MS)
+        anim.setDuration(self.phase_ms[2])
 
         def step(v) -> None:
             for item, op in list(self._revealing.items()):
@@ -726,9 +727,13 @@ class ViewSync:
             return dict(self.overlay.get(node_id[len(prefix) :], {}))
         return {}
 
-    def restyle(self) -> bool:
-        """Resolve the perspective again and draw it; True if a node changed size."""
+    def restyle(self, _again: bool = False) -> bool:
+        """Resolve the perspective again and draw it; True if a node changed size.
+
+        A pose is composed from the nodes' drawn sizes, so when drawing it changed a size,
+        it is composed once more from the new ones."""
         alias = self._keys() if self.overlay or self.lenses or self.highlighted else {}
+        posed = self.perspective is not None and self.perspective.pose is not None
         self.looks = resolve(
             self.perspective,
             self.graph,
@@ -737,6 +742,7 @@ class ViewSync:
             overlay={alias.get(k, k): v for k, v in self.overlay.items()},
             lenses={n: {alias.get(u, u) for u in m} for n, m in self.lenses.items()},
             highlight={alias.get(u, u) for u in self.highlighted},
+            size=self._drawn_size if posed else None,
         )
         resized = self._set_direction(self.looks.direction)
         glide: list[tuple] = []  # (item, opacity, scale) to reach
@@ -782,7 +788,13 @@ class ViewSync:
                     elif ports not in self._ghost_pipes:
                         glide.append((pipe, op, None))
         self._move_to(glide)
+        if resized and posed and not _again:
+            self.restyle(_again=True)
         return resized
+
+    def _drawn_size(self, node_id: str) -> tuple[float, float] | None:
+        scene = self._scene.get(node_id)
+        return None if scene is None else (scene.view.width, scene.view.height)
 
     def _set_direction(self, direction: str | None) -> bool:
         """Lay nodes and pipes out vertically (ports on top and bottom) when the looks ask for
@@ -915,7 +927,7 @@ class ViewSync:
         if self.looks is not None and self.looks.arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
-            self._project(self.camera, commit=True, glide_ms=MOVE_MS if glide else 0)
+            self._project(self.camera, commit=True, glide_ms=self.phase_ms[1] if glide else 0)
             if not glide and self.auto_fit:
                 self.fit_all()
             return
@@ -942,7 +954,7 @@ class ViewSync:
                 # set_pos() pushes onto the undo stack; display must not.
                 nodes[mid].set_property("pos", [x, y], push_undo=False)
         if glide:
-            self._slide_to(moves, MOVE_MS, self._fit_glide(rects))
+            self._slide_to(moves, self.phase_ms[1], self._fit_glide(rects))
         elif self.auto_fit:
             self.fit_all()
 

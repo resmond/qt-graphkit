@@ -435,6 +435,7 @@ def test_a_nest_draws_containers_behind_their_members(uses):
 def test_a_change_fades_out_moves_then_fades_in(uses, qtbot):
     # what leaves fades out; what stays moves (and only then); what is new fades in after
     sync = ViewSync(uses, auto_layout=True, animate_ms=100)
+    sync.phase_ms = (140, 500, 220)
     sync.settle()
     a, gui = sync.scene_node("a"), sync.scene_node("gui").view
     start = QtCore.QPointF(gui.pos())

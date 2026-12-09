@@ -118,9 +118,16 @@ class GraphkitNodeItem(_NodeItem):
             super().align_label(h_offset, v_offset)
             return
         # NodeGraphQt puts a vertical node's name outside it, to the right: keep it inside,
-        # centred below the top edge, so nodes side by side do not cover each other's names
+        # centred below the top edge, so nodes side by side do not cover each other's names;
+        # above the bottom edge when named slots stand on the top edge (a pose at the bottom)
         r = self._text_item.boundingRect()
-        self._text_item.setPos((self._width - r.width()) / 2, 10.0)
+        y = 10.0
+        if self.graphkit_slots and not self._slots_on_bottom():
+            y = max(10.0, self._height - r.height() - 6.0)
+        self._text_item.setPos((self._width - r.width()) / 2, y)
+
+    def _slots_on_bottom(self) -> bool:
+        return any(p.name in self.graphkit_slots for p in self._output_items)
 
     def _slot_ports(self):
         """(port, its text item, slot index or None) for every port, outputs first."""
@@ -165,7 +172,8 @@ class GraphkitNodeItem(_NodeItem):
         w, h = self._width, self._height
         for b in bounds[1:-1]:
             if self.vertical:
-                painter.drawLine(QtCore.QPointF(b * w, h * 0.45), QtCore.QPointF(b * w, h))
+                y0, y1 = (h * 0.45, h) if self._slots_on_bottom() else (0.0, h * 0.55)
+                painter.drawLine(QtCore.QPointF(b * w, y0), QtCore.QPointF(b * w, y1))
             else:
                 painter.drawLine(QtCore.QPointF(w * 0.4, b * h), QtCore.QPointF(w, b * h))
         if self.vertical:
@@ -173,7 +181,7 @@ class GraphkitNodeItem(_NodeItem):
             fm = QtGui.QFontMetricsF(font)
             painter.setFont(font)
             painter.setPen(QtGui.QColor(*self.text_color))
-            on_bottom = any(p.name in self.graphkit_slots for p in self._output_items)
+            on_bottom = self._slots_on_bottom()
             y = h - SLOT_LABEL_PAD - fm.descent() - 6 if on_bottom else fm.ascent() + 10
             for k, name in enumerate(self.graphkit_slots):
                 room = (bounds[k + 1] - bounds[k]) * w - 6

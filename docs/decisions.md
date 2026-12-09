@@ -746,3 +746,10 @@ at a readable floor, so the view zooms out rather than shrink them.
 - Labelled ports as a roll-out are not done yet. Perspectives keep their own spacing and do not
   roll out.
 - The camera and the nodes move as one, so a delayed frame of the result is no longer needed.
+
+**Addendum (same day).** After a first use:
+- Each step now takes 1.5 s (`ViewSync.phase_ms`, out, move, in). The first timings came from
+  memory and were too quick.
+- A pose is composed from the nodes' drawn sizes, in the order the earlier viewer used: draw,
+  measure, then lay out. Nodes stand apart by the widest and tallest node plus `clear`, a new
+  pose key. On a pose at the bottom, the focus's name goes below its slot names.
