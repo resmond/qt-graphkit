@@ -441,3 +441,50 @@ def test_choices_along_the_bottom_with_messages_and_cards_above(widget, qtbot):
     assert not a.isChecked() and not b.isChecked()
     widget.set_choices([])
     assert not row.isVisible() and row.reserved() == 0
+
+
+def test_actions_around_the_selected_node_fade_with_the_cursor(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    widget.load(["hub"])
+    ring = widget.actions
+    widget.set_action_provider(
+        lambda nid: [
+            ("deps", "Dependencies", "What it uses", True),
+            ("why", "Called by", "", False),
+        ]
+    )
+    widget.select(["hub"])
+    assert ring.node_id == "hub" and [b.text() for b in ring.buttons] == [
+        "Dependencies",
+        "Called by",
+    ]
+    assert ring.buttons[0].isEnabled() and not ring.buttons[1].isEnabled()
+    node = ring.place()
+    for b in ring.buttons:  # around the node, not on it
+        assert not b.geometry().intersects(node)
+        assert (b.geometry().center() - node.center()).manhattanLength() < 300
+    far = QtCore.QPoint(node.right() + 300, node.bottom() + 300)
+    ring.cursor = lambda: node.center()
+    ring.update()
+    qtbot.waitUntil(lambda: ring.opacity == 1.0, timeout=1000)
+    assert ring.buttons[0].isVisible()
+    ring.cursor = lambda: far
+    ring.update()
+    qtbot.waitUntil(lambda: ring.opacity == 0.0, timeout=1000)
+    assert not ring.buttons[0].isVisible()  # faded out: clicks reach the graph
+    ring.cursor = lambda: node.center()
+    ring.update()
+    qtbot.waitUntil(lambda: ring.opacity == 1.0, timeout=1000)
+    with qtbot.waitSignal(widget.action_chosen) as sig:
+        ring.buttons[0].click()
+    assert sig.args == ["hub", "deps"]
+    ring.update()  # chosen: it rests while the cursor stays near
+    qtbot.waitUntil(lambda: ring.opacity == 0.0, timeout=1000)
+    ring.cursor = lambda: far
+    ring.update()
+    ring.cursor = lambda: node.center()
+    ring.update()  # it left and came back
+    qtbot.waitUntil(lambda: ring.opacity == 1.0, timeout=1000)
+    widget.select([])
+    assert ring.node_id is None and ring.buttons == []

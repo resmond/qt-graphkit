@@ -67,6 +67,9 @@ IDENTIFIER = "qt_graphkit"
 VIEWER_GAP = 60.0  # between a node and its text viewer, in an arranged view
 LABEL_COLOR = (170, 170, 170)
 Z_LABEL = -10.0  # below pipes and nodes
+Z_BOX = -30.0  # containers below labels, the inner ones above the outer (D30)
+BOX_RADIUS = 10.0
+_DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
 
 class GraphkitNode(NodeGraphQt.BaseNode):
@@ -168,6 +171,8 @@ class ViewSync:
         self._slide: QtCore.QVariantAnimation | None = None  # nodes gliding to new places
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
+        self._boxes: list[tuple[QtWidgets.QGraphicsPathItem, Any]] = []  # (item, Box) (D30)
+        self._boxes_of: tuple | None = None
         self._viewers: dict[str, TextViewerNode] = {}  # model node id -> its text viewer
         self._viewer_pipe: dict[str, tuple] = {}  # model node id -> (out port, in port) drawn
         self._inside: dict[str, TextPanel] = {}  # model node id -> text shown inside it
@@ -270,19 +275,47 @@ class ViewSync:
             self.layout()  # whole graph: fast, and new nodes find their place among the old
 
     # ---- perspectives (D25) ------------------------------------------------------------
-    def set_perspective(self, perspective: Perspective | None) -> Looks:
+    def set_perspective(self, perspective: Perspective | None, fresh: Iterable[str] = ()) -> Looks:
         """Show the graph under ``perspective`` (bound: parameters filled in), or under the
-        types' styles alone with None. Returns what was drawn."""
+        types' styles alone with None. Returns what was drawn. ``fresh``: nodes that came
+        into view with it; in an arranged view they glide out from the focus (D30)."""
         self.perspective = perspective
         self._find_lenses()
-        arranged = perspective is not None and perspective.arrangement is not None
+        arranged = perspective is not None and any(
+            shape is not None
+            for shape in (perspective.arrangement, perspective.pose, perspective.nest)
+        )
         self.camera = (perspective.camera or Camera()) if arranged else None
         self._proj_scale = {}
         if (self.restyle() or arranged) and self.auto_layout:
+            if arranged:
+                self._spawn_from_focus(set(fresh))
             self.layout(glide=True)
         if not arranged:
             self._clear_labels()
+            self._clear_boxes()
         return self.looks
+
+    def _spawn_from_focus(self, fresh: set[str]) -> None:
+        """Put nodes new to the view where the focus is, so they glide out from it."""
+        if not fresh:
+            return
+        anchor = next(
+            (
+                self._scene[f].view
+                for f in [*self.looks.focus, *self.selected_ids()]
+                if f in self._scene and f not in fresh
+            ),
+            None,
+        )
+        if anchor is None:
+            return
+        centre = anchor.pos() + QtCore.QPointF(anchor.width / 2, anchor.height / 2)
+        for mid in fresh:
+            scene = self._scene.get(mid)
+            if scene is not None:
+                item = scene.view
+                item.setPos(centre - QtCore.QPointF(item.width / 2, item.height / 2))
 
     def set_camera(self, camera: Camera, animate_ms: int | None = None) -> bool:
         """Look from ``camera``, turning there over ``animate_ms`` (default: three glides);
@@ -314,6 +347,7 @@ class ViewSync:
         ``glide_ms`` moves them there over that time. Labels and edges follow."""
         looks = self.looks
         self._place_labels(camera)
+        self._place_boxes(camera)
         self._fade_edges(camera)
         seen = {}
         for mid, look in looks.nodes.items():
@@ -420,7 +454,8 @@ class ViewSync:
         looks = self.looks
         if looks.labels != self._labels_of:
             self._clear_labels()
-            spread = self.perspective.arrangement.spread if self.perspective else "y"
+            arrangement = self.perspective.arrangement if self.perspective else None
+            spread = arrangement.spread if arrangement is not None else "y"
             scene = self.node_graph.scene()
             for label in looks.labels:
                 item = QtWidgets.QGraphicsSimpleTextItem(label.text)
@@ -448,6 +483,54 @@ class ViewSync:
             p = project(label.position, camera, looks.target)
             item.setPos(p.x, p.y)  # the anchor; the item's own transform aligns the text
             item.setOpacity(fades[label.axis])
+
+    # ---- containers (D30) ------------------------------------------------------------------
+    def _clear_boxes(self) -> None:
+        scene = self.node_graph.scene()
+        for item, _ in self._boxes:
+            scene.removeItem(item)
+        self._boxes, self._boxes_of = [], None
+
+    def _place_boxes(self, camera: Camera) -> None:
+        """Draw the nest's containers behind their members: a rounded box each, a virtual
+        one's title at its top left; the inner boxes a shade lighter than the outer."""
+        looks = self.looks
+        if looks.boxes != self._boxes_of:
+            self._clear_boxes()
+            scene = self.node_graph.scene()
+            for box in looks.boxes:
+                item = QtWidgets.QGraphicsPathItem()
+                shade = 46 + 10 * min(box.depth, 5)
+                item.setBrush(QtGui.QColor(shade, shade + 4, shade + 10, 150))
+                pen = QtGui.QPen(QtGui.QColor(*LABEL_COLOR, 110), 1.2)
+                pen.setCosmetic(True)
+                item.setPen(pen)
+                item.setZValue(Z_BOX + box.depth)
+                if box.title:
+                    title = QtWidgets.QGraphicsSimpleTextItem(box.title, item)
+                    font = QtGui.QFont(title.font())
+                    font.setPointSizeF(font.pointSizeF() + (2 if box.depth == 0 else 1))
+                    font.setBold(True)
+                    title.setFont(font)
+                    title.setBrush(QtGui.QColor(*LABEL_COLOR))
+                scene.addItem(item)
+                self._boxes.append((item, box))
+            self._boxes_of = looks.boxes
+        for item, box in self._boxes:
+            a = project((box.x0, box.y0, 0.0), camera, looks.target)
+            b = project((box.x1, box.y1, 0.0), camera, looks.target)
+            rect = QtCore.QRectF(QtCore.QPointF(a.x, a.y), QtCore.QPointF(b.x, b.y)).normalized()
+            path = QtGui.QPainterPath()
+            path.addRoundedRect(rect, BOX_RADIUS, BOX_RADIUS)
+            item.setPath(path)
+            for child in item.childItems():
+                child.setPos(rect.left() + 10, rect.top() + 6)
+
+    def boxes_shown(self) -> list[tuple[str, QtCore.QRectF]]:
+        """The containers drawn: (title, or the heading node's id; scene rectangle)."""
+        return [
+            (box.title or box.node or "", item.path().boundingRect()) for item, box in self._boxes
+        ]
 
     def _find_lenses(self) -> None:
         names = self.perspective.lenses if self.perspective is not None else ()
@@ -500,7 +583,7 @@ class ViewSync:
             lenses={n: {alias.get(u, u) for u in m} for n, m in self.lenses.items()},
             highlight={alias.get(u, u) for u in self.highlighted},
         )
-        resized = False
+        resized = self._set_direction(self.looks.direction)
         glide: list[tuple] = []  # (item, opacity, scale) to reach
         for mid, look in self.looks.nodes.items():
             scene = self._scene.get(mid)
@@ -513,6 +596,7 @@ class ViewSync:
                 if tuple(scene.get_property(key)) != tuple(want):
                     scene.set_property(key, want, push_undo=False)
             resized |= scene.view.set_form(look.form, look.lines)
+            resized |= scene.view.set_shape(look.width, look.height, look.ports)
             scene.view.set_depth(look.depth)
             glide.append((scene.view, look.opacity, look.scale * self._proj_scale.get(mid, 1.0)))
         drawn: dict[tuple, object] = {}
@@ -526,6 +610,15 @@ class ViewSync:
                     glide.append((pipe, look.opacity * self._edge_fade(self.camera, eid), None))
         self._move_to(glide)
         return resized
+
+    def _set_direction(self, direction: str | None) -> bool:
+        """Lay nodes and pipes out vertically (ports on top and bottom) when the looks ask for
+        it (a pose on the top or bottom face, D30), otherwise horizontally; True if changed."""
+        want = (_DIRECTION.VERTICAL if direction == "vertical" else _DIRECTION.HORIZONTAL).value
+        if self.node_graph.layout_direction() == want:
+            return False
+        self.node_graph.set_layout_direction(want)
+        return True
 
     def _move_to(self, targets: list[tuple]) -> None:
         """Set opacity and scale, gliding over ``animate_ms`` when anything visible changes."""
@@ -782,6 +875,11 @@ class ViewSync:
         in_name = edge.target_port or next(
             p.name for p in dt.ports if p.direction is PortDirection.IN
         )
+        # a port the type does not declare (a derived graph's category, D30) is added
+        if out_name not in src.outputs():
+            src.add_output(out_name, multi_output=True)
+        if in_name not in dst.inputs():
+            dst.add_input(in_name, multi_input=True)
         return src.outputs()[out_name], dst.inputs()[in_name]
 
     def _add_edge(self, edge: Edge) -> None:

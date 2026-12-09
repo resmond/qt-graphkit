@@ -20,11 +20,17 @@ does not reach them, and they are drawn in the application's colours.
   toolbar), that show and hide panels; a host greys out one that cannot be used now.
 - ``ButtonRow``: text buttons along the bottom edge, centred, one of them checked: choices a
   host offers (a journey's guesses). The message bubble stands above it while it shows.
+- ``ActionRing``: small text buttons around the selected node (D30), the actions a host offers
+  on it. They fade in quickly while the cursor is near the node, out when the cursor moves away
+  or one is chosen (so they never hide the graph for long), and back when the cursor returns.
 """
 
 from __future__ import annotations
 
-from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
+import math
+from collections.abc import Callable
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
@@ -423,3 +429,192 @@ class ButtonRow(QtWidgets.QWidget):
             # the viewport takes its new size after the view's resize event: place again then
             QtCore.QTimer.singleShot(0, self, self.place)
         return False
+
+
+class ActionRing(QtCore.QObject):
+    """Buttons around a node: ``show_for(node_id, actions)`` with (name, text, tool tip,
+    available) each; ``chosen(node_id, name)`` when one is pressed; ``clear()`` takes them away.
+
+    ``locate(node_id)`` (set by the host) gives the node's rectangle in the viewport's
+    coordinates, or None when it is not shown; the ring follows it as it moves (a glide). A
+    small node has its buttons on an ellipse around it, starting at the top; a wide one (a
+    posed focus) in a row above it, or below when there is no room above. Each button is a
+    child of the host, so clicks between them reach the graph.
+    """
+
+    chosen = Signal(str, str)  # node id, action name
+    FADE_IN_MS = 120
+    FADE_OUT_MS = 160
+    POLL_MS = 60  # how often the cursor and the node are looked at
+    NEAR = 28  # px around the node and the buttons that count as near
+    GAP = 8  # px between the node and its buttons
+    HEIGHT = 24  # px
+
+    def __init__(
+        self, view: QtWidgets.QAbstractScrollArea, host: QtWidgets.QWidget | None = None
+    ) -> None:
+        super().__init__(host or view)
+        self.view = view
+        self.host = host or view
+        self.node_id: str | None = None
+        self.buttons: list[QtWidgets.QToolButton] = []
+        self.locate: Callable[[str], QtCore.QRect | None] = lambda _id: None
+        self.cursor: Callable[[], QtCore.QPoint] = lambda: self.host.mapFromGlobal(
+            QtGui.QCursor.pos()
+        )
+        self.opacity = 0.0
+        self.target = 0.0
+        self.resting = False  # after a choice: hidden until the cursor leaves and returns
+        self._anim = QtCore.QVariantAnimation(self)
+        self._anim.valueChanged.connect(lambda v: self._set_opacity(float(v)))
+        self._poll = QtCore.QTimer(self)
+        self._poll.setInterval(self.POLL_MS)
+        self._poll.timeout.connect(self.update)
+
+    # ---- what is offered -----------------------------------------------------------------
+    def show_for(self, node_id: str, actions) -> None:
+        """Offer ``actions`` (name, text, tip, available) on ``node_id``; none: clear."""
+        actions = list(actions)
+        if not actions:
+            self.clear()
+            return
+        same = node_id == self.node_id
+        self._drop_buttons()
+        self.node_id = node_id
+        for name, text, tip, available in actions:
+            b = QtWidgets.QToolButton(self.host)
+            b.setObjectName("action-button")
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setEnabled(bool(available))
+            b.setFixedHeight(self.HEIGHT)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setStyleSheet(
+                "QToolButton#action-button { background: palette(window);"
+                " color: palette(window-text); border: 1px solid palette(highlight);"
+                " border-radius: 11px; padding: 0 9px; }"
+                " QToolButton#action-button:hover { background: palette(highlight);"
+                " color: palette(highlighted-text); }"
+                " QToolButton#action-button:disabled { color: palette(mid);"
+                " border-color: palette(mid); }"
+            )
+            effect = QtWidgets.QGraphicsOpacityEffect(b)
+            effect.setOpacity(self.opacity)
+            b.setGraphicsEffect(effect)
+            b.clicked.connect(lambda _=False, n=name: self._choose(n))
+            b.adjustSize()
+            b.setVisible(self.opacity > 0)
+            self.buttons.append(b)
+        if not same:
+            self.resting = False
+            self._set_opacity(0.0)
+        self._poll.start()
+        self.update()
+
+    def clear(self) -> None:
+        self._poll.stop()
+        self._anim.stop()
+        self._drop_buttons()
+        self.node_id, self.opacity, self.target, self.resting = None, 0.0, 0.0, False
+
+    def _drop_buttons(self) -> None:
+        for b in self.buttons:
+            b.hide()
+            b.deleteLater()
+        self.buttons = []
+
+    def _choose(self, name: str) -> None:
+        node_id = self.node_id
+        self.resting = True
+        self._fade(0.0)
+        if node_id is not None:
+            self.chosen.emit(node_id, name)
+
+    # ---- placing and fading ----------------------------------------------------------------
+    def _origin(self) -> QtCore.QPoint:
+        return _port(self.buttons[0], self.view).topLeft() if self.buttons else QtCore.QPoint()
+
+    def place(self) -> QtCore.QRect | None:
+        """Put the buttons around the node; the node's rectangle in the host, or None."""
+        if self.node_id is None or not self.buttons:
+            return None
+        rect = self.locate(self.node_id)
+        if rect is None:
+            return None
+        port = _port(self.buttons[0], self.view)
+        node = rect.translated(port.topLeft())
+        sizes = [b.sizeHint() for b in self.buttons]
+        row = sum(s.width() for s in sizes) + self.GAP * (len(sizes) - 1)
+        if node.width() > max(3 * node.height(), row):  # wide: a row above (or below)
+            x = node.center().x() - row // 2
+            above = node.top() - self.GAP - self.HEIGHT
+            y = above if above >= port.top() + MARGIN else node.bottom() + self.GAP
+            corners = []
+            for s in sizes:
+                corners.append(QtCore.QPoint(x, y))
+                x += s.width() + self.GAP
+        else:  # small: on an ellipse round it, from the top, clockwise
+            wide = max(s.width() for s in sizes)
+            a = node.width() / 2 + wide / 2 + self.GAP
+            b = node.height() / 2 + self.HEIGHT / 2 + self.GAP
+            c = node.center()
+            corners = []
+            for k, s in enumerate(sizes):
+                t = -math.pi / 2 + 2 * math.pi * k / len(sizes)
+                cx, cy = c.x() + a * math.cos(t), c.y() + b * math.sin(t)
+                corners.append(QtCore.QPoint(round(cx - s.width() / 2), round(cy - s.height() / 2)))
+
+        def inside(at: QtCore.QPoint, s: QtCore.QSize) -> QtCore.QRect:
+            x = min(max(at.x(), port.left() + MARGIN), port.right() - s.width() - MARGIN)
+            y = min(max(at.y(), port.top() + MARGIN), port.bottom() - s.height() - MARGIN)
+            return QtCore.QRect(x, y, s.width(), s.height())
+
+        c = node.center()
+        for b, s, at in zip(self.buttons, sizes, corners, strict=True):
+            r = inside(at, s)
+            if r.intersects(node):  # pushed onto the node by the view's edge: the other side
+                r = inside(QtCore.QPoint(at.x(), 2 * c.y() - at.y() - s.height()), s)
+            b.setGeometry(r)
+            b.raise_()
+        return node
+
+    def near(self, point: QtCore.QPoint, node: QtCore.QRect) -> bool:
+        """Whether ``point`` (host coordinates) is near the node or one of its buttons."""
+        m = self.NEAR
+        if node.adjusted(-m, -m, m, m).contains(point):
+            return True
+        return any(b.geometry().adjusted(-m, -m, m, m).contains(point) for b in self.buttons)
+
+    def update(self) -> None:
+        """Follow the node; fade in while the cursor is near it, out when it is not."""
+        node = self.place()
+        if node is None:
+            self._fade(0.0)
+            return
+        near = self.near(self.cursor(), node)
+        if not near:
+            self.resting = False  # it left: the next return brings the buttons back
+        self._fade(1.0 if near and not self.resting else 0.0)
+
+    def _fade(self, to: float) -> None:
+        running = self._anim.state() == QtCore.QAbstractAnimation.State.Running
+        if to == self.target and (running or self.opacity == to):
+            return
+        self.target = to
+        self._anim.stop()
+        self._anim.setStartValue(self.opacity)
+        self._anim.setEndValue(to)
+        span = abs(to - self.opacity)
+        self._anim.setDuration(
+            max(1, round((self.FADE_IN_MS if to > 0 else self.FADE_OUT_MS) * span))
+        )
+        self._anim.start()
+
+    def _set_opacity(self, value: float) -> None:
+        self.opacity = value
+        for b in self.buttons:
+            effect = b.graphicsEffect()
+            if effect is not None:
+                effect.setOpacity(value)
+            b.setVisible(value > 0.01)  # faded out: clicks reach the graph

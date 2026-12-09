@@ -4,6 +4,7 @@ import pytest
 from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
 from graphkit_core.perspective import parse
 
+from qt_graphkit._qt import QtCore
 from qt_graphkit.api import Graphkit, InMemorySource
 from qt_graphkit.view import ViewSync
 from qt_graphkit.view.items import DOT, PIPE_STYLE
@@ -368,3 +369,74 @@ def test_a_selection_from_lenses_shows_their_members(graph, qtbot):
     assert set(gk.graph.nodes) == {"exec"}
     gk.use({**p, "selection": {"lenses": ["a", "b"], "combine": "any"}})
     assert set(gk.graph.nodes) == {"pad", "exec", "extrude"}
+
+
+# ---- poses and nests (D30) -----------------------------------------------------------------
+@pytest.fixture
+def uses(qapp):
+    g = Graph()
+    g.add_node(Node("gui", "Component", "Gui"))
+    for i, kind in [("a", "Memory"), ("b", "Memory"), ("c", "Threads"), ("d", "Comms")]:
+        g.add_node(Node(i, "Used", f"used {i}", {"kind": kind}))
+        g.add_edge(Edge(f"u{i}", "USES", "gui", i, {"n": 5}, source_port=kind))
+    return g
+
+
+POSE = {"name": "deps", "pose": {"focus": "gui", "face": "top"}}
+
+
+def test_a_pose_lays_out_vertically_with_the_focus_across_its_ports(uses):
+    sync = ViewSync(uses, auto_layout=True)
+    gui = sync.scene_node("gui")
+    assert {"Memory", "Threads", "Comms"} <= set(gui.outputs())  # added for the edges
+    looks = sync.set_perspective(parse(POSE).bind())
+    assert looks.direction == "vertical" and looks.nodes["gui"].ports == (
+        "Memory",
+        "Threads",
+        "Comms",
+    )
+    assert sync.node_graph.layout_direction() == 1  # vertical
+    item = gui.view
+    assert item.graphkit_slots == ("Memory", "Threads", "Comms")
+    assert item.width >= looks.nodes["gui"].width
+    ports = {p.name: p for p in item.outputs}
+    xs = [ports[n].pos().x() + ports[n].boundingRect().width() / 2 for n in item.graphkit_slots]
+    for k, x in enumerate(xs):
+        assert abs(x - (k + 0.5) * item.width / 3) < 1  # each at its slot's centre
+    assert ports["Memory"].pos().y() > item.height / 2  # on the bottom face
+    # the members stand below the focus, under their port's slot
+    a, c = sync.scene_node("a").view, sync.scene_node("c").view
+    assert a.pos().y() > item.pos().y() + item.height
+    assert a.pos().x() < c.pos().x()
+    sync.set_perspective(None)
+    assert sync.node_graph.layout_direction() == 0 and item.graphkit_slots == ()
+
+
+NEST = {"name": "layers", "nest": {"by": ["kind"], "direction": ["row", "column"]}}
+
+
+def test_a_nest_draws_containers_behind_their_members(uses):
+    sync = ViewSync(uses, auto_layout=True)
+    sync.set_perspective(parse(NEST).bind())
+    boxes = dict(sync.boxes_shown())
+    assert set(boxes) == {"Memory", "Threads", "Comms"}
+    for mid, kind in [("a", "Memory"), ("b", "Memory"), ("c", "Threads")]:
+        v = sync.scene_node(mid).view
+        assert boxes[kind].contains(v.sceneBoundingRect().center())
+    assert not boxes["Memory"].contains(sync.scene_node("c").view.sceneBoundingRect().center())
+    sync.set_perspective(None)
+    assert sync.boxes_shown() == []
+
+
+def test_new_nodes_glide_out_from_the_focus(uses, qtbot):
+    sync = ViewSync(uses, auto_layout=True, animate_ms=200)
+    sync.set_perspective(parse(POSE).bind())
+    qtbot.wait(500)
+    focus = sync.scene_node("gui").view
+    uses.add_node(Node("e", "Used", "used e", {"kind": "Comms"}))
+    uses.add_edge(Edge("ue", "USES", "gui", "e", source_port="Comms"))
+    sync._spawn_from_focus({"e"})
+    e = sync.scene_node("e").view
+    centre = focus.pos() + QtCore.QPointF(focus.width / 2, focus.height / 2)
+    got = e.pos() + QtCore.QPointF(e.width / 2, e.height / 2)
+    assert abs(got.x() - centre.x()) < 1 and abs(got.y() - centre.y()) < 1

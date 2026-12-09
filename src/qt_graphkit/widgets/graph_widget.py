@@ -44,6 +44,7 @@ from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.overlays import (
     MARGIN,
+    ActionRing,
     ButtonColumn,
     ButtonRow,
     FloatingCard,
@@ -90,6 +91,7 @@ class GraphWidget(QtWidgets.QWidget):
     followed = Signal(object)  # GraphChange from a live source, after it is shown
     texts_changed = Signal(list)  # model ids whose text is shown, after a viewer opens or closes
     properties_mode_changed = Signal(str)  # "docked" or "floating", after the person switches
+    action_chosen = Signal(str, str)  # node id, action name: a button around a node (D30)
 
     def __init__(
         self,
@@ -118,6 +120,11 @@ class GraphWidget(QtWidgets.QWidget):
         self.panel_buttons = ButtonColumn(view, host=self)
         # choices along the bottom edge that a host offers (a journey's guesses; D29)
         self.choices = ButtonRow(view, host=self)
+        # actions around the selected node, from a host's provider (D30)
+        self.actions = ActionRing(view, host=self)
+        self.actions.locate = self.node_rect
+        self.actions.chosen.connect(self.action_chosen)
+        self.action_provider: Callable[[str], list[tuple[str, str, str, bool]]] | None = None
         self.cards: list[FloatingCard] = []
         self.properties_card = self.add_card("Properties")
         self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
@@ -371,11 +378,12 @@ class GraphWidget(QtWidgets.QWidget):
         bound = perspective.bind(**params) if perspective is not None else None
         self.status.dismiss()  # the view changes
         sel = bound.selection if bound is not None else None
+        before = set(self.graph.nodes)
         if fetch and sel is not None and sel.query is not None:
             self.load((), named=sel.query, params=dict(sel.args))
         elif fetch and sel is not None and sel.lenses:
             self.load(self.lens_selection(sel.lenses, sel.combine), depth=0)
-        return self.sync.set_perspective(bound)
+        return self.sync.set_perspective(bound, fresh=set(self.graph.nodes) - before)
 
     def lens_selection(self, names: Iterable[str], how: str = "all") -> list[str]:
         """The members of saved lenses, combined (D26), as the host finds them; none without
@@ -427,6 +435,30 @@ class GraphWidget(QtWidgets.QWidget):
         for card in self.cards:
             if card.isVisible():
                 card.place()
+
+    def set_action_provider(
+        self, provider: Callable[[str], Iterable[tuple[str, str, str, bool]]] | None
+    ) -> None:
+        """``provider(node_id)`` gives the actions offered around a selected node: (name,
+        text, tool tip, available) each; ``action_chosen`` says which was pressed. None: no
+        actions."""
+        self.action_provider = provider
+        self._offer_actions(self.selected_ids())
+
+    def _offer_actions(self, ids: list[str]) -> None:
+        if self.action_provider is None or len(ids) != 1 or ids[0] not in self.graph:
+            self.actions.clear()
+            return
+        self.actions.show_for(ids[0], list(self.action_provider(ids[0])))
+
+    def node_rect(self, node_id: str) -> QtCore.QRect | None:
+        """Where a shown node is drawn, in the viewport's coordinates (None: not shown)."""
+        scene = self.sync._scene.get(node_id)
+        if scene is None:
+            return None
+        item = scene.view
+        view = self.sync.node_graph.viewer()
+        return view.mapFromScene(item.sceneBoundingRect()).boundingRect()
 
     def _card_insets(self) -> None:
         column = self.panel_buttons
@@ -595,4 +627,5 @@ class GraphWidget(QtWidgets.QWidget):
         first = next((i for i in ids if i in self.graph), None)
         self.properties.show_node(self.graph.node(first) if first else None)
         self._fit_card()
+        self._offer_actions(ids)
         self.selection_changed.emit(ids)
