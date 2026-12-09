@@ -32,6 +32,7 @@ its bare key (a codegraph ``uid``, where the id is ``<type>:<key>``).
 
 from __future__ import annotations
 
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -48,13 +49,16 @@ from graphkit_core.model import (
 )
 from graphkit_core.perspective import (
     Camera,
+    Detail,
     Label,
     Looks,
     Perspective,
+    detail_lines,
     end_on_opacity,
     foreshortening,
     project,
     resolve,
+    rolled_out,
 )
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
@@ -71,6 +75,10 @@ Z_BOX = -30.0  # containers below labels, the inner ones above the outer (D30)
 BOX_RADIUS = 10.0
 FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting it all
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
+# A change, animated: the nodes leaving fade out, then the rest move to their new places (and
+# the view to fit them), then the new nodes fade in where they belong.
+OUT_MS, MOVE_MS, IN_MS = 140, 500, 220
+LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
 
@@ -172,6 +180,21 @@ class ViewSync:
         self._proj_scale: dict[str, float] = {}  # model node id -> perspective projection size
         self._pivot: QtCore.QVariantAnimation | None = None
         self._slide: QtCore.QVariantAnimation | None = None  # nodes gliding to new places
+        self._slide_wait: QtCore.QTimer | None = None  # the glide waits for the fade-out
+        # The transition (animated changes): what is fading out, what waits to fade in.
+        self._ghosts: list[GraphkitNode] = []  # nodes gone from the model, fading out
+        self._ghost_pipes: set[tuple] = set()  # (out port, in port) of pipes fading out
+        self._out_anim: QtCore.QVariantAnimation | None = None
+        self._out_until = 0.0  # when the fade-out ends (time.monotonic)
+        self._hidden: dict[Any, float] = {}  # new items waiting to fade in -> their opacity
+        self._in_anim: QtCore.QVariantAnimation | None = None
+        self._revealing: dict[Any, float] = {}  # items fading in -> the opacity they reach
+        # Fit the view to what is shown after each change, moving with the nodes.
+        self.auto_fit = False
+        self.fit_bottom: Callable[[], int] = lambda: 0  # px kept free at the bottom
+        # Few nodes with room to spare show their properties (no perspective only).
+        self.detail: Detail | None = Detail()
+        self._rolled_out = False
         self._labels: list[tuple[QtWidgets.QGraphicsSimpleTextItem, Label]] = []
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
         self._boxes: list[tuple[QtWidgets.QGraphicsPathItem, Any]] = []  # (item, Box) (D30)
@@ -263,11 +286,20 @@ class ViewSync:
 
     # ---- applying changes --------------------------------------------------------------
     def apply(self, change: GraphChange) -> None:
+        """Show a change. Animated (``animate_ms`` > 0) it is a transition: the nodes that
+        leave fade out, then those that stay move to their new places, then the new ones fade
+        in where they belong (laid out already, while hidden, from their drawn sizes)."""
+        animated = self.animate_ms > 0
         for edge_id in change.removed_edges:
-            self._remove_edge(edge_id)
+            self._remove_edge(edge_id, fade=animated)
         for node_id in change.removed_nodes:
-            self._remove_node(node_id)
+            self._remove_node(node_id, fade=animated)
+        if self._ghosts or self._ghost_pipes:
+            self._fade_out()
         added = [self._add_node(n) for n in change.added_nodes]
+        if animated:
+            for scene in added:
+                self._hide(scene.view)
         for node in change.updated_nodes:
             self._update_node(node)
         for edge in change.added_edges:
@@ -275,15 +307,20 @@ class ViewSync:
         pruned = self._prune_ports()
         resized = (self.restyle() or pruned) if change else False
         arranged = bool(change) and self.looks is not None and self.looks.arranged
-        if (added or resized or arranged) and self.auto_layout:
-            self.layout()  # whole graph: fast, and new nodes find their place among the old
+        gone = bool(change.removed_nodes) and animated  # the rest close up
+        if (added or resized or arranged or gone) and self.auto_layout:
+            # whole graph: fast, and new nodes find their place among the old
+            self.layout(glide=animated)
+        elif self._hidden:
+            self._slide_to([], 0)  # nothing moves: reveal after the fade-out
 
     # ---- perspectives (D25) ------------------------------------------------------------
     def set_perspective(self, perspective: Perspective | None, fresh: Iterable[str] = ()) -> Looks:
         """Show the graph under ``perspective`` (bound: parameters filled in), or under the
-        types' styles alone with None. Returns what was drawn. ``fresh``: nodes that came
-        into view with it; in an arranged view they glide out from the focus (D30)."""
+        types' styles alone with None. Returns what was drawn. (``fresh`` is no longer used:
+        new nodes fade in once the others have moved.)"""
         self.perspective = perspective
+        self._rolled_out = False
         self._find_lenses()
         arranged = perspective is not None and any(
             shape is not None
@@ -292,34 +329,11 @@ class ViewSync:
         self.camera = (perspective.camera or Camera()) if arranged else None
         self._proj_scale = {}
         if (self.restyle() or arranged) and self.auto_layout:
-            if arranged:
-                self._spawn_from_focus(set(fresh))
             self.layout(glide=True)
         if not arranged:
             self._clear_labels()
             self._clear_boxes()
         return self.looks
-
-    def _spawn_from_focus(self, fresh: set[str]) -> None:
-        """Put nodes new to the view where the focus is, so they glide out from it."""
-        if not fresh:
-            return
-        anchor = next(
-            (
-                self._scene[f].view
-                for f in [*self.looks.focus, *self.selected_ids()]
-                if f in self._scene and f not in fresh
-            ),
-            None,
-        )
-        if anchor is None:
-            return
-        centre = anchor.pos() + QtCore.QPointF(anchor.width / 2, anchor.height / 2)
-        for mid in fresh:
-            scene = self._scene.get(mid)
-            if scene is not None:
-                item = scene.view
-                item.setPos(centre - QtCore.QPointF(item.width / 2, item.height / 2))
 
     def set_camera(self, camera: Camera, animate_ms: int | None = None) -> bool:
         """Look from ``camera``, turning there over ``animate_ms`` (default: three glides);
@@ -362,13 +376,14 @@ class ViewSync:
             return
         depths = [p.depth for *_, p in seen.values()]
         lo, span = min(depths), (max(depths) - min(depths)) or 1.0
-        moves = []
+        moves, rects = [], []
         for mid, (scene, look, p) in seen.items():
             item = scene.view
             x, y = p.x - item.width / 2, p.y - item.height / 2
-            if glide_ms > 0:
+            rects.append(_scaled(QtCore.QRectF(x, y, item.width, item.height), item.scale()))
+            if glide_ms > 0 and item not in self._hidden:
                 moves.append((scene, item.pos(), QtCore.QPointF(x, y)))
-            elif commit:
+            elif commit or glide_ms > 0:  # a hidden node is put where it belongs at once
                 scene.set_property("pos", [x, y], push_undo=False)
             else:
                 item.setPos(x, y)
@@ -376,8 +391,9 @@ class ViewSync:
             if abs(p.scale - self._proj_scale.get(mid, 1.0)) > 1e-6:
                 self._proj_scale[mid] = p.scale
                 item.set_scale(look.scale * p.scale)
-        if moves:
-            self._slide_to(moves, glide_ms)
+        if glide_ms > 0:
+            rects += [item.sceneBoundingRect() for item, _ in self._boxes]
+            self._slide_to(moves, glide_ms, self._fit_glide(rects))
         for owner, viewer in self._viewers.items():  # beside its owner, where it will be
             if owner in seen:
                 scene, _, p = seen[owner]
@@ -388,16 +404,19 @@ class ViewSync:
                 else:
                     viewer.view.setPos(x, y)
 
-    def _slide_to(self, moves: list[tuple], ms: int) -> None:
-        """Glide nodes from where they are to new places, then write the places."""
-        if self._slide is not None:
-            self._slide.stop()
+    def _slide_to(self, moves: list[tuple], ms: int, view=None) -> None:
+        """Glide nodes from where they are to new places, then write the places; ``view``
+        (t -> scale, centre) moves the view with them. It starts when the nodes leaving have
+        faded out, and the new nodes fade in when it ends."""
+        for old in (self._slide, self._slide_wait):
+            if old is not None:
+                old.stop()
 
         def step(t: float) -> None:
             for scene, a, b in moves:
-                if scene.id not in self._model_of:
-                    continue  # removed while gliding
                 try:
+                    if scene.view.scene() is None:
+                        continue  # removed while gliding
                     if t >= 1.0:
                         scene.set_property("pos", [b.x(), b.y()], push_undo=False)
                     else:
@@ -406,14 +425,140 @@ class ViewSync:
                     if self._slide is not None:
                         self._slide.stop()
                     return
+            if view is not None:
+                try:
+                    self._view_at(*view(t))
+                except RuntimeError:  # the view is gone
+                    if self._slide is not None:
+                        self._slide.stop()
 
-        self._slide = QtCore.QVariantAnimation()
-        self._slide.setStartValue(0.0)
-        self._slide.setEndValue(1.0)
-        self._slide.setDuration(ms)
-        self._slide.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
-        self._slide.valueChanged.connect(lambda t: step(float(t)))
-        self._slide.start()
+        if ms <= 0 and not moves:
+            if view is not None:
+                self._view_at(*view(1.0))
+            self._after_out(self._reveal)
+            return
+        self._slide = slide = QtCore.QVariantAnimation()
+        slide.setStartValue(0.0)
+        slide.setEndValue(1.0)
+        slide.setDuration(max(ms, 1))
+        slide.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        slide.valueChanged.connect(lambda t: step(float(t)))
+        slide.finished.connect(self._reveal)
+        self._after_out(slide.start)
+
+    def _after_out(self, then: Callable[[], None]) -> None:
+        """Run ``then`` once the nodes leaving have faded out (now, if none are)."""
+        wait = round(max(0.0, self._out_until - time.monotonic()) * 1000)
+        if wait <= 0:
+            self._slide_wait = None
+            then()
+            return
+        self._slide_wait = timer = QtCore.QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(then)
+        timer.start(wait)
+
+    # ---- the transition: fading out, fading in ---------------------------------------------
+    def _hide(self, item) -> None:
+        """Keep a new item hidden (drawn, so its size is known) until the others have moved."""
+        item.setOpacity(0.0)
+        self._hidden[item] = 1.0
+
+    def _fade_out(self) -> None:
+        """Fade out the nodes and pipes leaving (all of them, from where they are now)."""
+        if self._out_anim is not None:
+            self._out_anim.stop()
+        items = [g.view for g in self._ghosts]
+        items += [p for p in (self._pipe(*ports) for ports in self._ghost_pipes) if p is not None]
+        start = [(item, item.opacity()) for item in items]
+        self._out_until = time.monotonic() + OUT_MS / 1000
+        self._out_anim = anim = QtCore.QVariantAnimation()
+        anim.setStartValue(1.0)
+        anim.setEndValue(0.0)
+        anim.setDuration(OUT_MS)
+
+        def step(v) -> None:
+            for item, op in start:
+                try:
+                    item.setOpacity(op * float(v))
+                except RuntimeError:
+                    pass
+
+        anim.valueChanged.connect(step)
+        anim.finished.connect(self._finish_out)
+        anim.start()
+
+    def _finish_out(self) -> None:
+        """Take away what has faded out: its pipes, then its nodes."""
+        for ports in list(self._ghost_pipes):
+            if self._pair_count.get(ports, 0) == 0:
+                out_port, in_port = ports
+                try:
+                    out_port.disconnect_from(in_port, push_undo=False, emit_signal=False)
+                except (RuntimeError, AttributeError):
+                    pass
+        self._ghost_pipes.clear()
+        for scene in self._ghosts:
+            try:
+                self.node_graph.delete_node(scene, push_undo=False)
+            except (RuntimeError, KeyError):
+                pass
+        self._ghosts = []
+
+    def _reveal(self) -> None:
+        """Fade in what was kept hidden, to the opacity its looks give it."""
+        if not self._hidden:
+            return
+        if self._in_anim is not None:
+            self._in_anim.stop()
+            self._finish_in()
+        self._revealing = dict(self._hidden)  # restyle may still change where they go
+        self._hidden = {}
+        self._in_anim = anim = QtCore.QVariantAnimation()
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setDuration(IN_MS)
+
+        def step(v) -> None:
+            for item, op in list(self._revealing.items()):
+                try:
+                    item.setOpacity(op * float(v))
+                except RuntimeError:
+                    self._revealing.pop(item, None)
+
+        anim.valueChanged.connect(step)
+        anim.finished.connect(self._finish_in)
+        anim.start()
+
+    def _finish_in(self) -> None:
+        for item, op in self._revealing.items():
+            try:
+                item.setOpacity(op)
+            except RuntimeError:
+                pass
+        self._revealing = {}
+
+    def settle(self) -> None:
+        """Finish any transition at once (tests, screenshots)."""
+        if self._out_anim is not None:
+            self._out_anim.stop()
+        self._finish_out()
+        self._out_until = 0.0
+        waiting = self._slide_wait is not None and self._slide_wait.isActive()
+        if waiting:
+            self._slide_wait.stop()
+        self._slide_wait = None
+        slide = self._slide
+        if slide is not None and (waiting or slide.state() == slide.State.Running):
+            if waiting:
+                slide.start()
+            slide.setCurrentTime(slide.duration())
+        for item, op in list(self._hidden.items()):
+            item.setOpacity(op)
+        self._hidden = {}
+        if self._in_anim is not None:
+            self._in_anim.stop()
+        self._finish_in()
 
     # ---- labels and end-on edges ---------------------------------------------------------
     def _axis_fade(self, camera: Camera, axis: str) -> float:
@@ -445,7 +590,13 @@ class ViewSync:
                 continue
             drawn.add(ports)
             pipe = self._pipe(*ports)
-            if pipe is not None:
+            if pipe is None:
+                continue
+            if pipe in self._hidden:  # waiting to fade in: to this opacity
+                self._hidden[pipe] = look.opacity * self._edge_fade(camera, eid)
+            elif pipe in self._revealing:
+                self._revealing[pipe] = look.opacity * self._edge_fade(camera, eid)
+            else:
                 pipe.setOpacity(look.opacity * self._edge_fade(camera, eid))
 
     def _clear_labels(self) -> None:
@@ -599,10 +750,22 @@ class ViewSync:
                 want = desaturated(rgba(value) if value else base[key], look.desaturate)
                 if tuple(scene.get_property(key)) != tuple(want):
                     scene.set_property(key, want, push_undo=False)
-            resized |= scene.view.set_form(look.form, look.lines)
+            form, lines = look.form, look.lines
+            if self._rolled_out and self.perspective is None and self.detail is not None:
+                form = "card"  # room to spare: the node shows its properties
+                lines = detail_lines(self.graph.node(mid).properties, self.detail.fields)
+            resized |= scene.view.set_form(form, lines)
             resized |= scene.view.set_shape(look.width, look.height, look.ports, look.port_at)
             scene.view.set_depth(look.depth)
-            glide.append((scene.view, look.opacity, look.scale * self._proj_scale.get(mid, 1.0)))
+            scale = look.scale * self._proj_scale.get(mid, 1.0)
+            if scene.view in self._hidden:  # fades in later, to this opacity
+                self._hidden[scene.view] = look.opacity
+                scene.view.set_scale(scale)
+            elif scene.view in self._revealing:  # fading in now: to this opacity
+                self._revealing[scene.view] = look.opacity
+                scene.view.set_scale(scale)
+            else:
+                glide.append((scene.view, look.opacity, scale))
         drawn: dict[tuple, object] = {}
         for eid, look in self.looks.edges.items():
             ports = self._edge_ports.get(eid)
@@ -611,7 +774,13 @@ class ViewSync:
                 pipe = self._pipe(*ports)
                 if pipe is not None:
                     style_pipe(pipe, look.color, look.style, pipe.opacity())
-                    glide.append((pipe, look.opacity * self._edge_fade(self.camera, eid), None))
+                    op = look.opacity * self._edge_fade(self.camera, eid)
+                    if pipe in self._hidden:
+                        self._hidden[pipe] = op
+                    elif pipe in self._revealing:
+                        self._revealing[pipe] = op
+                    elif ports not in self._ghost_pipes:
+                        glide.append((pipe, op, None))
         self._move_to(glide)
         return resized
 
@@ -663,33 +832,69 @@ class ViewSync:
         else:
             self.fit_all()
 
-    def fit_all(self, margin: int = FIT_MARGIN, bottom: int = 0) -> bool:
-        """Zoom and pan so that everything shown (nodes, text viewers, containers) fills the
-        view, ``margin`` px from each edge and ``bottom`` px more kept free at the bottom (a
-        row of buttons over it). Never zooms in past ``FIT_MAX_SCALE``. False when nothing is
-        shown."""
+    def _shown_rect(self) -> QtCore.QRectF:
         items = [scene.view for scene in self._scene.values()]
         items += [viewer.view for viewer in self._viewers.values()]
         items += [item for item, _ in self._boxes]
         rect = QtCore.QRectF()
         for item in items:
             rect = rect.united(item.sceneBoundingRect())
-        if rect.isEmpty():
-            return False
+        return rect
+
+    def _room(self, margin: int = FIT_MARGIN, bottom: int | None = None) -> tuple[int, int]:
+        """The viewport's width and height less the margins and the bottom strip."""
+        port = self.node_graph.viewer().viewport().rect()
+        bottom = self.fit_bottom() if bottom is None else bottom
+        return max(port.width() - 2 * margin, 1), max(port.height() - 2 * margin - bottom, 1)
+
+    def _fit_target(
+        self, rect: QtCore.QRectF, margin: int = FIT_MARGIN, bottom: int | None = None
+    ) -> tuple[float, QtCore.QPointF]:
+        """The scale and the scene point at the viewport's centre that fit ``rect`` in the
+        room, centred in it."""
+        port = self.node_graph.viewer().viewport().rect()
+        room_w, room_h = self._room(margin, bottom)
+        scale = min(room_w / max(rect.width(), 1), room_h / max(rect.height(), 1), FIT_MAX_SCALE)
+        top = rect.center().y() - (margin + room_h / 2) / scale  # the viewport's top edge
+        return scale, QtCore.QPointF(rect.center().x(), top + port.height() / scale / 2)
+
+    def _view_at(self, scale: float, centre: QtCore.QPointF) -> None:
+        """Show the scene at ``scale`` with ``centre`` at the viewport's centre."""
         viewer = self.node_graph.viewer()
         port = viewer.viewport().rect()
-        room_w = max(port.width() - 2 * margin, 1)
-        room_h = max(port.height() - 2 * margin - bottom, 1)
-        scale = min(room_w / rect.width(), room_h / rect.height(), FIT_MAX_SCALE)
-        # the scene region the whole viewport shows, with the content centred in the room
         w, h = port.width() / scale, port.height() / scale
-        left = rect.center().x() - w / 2
-        top = rect.center().y() - (margin + room_h / 2) / scale
-        region = QtCore.QRectF(left, top, w, h)
+        region = QtCore.QRectF(centre.x() - w / 2, centre.y() - h / 2, w, h)
         viewer._scene_range = region  # NodeGraphQt pans and zooms within this range
-        viewer.setSceneRect(region)
+        # the scene rect also holds every item, so centerOn() can still reach any of them
+        viewer.setSceneRect(region.united(viewer.scene().itemsBoundingRect()))
         viewer.setTransform(QtGui.QTransform.fromScale(scale, scale))
-        viewer.centerOn(region.center())
+        viewer.centerOn(centre)
+
+    def _fit_glide(self, rects: Iterable[QtCore.QRectF]):
+        """With ``auto_fit``: t -> (scale, centre) from the view now to the view that fits
+        ``rects`` (where the nodes are going); None otherwise."""
+        if not self.auto_fit:
+            return None
+        rect = QtCore.QRectF()
+        for r in rects:
+            rect = rect.united(r)
+        if rect.isEmpty():
+            return None
+        viewer = self.node_graph.viewer()
+        s0 = viewer.transform().m11() or 1.0
+        c0 = viewer.mapToScene(viewer.viewport().rect().center())
+        s1, c1 = self._fit_target(rect)
+        return lambda t: (s0 * (s1 / s0) ** t, c0 + (c1 - c0) * t)
+
+    def fit_all(self, margin: int = FIT_MARGIN, bottom: int | None = None) -> bool:
+        """Zoom and pan so that everything shown (nodes, text viewers, containers) fills the
+        view, ``margin`` px from each edge and ``bottom`` px more kept free at the bottom (a
+        row of buttons over it; default ``fit_bottom()``). Never zooms in past
+        ``FIT_MAX_SCALE``. False when nothing is shown."""
+        rect = self._shown_rect()
+        if rect.isEmpty():
+            return False
+        self._view_at(*self._fit_target(rect, margin, bottom))
         return True
 
     @staticmethod
@@ -701,14 +906,48 @@ class ViewSync:
 
     def layout(self, glide: bool = False) -> None:
         """Place every node: projected through the camera when the perspective arranges the
-        nodes (``glide``: moving there over two glides), otherwise with the layered layout
-        (model.layout), using the drawn node sizes. NodeGraphQt's auto_layout_nodes is not
-        used: it grows roughly quadratically and writes its undo stack."""
+        nodes, otherwise with the layered layout (model.layout), from the drawn node sizes
+        and shaped to the room the view has. ``glide``: the nodes move there (after those
+        leaving have faded out), and with ``auto_fit`` the view moves to fit them.
+        NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically and
+        writes its undo stack."""
+        glide = glide and self.animate_ms > 0
         if self.looks is not None and self.looks.arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
-            self._project(self.camera, commit=True, glide_ms=2 * self.animate_ms if glide else 0)
+            self._project(self.camera, commit=True, glide_ms=MOVE_MS if glide else 0)
+            if not glide and self.auto_fit:
+                self.fit_all()
             return
+        items, nodes, positions = self._layered()
+        if (
+            self.perspective is None
+            and self.detail is not None
+            and self.node_graph.viewer().isVisible()  # the room is known
+        ):
+            # few nodes with room to spare show their properties; many go back to names
+            fit = self._fit_scale(positions, items)
+            want = rolled_out(self.detail, len(self._scene), fit, self._rolled_out)
+            if want != self._rolled_out:
+                self._rolled_out = want
+                self.restyle()
+                items, nodes, positions = self._layered()
+        moves, rects = [], []
+        for mid, (x, y) in positions.items():
+            item = items[mid]
+            rects.append(QtCore.QRectF(x, y, item.width, item.height))
+            if glide and item not in self._hidden:
+                moves.append((nodes[mid], item.pos(), QtCore.QPointF(x, y)))
+            else:
+                # set_pos() pushes onto the undo stack; display must not.
+                nodes[mid].set_property("pos", [x, y], push_undo=False)
+        if glide:
+            self._slide_to(moves, MOVE_MS, self._fit_glide(rects))
+        elif self.auto_fit:
+            self.fit_all()
+
+    def _layered(self) -> tuple[dict, dict, dict]:
+        """(items, scene nodes, positions) of the layered layout, text viewers included."""
         items = {mid: scene.view for mid, scene in self._scene.items()}
         nodes = {mid: scene for mid, scene in self._scene.items()}
         edges = [(e.source, e.target) for e in self.graph.edges.values()]
@@ -716,12 +955,27 @@ class ViewSync:
             key = f"\0text:{owner}"
             items[key], nodes[key] = viewer.view, viewer
             edges.append((owner, key))
+        room_w, room_h = self._room()
         positions = layered_layout(
-            items, edges, size=lambda mid: (items[mid].width, items[mid].height)
+            items,
+            edges,
+            size=lambda mid: (items[mid].width, items[mid].height),
+            layer_gap=LAYER_GAP,
+            node_gap=NODE_GAP,
+            aspect=room_w / room_h if self.node_graph.viewer().isVisible() else None,
         )
-        for mid, (x, y) in positions.items():
-            # set_pos() pushes onto the undo stack; display must not.
-            nodes[mid].set_property("pos", [x, y], push_undo=False)
+        return items, nodes, positions
+
+    def _fit_scale(self, positions: Mapping[str, tuple[float, float]], items: Mapping) -> float:
+        """The scale at which these positions would fill the room."""
+        if not positions:
+            return 0.0
+        xs = [x for x, _ in positions.values()]
+        ys = [y for _, y in positions.values()]
+        x1 = max(x + items[m].width for m, (x, _) in positions.items())
+        y1 = max(y + items[m].height for m, (_, y) in positions.items())
+        room_w, room_h = self._room()
+        return min(room_w / max(x1 - min(xs), 1), room_h / max(y1 - min(ys), 1))
 
     # ---- text viewers ----------------------------------------------------------------------
     def show_text(
@@ -816,7 +1070,14 @@ class ViewSync:
         self.node_graph.delete_node(viewer, push_undo=False)
 
     def close(self) -> None:
-        for anim in (self._anim, self._pivot, self._slide):
+        for anim in (
+            self._anim,
+            self._pivot,
+            self._slide,
+            self._slide_wait,
+            self._out_anim,
+            self._in_anim,
+        ):
             if anim is not None:
                 anim.stop()
         self._unsubscribe()
@@ -883,7 +1144,8 @@ class ViewSync:
         scene.view.graphkit_tooltip = f"{t.title}: {node.label}" + (f"\n{props}" if props else "")
         scene.view._tooltip_disable(scene.disabled())
 
-    def _remove_node(self, node_id: str) -> None:
+    def _remove_node(self, node_id: str, fade: bool = False) -> None:
+        """Take a node away: at once, or (``fade``) after it fades out with the others."""
         self._drop_viewer(node_id)
         self._inside.pop(node_id, None)
         scene = self._scene.pop(node_id, None)
@@ -893,7 +1155,15 @@ class ViewSync:
         self._defaults.pop(node_id, None)
         self._added_ports.pop(node_id, None)
         self._model_of.pop(scene.id, None)
-        self.node_graph.delete_node(scene, push_undo=False)
+        self._hidden.pop(scene.view, None)
+        self._revealing.pop(scene.view, None)
+        if not fade:
+            self.node_graph.delete_node(scene, push_undo=False)
+            return
+        # its name is free at once: a new node may take it while this one fades
+        scene.model.name = f"\0gone:{scene.id}"
+        scene.set_selected(False)
+        self._ghosts.append(scene)
 
     def _ports(self, edge: Edge) -> tuple | None:
         src, dst = self._scene.get(edge.source), self._scene.get(edge.target)
@@ -949,12 +1219,23 @@ class ViewSync:
         if ports is None:
             return
         out_port, in_port = ports
-        if self._pair_count[ports] == 0:
+        if ports in self._ghost_pipes:  # drawn again before it faded out: keep it
+            self._ghost_pipes.discard(ports)
+            pipe = self._pipe(*ports)
+            if pipe is not None:
+                pipe.setOpacity(1.0)
+        elif self._pair_count[ports] == 0:
             out_port.connect_to(in_port, push_undo=False, emit_signal=False)
+            if self.animate_ms > 0 and (
+                out_port.node().view in self._hidden or in_port.node().view in self._hidden
+            ):
+                pipe = self._pipe(*ports)
+                if pipe is not None:
+                    self._hide(pipe)
         self._pair_count[ports] += 1
         self._edge_ports[edge.id] = ports
 
-    def _remove_edge(self, edge_id: str) -> None:
+    def _remove_edge(self, edge_id: str, fade: bool = False) -> None:
         ports = self._edge_ports.pop(edge_id, None)
         if ports is None:
             return
@@ -962,5 +1243,18 @@ class ViewSync:
         if self._pair_count[ports] <= 0:
             del self._pair_count[ports]
             out_port, in_port = ports
-            if out_port.node().id in self._model_of and in_port.node().id in self._model_of:
+            pipe = self._pipe(*ports) if fade else None
+            if pipe is not None:
+                self._hidden.pop(pipe, None)
+                self._ghost_pipes.add(ports)  # fades out with the nodes leaving
+            elif out_port.node().id in self._model_of and in_port.node().id in self._model_of:
                 out_port.disconnect_from(in_port, push_undo=False, emit_signal=False)
+
+
+def _scaled(rect: QtCore.QRectF, scale: float) -> QtCore.QRectF:
+    """``rect`` scaled by ``scale`` about its centre (an item drawn larger or smaller)."""
+    if abs(scale - 1.0) < 1e-6:
+        return rect
+    c = rect.center()
+    w, h = rect.width() * scale, rect.height() * scale
+    return QtCore.QRectF(c.x() - w / 2, c.y() - h / 2, w, h)

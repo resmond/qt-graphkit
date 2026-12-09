@@ -154,6 +154,7 @@ def test_depth_orders_unselected_nodes(graph):
 
 def test_changes_glide(graph, qtbot):
     sync = ViewSync(graph, TYPES, auto_layout=False, animate_ms=120)
+    sync.settle()  # what the graph held has faded in
     p = dict(TIERED, interest={"focus": ["pad"], "context": 0})
     sync.set_perspective(parse(p).bind())
     ext = sync.scene_node("extrude").view
@@ -431,15 +432,24 @@ def test_a_nest_draws_containers_behind_their_members(uses):
     assert sync.boxes_shown() == []
 
 
-def test_new_nodes_glide_out_from_the_focus(uses, qtbot):
-    sync = ViewSync(uses, auto_layout=True, animate_ms=200)
-    sync.set_perspective(parse(POSE).bind())
-    qtbot.wait(500)
-    focus = sync.scene_node("gui").view
-    uses.add_node(Node("e", "Used", "used e", {"kind": "Comms"}))
-    uses.add_edge(Edge("ue", "USES", "gui", "e", source_port="Comms"))
-    sync._spawn_from_focus({"e"})
+def test_a_change_fades_out_moves_then_fades_in(uses, qtbot):
+    # what leaves fades out; what stays moves (and only then); what is new fades in after
+    sync = ViewSync(uses, auto_layout=True, animate_ms=100)
+    sync.settle()
+    a, gui = sync.scene_node("a"), sync.scene_node("gui").view
+    start = QtCore.QPointF(gui.pos())
+    with uses.batch():
+        uses.remove_node("d")
+        uses.add_node(Node("e", "Used", "used e"))
+        uses.add_edge(Edge("ue", "USES", "gui", "e", source_port="Comms"))
+    ghost = sync._ghosts[0].view
+    assert "d" not in sync._scene and ghost.scene() is not None  # leaving, still drawn
     e = sync.scene_node("e").view
-    centre = focus.pos() + QtCore.QPointF(focus.width / 2, focus.height / 2)
-    got = e.pos() + QtCore.QPointF(e.width / 2, e.height / 2)
-    assert abs(got.x() - centre.x()) < 1 and abs(got.y() - centre.y()) < 1
+    assert e.opacity() == 0.0  # laid out but hidden
+    qtbot.wait(60)
+    assert 0.0 < ghost.opacity() < 1.0 and gui.pos() == start  # fading; nothing moves yet
+    qtbot.waitUntil(lambda: ghost.scene() is None, timeout=1000)  # gone
+    assert e.opacity() == 0.0  # still hidden while the others move
+    qtbot.waitUntil(lambda: e.opacity() > 0.0, timeout=2000)
+    qtbot.waitUntil(lambda: e.opacity() == 1.0, timeout=1000)
+    assert a.view.opacity() == 1.0

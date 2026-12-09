@@ -53,7 +53,6 @@ from qt_graphkit.widgets.overlays import (
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
-FIT_AFTER_MS = 3 * GLIDE_MS + 60  # a load's nodes have glided to their places by then
 
 
 def shown_text(n: int) -> str:
@@ -121,6 +120,9 @@ class GraphWidget(QtWidgets.QWidget):
         self.panel_buttons = ButtonColumn(view, host=self)
         # choices along the bottom edge that a host offers (a journey's guesses; D29)
         self.choices = ButtonRow(view, host=self)
+        # after each change the view moves to fit what is shown, clear of the button row
+        self.sync.auto_fit = True
+        self.sync.fit_bottom = self.choices.reserved
         # actions around the selected node, from a host's provider (D30)
         self.actions = ActionRing(view, host=self)
         self.actions.locate = self.node_rect
@@ -132,7 +134,6 @@ class GraphWidget(QtWidgets.QWidget):
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
         self._generation = 0  # bumped by set_source: older async results are dropped
         self._busy = False
-        self._fit_pending = False  # fit everything after the next load (fit_after_next_load)
         self._delivered.connect(self._deliver)
         self._changed.connect(self._follow, Qt.ConnectionType.QueuedConnection)
         self._unsubscribe = None
@@ -346,10 +347,6 @@ class GraphWidget(QtWidgets.QWidget):
 
     def _after_load(self, sub: Subgraph) -> None:
         self.status.setText(describe_load(sub, len(self.graph)))
-        if self._fit_pending:
-            self._fit_pending = False
-            self.fit_all()  # now, then again once the nodes have glided into place
-            QtCore.QTimer.singleShot(FIT_AFTER_MS, self, self.fit_all)
         self.loaded.emit(sub)
 
     def _after_expand(self, exp: Expansion) -> None:
@@ -384,12 +381,11 @@ class GraphWidget(QtWidgets.QWidget):
         bound = perspective.bind(**params) if perspective is not None else None
         self.status.dismiss()  # the view changes
         sel = bound.selection if bound is not None else None
-        before = set(self.graph.nodes)
         if fetch and sel is not None and sel.query is not None:
             self.load((), named=sel.query, params=dict(sel.args))
         elif fetch and sel is not None and sel.lenses:
             self.load(self.lens_selection(sel.lenses, sel.combine), depth=0)
-        return self.sync.set_perspective(bound, fresh=set(self.graph.nodes) - before)
+        return self.sync.set_perspective(bound)
 
     def lens_selection(self, names: Iterable[str], how: str = "all") -> list[str]:
         """The members of saved lenses, combined (D26), as the host finds them; none without
@@ -526,12 +522,7 @@ class GraphWidget(QtWidgets.QWidget):
     def fit_all(self) -> bool:
         """Zoom and pan so that everything shown fills the view, a small margin from its
         edges and clear of the button row along the bottom; False when nothing is shown."""
-        return self.sync.fit_all(bottom=self.choices.reserved())
-
-    def fit_after_next_load(self) -> None:
-        """Fit everything once the next load is shown and its nodes have glided into place
-        (a new source's starting view)."""
-        self._fit_pending = True
+        return self.sync.fit_all()
 
     def set_camera(self, camera: Camera) -> bool:
         """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""

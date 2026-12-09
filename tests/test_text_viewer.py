@@ -32,12 +32,14 @@ def gk(qapp):
         g.add_node(Node(n, "Function", n))
     g.add_edge(Edge("fg", "CALLS", "f", "g"))
     gk = Graphkit(source=InMemorySource(g))
+    gk.widget.sync.detail = None  # names only: these tests measure the plain node
     gk.widget.set_source(InMemorySource(g), Texts())
     gk.show("f", "g", "h")
     viewer = gk.widget.sync.node_graph.viewer()
     viewer.resize(1000, 800)
     viewer.show()
     qapp.processEvents()
+    gk.widget.sync.settle()  # the reveal is over: nodes placed and shown
     yield gk
     viewer.close()
     gk.widget.sync.close()

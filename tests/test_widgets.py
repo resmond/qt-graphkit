@@ -2,6 +2,7 @@
 
 import pytest
 from graphkit_core.model import Edge, Graph, Node, NodeType, TypeRegistry
+from graphkit_core.perspective import Detail
 from graphkit_core.sources import InMemorySource, SourceDescription
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
@@ -512,13 +513,27 @@ def test_fit_all_fills_the_view_with_a_margin(widget, qtbot):
     assert abs(shown.center().x() - port.center().x()) < 3  # centred
 
 
-def test_a_load_after_fit_after_next_load_is_fitted(widget, qtbot, monkeypatch):
-    fits = []
-    monkeypatch.setattr(widget, "fit_all", lambda: fits.append(1) or True)
-    widget.fit_after_next_load()
+def test_a_load_moves_the_view_to_fit_what_is_shown(widget, qtbot):
+    widget.show()
+    widget.resize(900, 600)
+    view = widget.sync.node_graph.viewer()
+    view.scale(0.2, 0.2)  # far out, before anything is shown
     widget.load(["hub"])
-    assert fits == [1]
-    qtbot.waitUntil(lambda: len(fits) == 2, timeout=2000)  # again once the glide is over
+    widget.sync.settle()  # faded out, moved (the view with them), faded in
+    port = view.viewport().rect()
+    shown = view.mapFromScene(widget.sync._shown_rect()).boundingRect()
+    assert port.contains(shown)
+    assert view.transform().m11() > 0.2
+
+
+def test_few_nodes_with_room_show_their_properties(widget, qtbot):
+    widget.show()
+    widget.resize(1200, 900)
     widget.load(["hub"])
-    qtbot.wait(700)
-    assert len(fits) == 2  # only the next load
+    widget.sync.settle()
+    hub = widget.sync.scene_node("hub").view
+    assert widget.sync._rolled_out
+    assert hub.graphkit_form == "card" and any("PartFeature.cpp" in x for x in hub.graphkit_lines)
+    widget.sync.detail = Detail(max_nodes=1)  # now too many for the policy: names again
+    widget.sync.layout()
+    assert not widget.sync._rolled_out and hub.graphkit_lines == ()
