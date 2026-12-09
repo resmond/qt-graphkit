@@ -834,3 +834,24 @@ descriptions.
   and how often. Repeated tunings become defaults or code.
 - Risk: scope. Each slice must be usable on its own, and the second and third wait on the use
   of the first.
+
+**Slice 1, as built (2026-12-09).**
+- **graphkit-core:**
+  - `perspective.settings.ViewSettings`: change steps, layered gaps and the roll-out policy, with
+    a checked dict form.
+  - `NodeLook.rules` and `NodeLook.port`: the why of a node's look.
+  - `graphkit_core.workings`: `workings_graph`, `fields`, `tune`, `Tuning`, `TuningStore`.
+  - Paths name values: `pose.gap`, `rules[2].opacity`, `selection.args.members`,
+    `view.steps.move`.
+- **qt-graphkit:**
+  - `WorkingsWindow`: cards, a column of controls for the selected part, Save tuning set.
+  - `Graphkit.tune`, `why`, `workings`, `tuning_sets`, `save_tunings`.
+  - `ViewSync.settings` and `set_settings`.
+  - `ViewSync.proxy_below`: the window keeps text on small cards.
+- **The app:** View > Workings window (Ctrl+Shift+K). Its place is remembered, and tuning sets
+  are kept in the work items folder.
+- **Not yet:**
+  - adding a channel a rule does not set;
+  - editing a rule's match;
+  - loading a tuning set back from the window (the core can read one);
+  - parameters of a bound perspective, which are shown with the query's arguments.
