@@ -71,6 +71,11 @@ When a new term is agreed, add it here.
 | **journey** | A thought experiment kept so it can be shown again: a starting view, then steps towards a purpose (`[x]`). Experimental; the name may change. | | D29 |
 | **guess** | A best-guess answer to a journey's open question, with the view that shows it and what it would tell the chat. | | D29 |
 | **derived graph** | Nodes and edges a query computes (groupings, counts), not stored ones. | virtual nodes | D29 |
+| **pose** | A layout that puts the focus on one face of the view (top, bottom, left, right), with one port per category along that face and, beyond each port, the nodes reached through it. | | D30 |
+| **nest** | A layout of containers within containers, drawn as boxes behind their members. | | D30 |
+| **container** | A box in a nest: **virtual** when it stands for a property's value (a layer), **real** when a node heads it and holds its members by containment edges. | group (for this) | D30 |
+| **mutation** | A change of what is in view, offered on a selected node: a perspective (often a pose or a nest) with parameters from the node. Experimental. | | D30 |
+| **action ring** | The buttons around a selected node that offer its mutations; they fade in while the cursor is near. | radial menu | D30 |
 
 ## The view
 

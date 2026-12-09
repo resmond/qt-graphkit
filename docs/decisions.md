@@ -664,3 +664,51 @@ code, and what stays with the chat.
 
 **Consequences.**
 - Neither the format nor the names are settled. Both change as the guesses are discussed.
+
+## D30. Poses, nests and mutations: the focus moves, containers hold, buttons offer (experimental) — 2026-12-09
+
+**Context.** The guesses of D29 change the whole view at once. The reviewer wants to try changes
+that start from one node and keep it in sight: choose Coin3D and ask who calls it, or what its
+rendering pathway is, and see the node move to where the answer has room. They also want
+containment (nodes within nodes, some of them virtual, like a layer) and buttons around the
+selected node that stay out of the way. Port categories (resource allocation, compute,
+threading and flow control, communication) are part of the experiment.
+
+**Decision.**
+- **graphkit-core:**
+  - A perspective has one of `[arrangement]`, `[pose]` or `[nest]`.
+  - A **pose** puts the focus on one face. Its ports are the edges' `source_port` or
+    `target_port` (a derived graph's categories), each with a slot as wide as the lines of nodes
+    under it; a node stands under the port its heaviest edges use. The focus gets a size and
+    its ports' order and places (`NodeLook.width`, `height`, `ports`, `port_at`).
+  - A **nest** draws boxes (`Looks.boxes`): virtual containers by property (`by`), real ones by
+    containment edges (`contains`), each level laid out as a row or a column.
+  - **Mutations** (`graphkit_core.journey.mutations`): which nodes offer one (type, properties,
+    id, label), when it is greyed out and why, and the perspective with parameters from the
+    node.
+  - A replacing load keeps the nodes both results show, with the properties the new result
+    leaves out, so a node stays where it is drawn and glides to its new place.
+  - The codegraph preset gains `uses_by_kind`, `library_callers` and `component_inside`.
+- **qt-graphkit:**
+  - A pose on the top or bottom face switches NodeGraphQt to vertical layout; names stay inside
+    the nodes. The focus takes its size; its ports stand at their places, with dividers and
+    names.
+  - Ports an edge names but its type does not declare are added, and taken away with their
+    last edge.
+  - A nest's boxes are drawn behind the nodes, the inner ones lighter, a virtual one titled.
+  - Nodes new to an arranged view glide out from the focus.
+  - `ActionRing` (`GraphWidget.set_action_provider`, `action_chosen`). Buttons stand around the
+    selected node: in a row above a wide node, in columns beside a small one. They fade in
+    within 120 ms while the cursor is near, and out within 160 ms when it leaves or one is
+    chosen. They come back when the cursor returns. A faded button is hidden, so clicks reach
+    the graph.
+- **The host** offers a mutations file's mutations while a journey is open. Choosing one shows
+  its perspective and keeps the node selected.
+
+**Consequences.**
+- The port categories are guesses written as name patterns in perspectives and mutations; tags
+  or lenses should give them later.
+- NodeGraphQt's layout direction is global, so a pose on the top or bottom face turns every
+  node vertical.
+- Next, once these have been used: a graph of the current presentation choices (query, lens,
+  pose, rules), to change them and watch the view, then save the result as a pattern.
