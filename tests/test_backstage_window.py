@@ -168,6 +168,20 @@ def test_rules_stand_in_their_box_and_the_staging_in_its_own(window):
     assert out_y > first.view.sceneBoundingRect().center().y()  # next: at the bottom
 
 
+def test_a_selected_edge_has_a_card_and_guideposts(window, gk):
+    gk.select_edges("ua")
+    assert gk.selected_edges == ["ua"]
+    g = window.view.graph
+    assert g.node("edge").label == "Edge: Gui USES used a"
+    assert window.view.selected_ids() == ["edge"] and window.editor is None  # nothing to tune
+    posts = {key: label for key, label, _tip, _on in window._guideposts("edge")}
+    assert posts["edge:rule"] == "Rule for USES" and "edge:walk:from" in posts
+    window._on_guidepost("edge", "edge:rule")
+    assert gk.perspective.rules[-1].match == {"edge": "USES"}
+    gk.select("a")
+    assert "edge" not in window.view.graph
+
+
 def test_tunings_are_saved_as_a_set(window, gk, tmp_path):
     assert not window.save_button.isEnabled()  # nothing tuned, nowhere to save
     gk.tuning_sets = TuningStore(tmp_path)

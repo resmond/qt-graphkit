@@ -30,7 +30,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from graphkit_core.backstage import Backstage, Tuning, TuningStore, Why, tune
+from graphkit_core.backstage import Backstage, EdgeWhy, Tuning, TuningStore, Why, tune
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
 from graphkit_core.node_text import NodeText, TextProvider, TextState
 from graphkit_core.perspective import (
@@ -88,6 +88,15 @@ class Graphkit:
     @property
     def selected(self) -> list[str]:
         return self.widget.selected_ids()
+
+    @property
+    def selected_edges(self) -> list[str]:
+        """The edges whose connections are selected (D37); one connection may draw several."""
+        return self.widget.sync.selected_edges()
+
+    def select_edges(self, *edge_ids: str) -> None:
+        """Select the connections drawing these edges."""
+        self.widget.sync.select_edges(edge_ids)
 
     def node(self, node_id: str) -> Node:
         return self.graph.node(node_id)
@@ -420,6 +429,26 @@ class Graphkit:
             node_id, node.label, look.rules, look.tier, look.distance, look.port, form, rolled
         )
 
+    def edge_why(self, edge_ids: list[str]) -> EdgeWhy | None:
+        """An edge selected in the view, for the backstage's Edge card and its guideposts:
+        the first edge's type and ends, and how many of the given edges share them (D37)."""
+        edges = [self.graph.edges[e] for e in edge_ids if e in self.graph.edges]
+        if not edges:
+            return None
+        e = edges[0]
+        same = [x for x in edges if (x.type, x.source, x.target) == (e.type, e.source, e.target)]
+        a, b = self.graph.nodes.get(e.source), self.graph.nodes.get(e.target)
+        return EdgeWhy(
+            e.type,
+            e.source,
+            e.target,
+            a.label if a else e.source,
+            b.label if b else e.target,
+            a.type if a else "",
+            b.type if b else "",
+            len(same),
+        )
+
     def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path:
         """Keep the tunings made so far, and the state they reached, as a named tuning set in
         ``gk.tuning_sets``; returns its file. The list starts again empty."""
@@ -492,6 +521,11 @@ class Graphkit:
         """Call ``callback(selected ids)`` on every selection change; returns an unsubscribe."""
         self.widget.selection_changed.connect(callback)
         return lambda: self.widget.selection_changed.disconnect(callback)
+
+    def on_edge_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]:
+        """Call ``callback(selected edge ids)`` when the selected connections change (D37)."""
+        self.widget.edge_selection_changed.connect(callback)
+        return lambda: self.widget.edge_selection_changed.disconnect(callback)
 
     def on_change(self, callback: Callable[[GraphChange], None]) -> Callable[[], None]:
         """Call ``callback(change)`` whenever the graph on screen changes."""

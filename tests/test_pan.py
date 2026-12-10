@@ -189,3 +189,37 @@ def test_replayed_menu_reaches_the_viewer(sync):
     sync.pan._show_menu(pos, pos)
     viewer.viewport().removeEventFilter(rec)
     assert seen == [pos]
+
+
+# ---- picking a connection (D37) ------------------------------------------------------------
+def left(kind, pos):
+    buttons = Qt.MouseButton.LeftButton if kind != QEvent.Type.MouseButtonRelease else NONE
+    return mouse(kind, pos, Qt.MouseButton.LeftButton, buttons)
+
+
+def test_a_click_on_a_connection_selects_its_edge_and_never_pulls_it_off(sync):
+    viewer = sync.node_graph.viewer()
+    sync.fit_all()
+    seen = []
+    sync.on_edge_selection(seen.append)
+    ports = next(iter(sync._pair_edges))
+    pipe = sync._pipe(*ports)
+    at = viewer.mapFromScene(pipe.path().pointAtPercent(0.5))
+    send(viewer, left(QEvent.Type.MouseButtonPress, at))
+    send(viewer, left(QEvent.Type.MouseMove, at + QtCore.QPoint(0, 120)))
+    send(viewer, left(QEvent.Type.MouseButtonRelease, at + QtCore.QPoint(0, 120)))
+    assert pipe.scene() is not None and len(viewer.all_pipes()) == 1  # still drawn
+    assert sync.selected_edges() == ["inh"] and seen == [["inh"]]
+    sync.select(["pad"])  # a node chosen: the connection lets go
+    assert sync.selected_edges() == [] and seen[-1] == []
+
+
+def test_a_click_on_a_port_selects_its_node(sync):
+    viewer = sync.node_graph.viewer()
+    sync.fit_all()
+    port = next(iter(sync.scene_node("extrude").inputs().values())).view
+    at = viewer.mapFromScene(port.sceneBoundingRect().center())
+    send(viewer, left(QEvent.Type.MouseButtonPress, at))
+    send(viewer, left(QEvent.Type.MouseMove, at + QtCore.QPoint(90, 90)))
+    send(viewer, left(QEvent.Type.MouseButtonRelease, at + QtCore.QPoint(90, 90)))
+    assert len(viewer.all_pipes()) == 1 and sync.selected_ids() == ["extrude"]

@@ -75,6 +75,7 @@ from qt_graphkit.view.items import (
     style_pipe,
 )
 from qt_graphkit.view.pan import DragPan
+from qt_graphkit.view.pick import EdgePick
 from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
 
 IDENTIFIER = "qt_graphkit"
@@ -235,6 +236,11 @@ class ViewSync:
         # Left or right drag on empty space pans, Ctrl + left drag anywhere (D17, D27).
         self.pan = DragPan.install(self.node_graph.viewer())
         self.wheel = WheelScroll.install(self.node_graph.viewer())
+        # A left click on a connection selects its edge, never pulls it off (D37).
+        self.pick = EdgePick.install(self)
+        self._edge_listeners: list[Callable[[list[str]], None]] = []
+        self._edges_selected: list[str] = []
+        self.node_graph.viewer().scene().selectionChanged.connect(self._notify_edges)
         self._menu_fillers: list[Callable[[QtWidgets.QMenu, str], None]] = []
         self.node_menu = NodeMenu.install(self)
         self.node_graph.node_selection_changed.connect(self._notify_selection)
@@ -258,6 +264,63 @@ class ViewSync:
 
     def connection_count(self) -> int:
         return len(self._pair_count)
+
+    # ---- edges selected (D37) ------------------------------------------------------------
+    def _ports_of(self, pipe) -> tuple | None:
+        for ports in self._pair_edges:
+            if ports[0].view is pipe.output_port and ports[1].view is pipe.input_port:
+                return ports
+        return None
+
+    def selected_edges(self) -> list[str]:
+        """Model ids of the edges whose connections are selected (a connection drawing
+        several edges gives them all)."""
+        out: list[str] = []
+        for pipe in self.node_graph.viewer().selected_pipes():
+            ports = self._ports_of(pipe)
+            if ports is not None:
+                out += [e for e in self._pair_edges[ports] if e in self.graph.edges]
+        return out
+
+    def select_pipe(self, pipe) -> None:
+        """Select this connection alone (nodes and other connections let go)."""
+        self._select_pipes([pipe])
+
+    def select_edges(self, edge_ids: Iterable[str]) -> None:
+        """Select the connections drawing these edges (alone)."""
+        pipes = []
+        for eid in edge_ids:
+            ports = self._edge_ports.get(eid)
+            pipe = self._pipe(*ports) if ports is not None else None
+            if pipe is not None:
+                pipes.append(pipe)
+        self._select_pipes(pipes)
+
+    def _select_pipes(self, pipes: list) -> None:
+        had_nodes = bool(self.selected_ids())
+        self.node_graph.viewer().scene().clearSelection()
+        for pipe in pipes:
+            pipe.setSelected(True)
+        if had_nodes:
+            self._notify_selection()  # the nodes let go
+
+    def on_edge_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]:
+        """Call ``callback(selected edge ids)`` whenever the edges selected change."""
+        self._edge_listeners.append(callback)
+        return lambda: (
+            self._edge_listeners.remove(callback) if callback in self._edge_listeners else None
+        )
+
+    def _notify_edges(self) -> None:
+        try:
+            now = self.selected_edges()
+        except RuntimeError:  # the scene is going
+            return
+        if now == self._edges_selected:
+            return
+        self._edges_selected = now
+        for callback in list(self._edge_listeners):
+            callback(now)
 
     def on_node_activated(self, callback: Callable[[str], None]) -> Callable[[], None]:
         """Call ``callback(model_id)`` when a node is double-clicked (e.g. to expand it).
@@ -307,6 +370,9 @@ class ViewSync:
     def select(self, node_ids: Iterable[str], replace: bool = True) -> None:
         """Select nodes in the scene by model id (unknown ids are ignored)."""
         wanted = set(node_ids)
+        if replace:  # connections selected let go too
+            for pipe in self.node_graph.viewer().selected_pipes():
+                pipe.setSelected(False)
         for model_id, scene in self._scene.items():
             if model_id in wanted:
                 scene.set_selected(True)

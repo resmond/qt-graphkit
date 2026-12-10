@@ -82,6 +82,7 @@ def describe_expansion(exp: Expansion, label: str) -> str:
 class GraphWidget(QtWidgets.QWidget):
     expanded = Signal(object)  # Expansion
     selection_changed = Signal(list)  # model ids
+    edge_selection_changed = Signal(list)  # model edge ids (D37)
     loaded = Signal(object)  # Subgraph (load and load_async)
     query_failed = Signal(str)  # an async query raised; the message is in the status line
     busy_changed = Signal(bool)
@@ -184,6 +185,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.properties.edit_rejected.connect(self.status.setText)
         self.sync.on_node_activated(self._activated)
         self.sync.on_selection_changed(self._selected)
+        self.sync.on_edge_selection(self.edge_selection_changed.emit)
         self.sync.on_node_menu(self._text_menu)
         self.graph.subscribe(self._reread_texts)  # live sources: open viewers follow changes
         if source is not None:

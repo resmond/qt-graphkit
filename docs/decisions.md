@@ -1098,3 +1098,25 @@ terms. These are refined with them into the terms below, now in the glossary.
    - hide its type.
 
    An edge version of the Why card comes later.
+
+**D37, built (2026-12-10).**
+- **Port sides:** the rule cards keep `previous` on top and `next` at the bottom, and their
+  pipes run straight down.
+- **Edge labels:** `graphkit_core.model.edge_label` decides what a label says and when it
+  shows. A type can say `always` or `never`; the backstage chain's THEN and NEXT edges say
+  `never`. Each pipe carries its label at its middle, the same size on screen at any zoom.
+- **Picking an edge:** a left click on a pipe selects its edge, and a left click on a port
+  selects its node.
+  - Before this, a left press on a pipe or a port started NodeGraphQt's drag, which pulls a
+    connection off its port, and the pipe left the scene while the edge stayed in the model.
+    The view shows the model, so no connection is made or broken by hand.
+  - `gk.selected_edges`, `gk.select_edges`, `gk.edge_why` and `gk.on_edge_selection` carry
+    the selected edge to the backstage window.
+- **The Edge card:** the window adds an Edge card for the selected edge and chooses it, so its
+  guideposts stand by it:
+  - walk along the relationship, out from the source or back from the target, or go on with
+    the walk in use;
+  - the type's rule (go to it, or add one);
+  - hide the type.
+
+  The card has nothing to tune. Its "why" (the rules that styled the edge) comes later.

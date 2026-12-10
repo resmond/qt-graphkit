@@ -36,6 +36,7 @@ from typing import Any, Protocol
 from graphkit_core.backstage import (
     TYPES,
     Backstage,
+    EdgeWhy,
     Field,
     Guidepost,
     Tuning,
@@ -73,11 +74,15 @@ class Tunable(Protocol):
     def backstage(self) -> Backstage: ...
     @property
     def ring_counts(self) -> list[int]: ...
+    @property
+    def selected_edges(self) -> list[str]: ...
     def why(self, node_id: str) -> Why | None: ...
+    def edge_why(self, edge_ids: list[str]) -> EdgeWhy | None: ...
     def tune(self, path: str, value: Any) -> Tuning: ...
     def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path: ...
     def on_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]: ...
     def on_backstage(self, callback: Callable[[], None]) -> Callable[[], None]: ...
+    def on_edge_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]: ...
 
 
 REMOVABLE = ("rules[", "walk.focus.where.")  # fields with × to take them away
@@ -440,6 +445,7 @@ class BackstageWindow(QtWidgets.QWidget):
             gk.trail.subscribe(lambda _step: self.refresh()),
             gk.on_selection(lambda _ids: self.refresh()),
             gk.on_backstage(self.refresh),
+            gk.on_edge_selection(self._edge_chosen),
         ]
         self.refresh()
         QtCore.QTimer.singleShot(0, lambda: self.view.sync.look_at((), 0))
@@ -453,11 +459,22 @@ class BackstageWindow(QtWidgets.QWidget):
         chosen = self.gk.selected
         return self.gk.why(chosen[0]) if chosen else None
 
+    def _edge(self) -> EdgeWhy | None:
+        chosen = self.gk.selected_edges
+        return self.gk.edge_why(chosen) if chosen else None
+
+    def _edge_chosen(self, edge_ids: list[str]) -> None:
+        """An edge selected in the main view: its card, chosen, so its guideposts stand by it
+        (D37); let go, the card goes."""
+        self.refresh()
+        if edge_ids and "edge" in self.view.graph:
+            self.view.select(["edge"])
+
     def refresh(self) -> None:
         """Draw the main view's backstage as it is now; an open card takes the new values."""
         gk = self.gk
         why = self._why()
-        new = backstage_graph(gk.backstage, why, len(gk.graph), gk.ring_counts)
+        new = backstage_graph(gk.backstage, why, len(gk.graph), gk.ring_counts, self._edge())
         sync_graph(self.view.graph, new)
         matched = [e.target for e in new.edges.values() if e.type == "MATCHED"]
         rules = [f"rule:{k}" for k in why.rules] if why is not None else []
@@ -486,7 +503,7 @@ class BackstageWindow(QtWidgets.QWidget):
         if old is not None:
             old.set_editor(None)  # the old card shows its values again
         self.editor, self.editing = None, part
-        if part is not None:
+        if part is not None and part != "edge":  # the Edge card: guideposts, nothing to tune
             self.editor = NodeEditor()
             self.editor.changed.connect(self.apply)
             self._fill(part, opened=True)
@@ -525,7 +542,7 @@ class BackstageWindow(QtWidgets.QWidget):
 
     # ---- guideposts --------------------------------------------------------------------------
     def _guideposts(self, part: str) -> list[tuple[str, str, str, bool]]:
-        posts = guideposts(self.gk.backstage, part, self._why())
+        posts = guideposts(self.gk.backstage, part, self._why(), self._edge())
         self._posts = {g.key: g for g in posts}
         return [(g.key, g.label, g.tip, g.enabled) for g in posts]
 
