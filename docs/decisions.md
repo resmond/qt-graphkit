@@ -1008,6 +1008,6 @@ terms. These are refined with them into the terms below, now in the glossary.
 
 **Consequences.**
 - Every slice is experimental until it has been used.
-- D34's open points (walk and step, how rings are measured) are settled by this decision: walk
-  and step are agreed, and rings are measured along the walk.
+- D34's open points: walk and step are agreed here. For now rings are measured along the walk,
+  and the shortest distance in any direction stays an option.
 - The palette roles question (D34) stays open.
