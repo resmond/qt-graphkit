@@ -1,15 +1,15 @@
-"""The workings window (D32, D33): the main view's state as a graph, tuned in its cards."""
+"""The backstage window (D32, D33): the main view's state as a graph, tuned in its cards."""
 
 import pytest
+from graphkit_core.backstage import TuningStore
 from graphkit_core.model import Edge, Graph, Node
 from graphkit_core.sources import InMemorySource
-from graphkit_core.workings import TuningStore
 
 from qt_graphkit._qt import QtCore
 from qt_graphkit.api import Graphkit
-from qt_graphkit.widgets import WorkingsWindow
+from qt_graphkit.widgets import BackstageWindow
+from qt_graphkit.widgets.backstage import APPLY_AFTER_MS
 from qt_graphkit.widgets.color_wheel import ColorWheel
-from qt_graphkit.widgets.workings import APPLY_AFTER_MS
 
 POSE = {
     "name": "deps",
@@ -38,7 +38,7 @@ def gk(qapp):
 
 @pytest.fixture
 def window(gk, qtbot):
-    w = WorkingsWindow(gk)
+    w = BackstageWindow(gk)
     w.view.sync.animate_ms = 0
     qtbot.addWidget(w)
     yield w

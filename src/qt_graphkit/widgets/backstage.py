@@ -1,9 +1,9 @@
-"""A workings window: the main view's own state as a graph, tuned live (decisions D32, D33).
+"""A backstage window: the main view's own state as a graph, tuned live (decisions D32, D33).
 
-    window = WorkingsWindow(gk)     # gk: the Graphkit of the main view
+    window = BackstageWindow(gk)     # gk: the Graphkit of the main view
     window.show()                   # a top-level window: move it to another screen
 
-It shows graphkit-core's workings graph of ``gk`` (the presentation chain from the query to
+It shows graphkit-core's backstage graph of ``gk`` (the presentation chain from the query to
 the change steps, the perspective's rules, and a Why for the node selected in the main view)
 in its own ``GraphWidget``, as cards. Selecting a card opens its controls **inside the card**
 and moves the view to it: a spin box and a slider for a number, buttons for a choice, a check
@@ -28,23 +28,23 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from graphkit_core.model import Graph
-from graphkit_core.perspective import Detail, Trail
-from graphkit_core.perspective.palette import palette
-from graphkit_core.workings import (
+from graphkit_core.backstage import (
     TYPES,
+    Backstage,
     Field,
     Guidepost,
     Tuning,
     TuningError,
     TuningStore,
     Why,
-    Workings,
+    backstage_graph,
     fields,
     guideposts,
     parse_input,
-    workings_graph,
 )
+from graphkit_core.model import Graph
+from graphkit_core.perspective import Detail, Trail
+from graphkit_core.perspective.palette import palette
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.color_wheel import ColorWheel
@@ -52,7 +52,7 @@ from qt_graphkit.widgets.graph_widget import GraphWidget
 
 
 class Tunable(Protocol):
-    """What a workings window needs of the main view: ``qt_graphkit.Graphkit`` (the window is
+    """What a backstage window needs of the main view: ``qt_graphkit.Graphkit`` (the window is
     a widget, so it does not import the scripting layer above it)."""
 
     trail: Trail
@@ -64,7 +64,7 @@ class Tunable(Protocol):
     @property
     def selected(self) -> list[str]: ...
     @property
-    def workings(self) -> Workings: ...
+    def backstage(self) -> Backstage: ...
     def why(self, node_id: str) -> Why | None: ...
     def tune(self, path: str, value: Any) -> Tuning: ...
     def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path: ...
@@ -77,7 +77,7 @@ LOOK_MS = 350  # the view's move to the card being edited
 SLIDER_STEPS = 1000
 EDITOR_WIDTH = 360  # the controls inside a card, at least
 EDITOR_STYLE = """
-QWidget#workings-editor { background: transparent; color: #e8e8e8; }
+QWidget#backstage-editor { background: transparent; color: #e8e8e8; }
 QLabel { color: #e8e8e8; background: transparent; }
 QLabel#error { color: #ff8a7a; }
 QLabel#add { color: #9aa4ae; }
@@ -285,14 +285,14 @@ class FieldEditor(QtWidgets.QWidget):
 
 
 class NodeEditor(QtWidgets.QWidget):
-    """The controls of one part of the workings graph, drawn inside its card: a row per value
+    """The controls of one part of the backstage graph, drawn inside its card: a row per value
     it has, the rule channels it could add as ``+`` buttons, and why a value was refused."""
 
     changed = QtCore.Signal(str, object)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setObjectName("workings-editor")
+        self.setObjectName("backstage-editor")
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(EDITOR_STYLE)
         self.setMinimumWidth(EDITOR_WIDTH)
@@ -377,12 +377,12 @@ class NodeEditor(QtWidgets.QWidget):
         self.settle()
 
 
-class WorkingsWindow(QtWidgets.QWidget):
-    """The main view's workings, in a window of its own (see the module's doc)."""
+class BackstageWindow(QtWidgets.QWidget):
+    """The main view's backstage, in a window of its own (see the module's doc)."""
 
     def __init__(self, gk: Tunable, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent, QtCore.Qt.WindowType.Window)
-        self.setWindowTitle("Workings")
+        self.setWindowTitle("Backstage")
         self.gk = gk
         self.view = GraphWidget(types=TYPES)
         self.view.properties_box.hide()
@@ -425,9 +425,9 @@ class WorkingsWindow(QtWidgets.QWidget):
         return self.gk.why(chosen[0]) if chosen else None
 
     def refresh(self) -> None:
-        """Draw the main view's workings as they are now; an open card takes the new values."""
+        """Draw the main view's backstage as it is now; an open card takes the new values."""
         gk = self.gk
-        new = workings_graph(gk.workings, self._why(), shown=len(gk.graph))
+        new = backstage_graph(gk.backstage, self._why(), shown=len(gk.graph))
         sync_graph(self.view.graph, new)
         self.view.set_highlight([e.target for e in new.edges.values() if e.type == "MATCHED"])
         n = len(gk.tunings)
@@ -463,7 +463,7 @@ class WorkingsWindow(QtWidgets.QWidget):
     def _fill(self, part: str, opened: bool = False) -> None:
         if self.editor is None:
             return
-        items = fields(self.gk.workings, part)
+        items = fields(self.gk.backstage, part)
         rebuilt = self.editor.show_fields(part, items)
         item = self._item(part)
         if item is None:
@@ -493,7 +493,7 @@ class WorkingsWindow(QtWidgets.QWidget):
 
     # ---- guideposts --------------------------------------------------------------------------
     def _guideposts(self, part: str) -> list[tuple[str, str, str, bool]]:
-        posts = guideposts(self.gk.workings, part, self._why())
+        posts = guideposts(self.gk.backstage, part, self._why())
         self._posts = {g.key: g for g in posts}
         return [(g.key, g.label, g.tip, g.enabled) for g in posts]
 

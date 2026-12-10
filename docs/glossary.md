@@ -87,13 +87,13 @@ When a new term is agreed, add it here.
 | **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
-| **workings graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph | D32 |
-| **workings window** | A floating window showing a workings graph, which can be moved to another screen. | inspector | D32 |
-| **tuning** | One change to the app's state made in a workings window, checked by the core and logged in the trail. | tweak | D32 |
+| **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |
+| **backstage window** | A floating window showing a backstage graph, which can be moved to another screen. | inspector, workings window | D32 |
+| **tuning** | One change to the app's state made in a backstage window, checked by the core and logged in the trail. | tweak | D32 |
 | **tuning set** | A named, saved collection of tunings. | preset | D32 |
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **palette** | The finite list of named colours a perspective's colour channels choose from, each with aliases for its roles. | colour scheme | D33 |
 | **swatch** | One colour of the palette: a name, a colour value and its roles. | | D33 |
 | **role** | An alias of a swatch that says what a colour is for ("2nd level - key"); a rule that names a role follows the palette. | theme colour | D33 |
 | **emphasis** | How a node stands out besides colour: strong border, halo, dashed border, bold name. | highlight (a different thing) | D33 |
-| **guidepost** | A button around the selected card of a workings window: a way on to another part, or a quick setting. | | D33 |
+| **guidepost** | A button around the selected card of a backstage window: a way on to another part, or a quick setting. | | D33 |

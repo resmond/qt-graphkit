@@ -910,3 +910,8 @@ descriptions.
   - a palette file in the app;
   - editing a rule's match;
   - adding or removing rules.
+
+**Renamed (2026-12-09).** The workings graph and window are now the **backstage graph** and
+**backstage window**: `graphkit_core.backstage`, `Backstage`, `backstage_graph`,
+`BackstageWindow`, `Graphkit.backstage`. D32 and D33 above keep the old name. Tuning sets are
+unchanged; the app reads the window's remembered place under its old key too.

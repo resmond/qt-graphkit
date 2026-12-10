@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from graphkit_core.backstage import Backstage, Tuning, TuningStore, Why, tune
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
 from graphkit_core.node_text import NodeText, TextProvider, TextState
 from graphkit_core.perspective import (
@@ -41,7 +42,6 @@ from graphkit_core.perspective import (
     to_dict,
 )
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
-from graphkit_core.workings import Tuning, TuningStore, Why, Workings, tune
 
 from qt_graphkit.widgets import GraphWidget
 
@@ -265,20 +265,20 @@ class Graphkit:
             self._record("pivot", yaw=yaw, pitch=pitch)
         return turned
 
-    # ---- workings: the view's own state, tuned (D32) ------------------------------------
+    # ---- backstage: the view's own state, tuned (D32) ------------------------------------
     @property
-    def workings(self) -> Workings:
-        """What a workings window shows and tunes: the perspective in use (dict form, with the
+    def backstage(self) -> Backstage:
+        """What a backstage window shows and tunes: the perspective in use (dict form, with the
         camera where the view is turned) and the view's settings."""
         p = self.perspective
         snap = to_dict(p, self.camera) if p is not None else None
-        return Workings(snap, self.widget.sync.settings)
+        return Backstage(snap, self.widget.sync.settings)
 
     def tune(self, path: str, value: Any) -> Tuning:
-        """Set one value of the workings (``pose.gap``, ``rules[2].opacity``,
+        """Set one value of the backstage (``pose.gap``, ``rules[2].opacity``,
         ``selection.args.members``, ``view.steps.move``), checked whole; the view follows at
         once and the change is a step of the trail. Raises TuningError saying what is allowed."""
-        new, tuning = tune(self.workings, path, value)
+        new, tuning = tune(self.backstage, path, value)
         if path.startswith("view."):
             self.widget.sync.set_settings(new.settings)
         else:  # a changed argument runs the query again; anything else restyles what is shown
@@ -308,7 +308,7 @@ class Graphkit:
         ``gk.tuning_sets``; returns its file. The list starts again empty."""
         if self.tuning_sets is None:
             raise RuntimeError("gk.tuning_sets is not set: no place to save tuning sets")
-        path = self.tuning_sets.save(name, self.tunings, self.workings, description, overwrite)
+        path = self.tuning_sets.save(name, self.tunings, self.backstage, description, overwrite)
         self.tunings = []
         return path
 
