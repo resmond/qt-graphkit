@@ -83,7 +83,7 @@ PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.pha
 # each step starts this far (a fraction of the step before) before the one before it ends, so
 # the change flows on rather than pausing while the last of a fade or a glide plays out
 PHASE_OVERLAP = 0.35
-LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
+RANK_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between ranks, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
 
@@ -201,7 +201,7 @@ class ViewSync:
         # Few nodes with room to spare show their properties (no perspective only).
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
-        self.layer_gap, self.node_gap = LAYER_GAP, NODE_GAP
+        self.rank_gap, self.node_gap = RANK_GAP, NODE_GAP
         self._look: QtCore.QVariantAnimation | None = None  # look_at's move
         # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
         self.proxy_below = PROXY_BELOW
@@ -563,14 +563,14 @@ class ViewSync:
     @property
     def settings(self) -> ViewSettings:
         """The view's own settings (D31, D32): change steps, layered gaps, roll-out policy."""
-        return ViewSettings(self.phase_ms, self.layer_gap, self.node_gap, self.detail or Detail())
+        return ViewSettings(self.phase_ms, self.rank_gap, self.node_gap, self.detail or Detail())
 
     def set_settings(self, settings: ViewSettings) -> None:
         """Use ``settings`` from now on; the layout and the roll-out follow at once."""
         if settings == self.settings:
             return
         self.phase_ms = tuple(settings.phase_ms)
-        self.layer_gap, self.node_gap = settings.layer_gap, settings.node_gap
+        self.rank_gap, self.node_gap = settings.rank_gap, settings.node_gap
         if self.detail is not None:
             self.detail = settings.detail
         self.restyle()
@@ -1039,7 +1039,7 @@ class ViewSync:
         items = {mid: scene.view for mid, scene in self._scene.items()}
         nodes = {mid: scene for mid, scene in self._scene.items()}
         edges = [(e.source, e.target) for e in self.graph.edges.values()]
-        for owner, viewer in self._viewers.items():  # a viewer sits in the layer after its owner
+        for owner, viewer in self._viewers.items():  # a viewer sits in the rank after its owner
             key = f"\0text:{owner}"
             items[key], nodes[key] = viewer.view, viewer
             edges.append((owner, key))
@@ -1048,7 +1048,7 @@ class ViewSync:
             items,
             edges,
             size=lambda mid: (items[mid].width, items[mid].height),
-            layer_gap=self.layer_gap,
+            rank_gap=self.rank_gap,
             node_gap=self.node_gap,
             aspect=room_w / room_h if self.node_graph.viewer().isVisible() else None,
         )

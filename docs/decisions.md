@@ -950,8 +950,9 @@ Nearby words were already taken. An **interest tier** (D25) is a named group of 
   would become "ring 1 - key"), or levels of importance unrelated to distance.
 
 **Consequences.**
-- Code, docs and settings are renamed when the discussion closes: `layer_gap` → `rank_gap`, and
-  the layered layout's rows are called ranks. Older decisions keep their wording.
+- Code, docs and settings are renamed: `layer_gap` → `rank_gap`, and the layered layout's
+  rows are called ranks (done 2026-12-10; settings that say `layer_gap` still load). Older
+  decisions keep their wording.
 
 ## D35. Queries built on the schema graph, with probes, results and traces — 2026-12-10
 
