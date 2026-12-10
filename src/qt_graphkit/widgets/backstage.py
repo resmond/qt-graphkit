@@ -18,6 +18,13 @@ card says its fan-out class and how many nodes its ring holds, and the guidepost
 card offer the steps the source's schema says lead on, busiest first. The main view shows the
 walk's results in the plain view (its results role) as each change lands.
 
+The **trace strip** along the bottom (D35, slice 3) shows how the node selected in the main
+view came to be shown: back along the walk to its focus, one card a ring, each edge naming
+the step, then its look. The backstage cards it passed through are emphasised. The links run
+both ways: a walk card chosen lights its ring in the main view, a stop chosen in the strip
+lights its node, and a stop's guideposts walk from there, step on from the last ring, exclude
+it, or go to the card that brought it in.
+
 A change goes through ``gk.tune``: checked by the core, applied to the main view at once, and
 recorded in ``gk.trail``; a refused value says why inside the card. ``Save tuning set…`` keeps
 what was tuned (``gk.save_tunings``). Escape, or a click on the empty canvas, closes the card
@@ -34,11 +41,13 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from graphkit_core.backstage import (
+    TRACE_TYPES,
     TYPES,
     Backstage,
     EdgeWhy,
     Field,
     Guidepost,
+    Trace,
     Tuning,
     TuningError,
     TuningStore,
@@ -48,6 +57,9 @@ from graphkit_core.backstage import (
     fields,
     guideposts,
     parse_input,
+    trace_graph,
+    trace_parts,
+    trace_posts,
 )
 from graphkit_core.model import Graph
 from graphkit_core.perspective import Detail, Trail
@@ -76,6 +88,12 @@ class Tunable(Protocol):
     def ring_counts(self) -> list[int]: ...
     @property
     def selected_edges(self) -> list[str]: ...
+    @property
+    def rings(self) -> dict[str, int]: ...
+    @property
+    def highlighted(self) -> frozenset[str]: ...
+    def highlight(self, *node_ids: str) -> None: ...
+    def trace(self, node_id: str) -> Trace | None: ...
     def why(self, node_id: str) -> Why | None: ...
     def edge_why(self, edge_ids: list[str]) -> EdgeWhy | None: ...
     def tune(self, path: str, value: Any) -> Tuning: ...
@@ -89,6 +107,8 @@ REMOVABLE = ("rules[", "walk.focus.where.")  # fields with × to take them away
 APPLY_AFTER_MS = 250  # a control held still this long applies its value
 STEPS_MS = (250, 400, 250)  # the window's own change steps: quick, it is a tool
 LOOK_MS = 350  # the view's move to the card being edited
+STRIP_HEIGHT = 190  # the trace strip's first height (px); the splitter moves it
+STRIP_GAP = 130.0  # between the trace's cards: room for the step on each edge
 SLIDER_STEPS = 1000
 SLIDER_WIDTH = 200  # a measure's slider: room to move, and the card is sized to hold it
 EDITOR_WIDTH = 360  # the controls inside a card, at least
@@ -431,10 +451,38 @@ class BackstageWindow(QtWidgets.QWidget):
         bar.setContentsMargins(8, 2, 8, 4)
         bar.addWidget(self.count, 1)
         bar.addWidget(self.save_button)
+        # the trace strip (D35, slice 3): how the node selected in the main view got there
+        self.strip = GraphWidget(types=TRACE_TYPES)
+        self.strip.properties_box.hide()
+        self.strip.status.dismiss()
+        ss = self.strip.sync
+        ss.detail = Detail(0.01, 0.01, 1000, 8)
+        ss.proxy_below, ss.auto_fit, ss.animate_ms = 0.0, False, 0
+        ss.placer = self._row
+        self.strip.set_action_provider(self._trace_posts)
+        self.strip.action_chosen.connect(self._on_trace_post)
+        self.strip.selection_changed.connect(self._stop_chosen)
+        self.trace: Trace | None = None
+        self.trace_title = QtWidgets.QLabel("Trace")
+        self.trace_title.setContentsMargins(8, 2, 8, 0)
+        strip_box = QtWidgets.QWidget()
+        sl = QtWidgets.QVBoxLayout(strip_box)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(0)
+        sl.addWidget(self.trace_title)
+        sl.addWidget(self.strip, 1)
+        self.strip_box = strip_box
+        split = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        split.addWidget(self.view)
+        split.addWidget(strip_box)
+        split.setStretchFactor(0, 1)
+        split.setSizes([650 - STRIP_HEIGHT, STRIP_HEIGHT])
+        strip_box.hide()
+        self._lit: frozenset[str] = frozenset()  # what this window lit in the main view
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        lay.addWidget(self.view, 1)
+        lay.addWidget(split, 1)
         lay.addLayout(bar)
         self.resize(1100, 650)
         self.view.set_action_provider(self._guideposts)
@@ -476,9 +524,13 @@ class BackstageWindow(QtWidgets.QWidget):
         why = self._why()
         new = backstage_graph(gk.backstage, why, len(gk.graph), gk.ring_counts, self._edge())
         sync_graph(self.view.graph, new)
+        chosen = gk.selected
+        self.trace = gk.trace(chosen[0]) if chosen else None
         matched = [e.target for e in new.edges.values() if e.type == "MATCHED"]
         rules = [f"rule:{k}" for k in why.rules] if why is not None else []
-        self.view.set_highlight(matched + [r for r in rules if r in new])
+        passed = trace_parts(self.trace) if self.trace is not None else []  # what it came by
+        self.view.set_highlight([p for p in matched + rules + passed if p in new])
+        self._show_trace()
         n = len(gk.tunings)
         self.count.setText(f"{n} tuning{'s' if n != 1 else ''} not saved" if n else "")
         self.save_button.setEnabled(bool(n) and gk.tuning_sets is not None)
@@ -497,6 +549,7 @@ class BackstageWindow(QtWidgets.QWidget):
     def _edit_selected(self) -> None:
         ids = self.view.selected_ids()
         part = ids[0] if len(ids) == 1 and ids[0] in self.view.graph else None
+        self._light_ring(part)
         if part == self.editing:
             return
         old = self._item(self.editing)
@@ -539,6 +592,78 @@ class BackstageWindow(QtWidgets.QWidget):
         wait = sync.phase_ms[1] + 30 if sync.animate_ms > 0 else 0
         part = self.editing
         QtCore.QTimer.singleShot(wait, self, lambda: sync.look_at([part] if part else (), LOOK_MS))
+
+    # ---- linking both ways with the main view (D35, slice 3) ------------------------------
+    def _light(self, ids: list[str]) -> None:
+        """Light these nodes in the main view (none: put out what this window lit, leaving a
+        highlight someone else set)."""
+        gk = self.gk
+        if ids:
+            self._lit = frozenset(ids)
+            gk.highlight(*ids)
+        elif self._lit:
+            if gk.highlighted == self._lit:
+                gk.highlight()
+            self._lit = frozenset()
+
+    def _light_ring(self, part: str | None) -> None:
+        """A walk card chosen: the nodes of its ring light up in the main view."""
+        ring = None
+        if part == "walk:focus":
+            ring = 0
+        elif part is not None and part.startswith("walk:step:"):
+            ring = int(part.rsplit(":", 1)[1]) + 1
+        rings = self.gk.rings
+        self._light([n for n, r in rings.items() if r == ring] if ring is not None else [])
+
+    def _show_trace(self) -> None:
+        t = self.trace
+        self.strip_box.setVisible(t is not None)
+        if t is None:
+            sync_graph(self.strip.graph, Graph())
+            return
+        self.trace_title.setText(f"Trace: {t.stops[-1].label}")
+        sync_graph(self.strip.graph, trace_graph(t))
+        self.strip.set_action_provider(self._trace_posts)
+        QtCore.QTimer.singleShot(0, self, lambda: self.strip.sync.look_at((), 0))
+
+    def _row(self, size: Callable[[str], tuple[float, float]]) -> tuple:
+        """The trace's cards in a row, left to right, in the order of the trace."""
+        g = self.strip.graph
+        order = [f"trace:{k}" for k in range(len(g.nodes))] + ["trace:look"]
+        positions, x = {}, 0.0
+        for n in order:
+            if n in g.nodes:
+                positions[n] = (x, 0.0)
+                x += size(n)[0] + STRIP_GAP
+        return positions, ()
+
+    def _stop_chosen(self, ids: list[str]) -> None:
+        """A stop chosen in the strip: its node lights up in the main view."""
+        t = self.trace
+        stop = None
+        if t is not None and len(ids) == 1 and ids[0].startswith("trace:"):
+            try:
+                stop = t.stops[int(ids[0].split(":", 1)[1])]
+            except (ValueError, IndexError):
+                stop = None
+        self._light([stop.node] if stop is not None and stop.node else [])
+
+    def _trace_posts(self, part: str) -> list[tuple[str, str, str, bool]]:
+        if self.trace is None:
+            return []
+        posts = trace_posts(self.gk.backstage, self.trace, part)
+        self._strip_posts = {g.key: g for g in posts}
+        return [(g.key, g.label, g.tip, g.enabled) for g in posts]
+
+    def _on_trace_post(self, _part: str, key: str) -> None:
+        g = getattr(self, "_strip_posts", {}).get(key)
+        if g is None:
+            return
+        if g.select is not None:  # a backstage card: choose it above
+            self.view.select([g.select])
+        elif g.path is not None:
+            self.apply(g.path, g.value)
 
     # ---- guideposts --------------------------------------------------------------------------
     def _guideposts(self, part: str) -> list[tuple[str, str, str, bool]]:

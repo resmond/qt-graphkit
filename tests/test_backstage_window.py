@@ -138,7 +138,7 @@ def test_a_selected_node_says_why_it_looks_so(window, gk):
     assert g.node("why").label == "Why: used a"
     assert g.node("why").properties["under port"] == "Memory"
     assert {e.target for e in g.edges.values() if e.type == "MATCHED"} == {"stage:shape"}
-    assert window.view.sync.highlighted == {"stage:shape", "rule:0"}  # the rule: emphasised
+    assert window.view.sync.highlighted == {"stage:shape", "rule:0", "stage:query"}  # passed
     gk.select()
     assert "why" not in window.view.graph
 

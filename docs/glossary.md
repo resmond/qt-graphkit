@@ -71,6 +71,8 @@ When a new term is agreed, add it here.
 | **plain view** | The view with no perspective in use: the ranked layout and roll-out, as live feedback while a query is built. | default presentation plan | D35 |
 | **results** | The view's role while a query is being built: it shows what the query returns. | results window | D35 |
 | **trace** | How one node came to be shown as it is: the step that admitted it, its ring, the rules that matched, its tier, form and place. The Why card grown to the whole chain. | pathway | D35 |
+| **trace strip** | The row along the bottom of the backstage window showing the selected node's trace: a card per stop, each edge naming the step, then its look. | | D35 |
+| **stop** | One card of a trace: a node the walk passed through (its ring), where the query started, or a gap where a cap held the way back. | | D35 |
 | **probe** | A silent count query: instances per label or relationship type, distinct values per property, fan-out per step. | | D35 |
 | **cardinality class** | A step's fan-out, classed: none, one, optional, few, many, huge; it says how the step can be shown. | | D35 |
 | **tandem** | A user and an AI building something together, each edit entered in the same trail. | AnU | D35 |

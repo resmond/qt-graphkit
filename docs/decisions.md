@@ -1028,6 +1028,24 @@ terms. These are refined with them into the terms below, now in the glossary.
   - a walk is not a step that `back` can undo, and tuning sets do not replay it;
   - a layout by ring.
 
+**D35, slice 3 built (2026-12-10).**
+- **Traces:** `graphkit_core.backstage.trace` finds a node's way back through the graph shown,
+  one ring at a time along each step's relationship, to the walk's focus. Where a cap held the
+  way back, it shows a gap. Without a walk, the trace starts at the query as written. It ends in
+  the node's look (its Why).
+- **The trace strip** sits at the bottom of the backstage window, in a splitter. Each step is
+  named on its edge (an always-shown label, D37). The cards the trace passed through are
+  emphasised.
+- **Linking both ways:**
+  - a walk card chosen lights its ring in the main view;
+  - a stop chosen in the strip lights its node;
+  - the window puts out only what it lit itself.
+- **A stop's guideposts:** its card, walk from here, a step on (from the last ring only),
+  exclude this (a walk's new `skip`: nodes never brought in nor walked through, in memory and
+  in Cypher), and its type's rule.
+- **Not yet:** a trace for a node reached by two routes shows only the first; the strip is not
+  merged into the backstage graph (D35's single graph with modes, later).
+
 ## D36. The backstage window's layout: a rules chain, boxes, and which numbers slide — 2026-12-10
 
 **Context.** The owner used the backstage window and asked for these changes:

@@ -30,7 +30,16 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from graphkit_core.backstage import Backstage, EdgeWhy, Tuning, TuningStore, Why, tune
+from graphkit_core.backstage import (
+    Backstage,
+    EdgeWhy,
+    Trace,
+    Tuning,
+    TuningStore,
+    Why,
+    trace,
+    tune,
+)
 from graphkit_core.model import Direction, Graph, GraphChange, Node, TypeRegistry
 from graphkit_core.node_text import NodeText, TextProvider, TextState
 from graphkit_core.perspective import (
@@ -201,6 +210,10 @@ class Graphkit:
     def highlight(self, *node_ids: str) -> None:
         """Draw these nodes highlighted (none: no highlight)."""
         self.widget.set_highlight(node_ids)
+
+    @property
+    def highlighted(self) -> frozenset[str]:
+        return self.widget.sync.highlighted
 
     def lens_members(self, find: Callable[[tuple[str, ...]], Mapping[str, Any]] | None) -> None:
         """How the host finds named lenses' members, for rules matching ``lens = "..."``."""
@@ -428,6 +441,11 @@ class Graphkit:
         return Why(
             node_id, node.label, look.rules, look.tier, look.distance, look.port, form, rolled
         )
+
+    def trace(self, node_id: str) -> Trace | None:
+        """How a shown node came to be shown as it is (D35): back along the walk to its focus
+        (or from the query), then its look."""
+        return trace(self.backstage, self.graph, self.rings, node_id, self.why(node_id))
 
     def edge_why(self, edge_ids: list[str]) -> EdgeWhy | None:
         """An edge selected in the view, for the backstage's Edge card and its guideposts:

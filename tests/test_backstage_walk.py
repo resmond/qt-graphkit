@@ -85,3 +85,46 @@ def test_another_query_ends_the_walk(gk, window, qtbot):
     gk.show("f1")
     assert gk.walk is None and gk.rings == {}
     assert "walk:focus" not in window.view.graph and "stage:query" in window.view.graph
+
+
+def walked(gk, qtbot):
+    gk.load_schema(wait=True)
+    walk = {
+        "focus": {"label": "Function", "where": {"name": "main"}},
+        "steps": [{"relationship": "CALLS"}, {"relationship": "CALLS"}],
+    }
+    gk.tune("walk", walk)
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 2, 1], timeout=2000)
+
+
+def test_the_trace_strip_shows_how_a_node_came_and_links_both_ways(gk, window, qtbot):
+    walked(gk, qtbot)
+    assert not window.strip_box.isVisibleTo(window)  # nothing selected: no trace
+    gk.select("c")
+    assert window.strip_box.isVisibleTo(window)
+    strip = window.strip.graph
+    assert [strip.node(f"trace:{k}").label for k in range(3)] == ["main", "a", "c"]
+    assert strip.edges["led:1"].properties["label"] == "CALLS →"
+    # the cards it came by are emphasised
+    assert {"walk:focus", "walk:step:0", "walk:step:1"} <= window.view.sync.highlighted
+    # a stop chosen in the strip lights its node in the main view
+    window.strip.select(["trace:1"])
+    assert gk.highlighted == {"a"}
+    window.strip.select([])
+    assert gk.highlighted == frozenset()
+    # a walk card chosen lights its ring in the main view
+    window.view.select(["walk:step:0"])
+    assert gk.highlighted == {"a", "b"}
+    window.view.select([])
+    assert gk.highlighted == frozenset()
+
+
+def test_trace_guideposts_exclude_a_node_and_go_to_its_card(gk, window, qtbot):
+    walked(gk, qtbot)
+    gk.select("c")
+    stop = {label: key for key, label, _t, _on in window._trace_posts("trace:2")}
+    window._on_trace_post("trace:2", stop["Step 2 card"])
+    assert window.view.selected_ids() == ["walk:step:1"]
+    window._on_trace_post("trace:2", stop["Exclude this"])
+    qtbot.waitUntil(lambda: "c" not in gk.graph.nodes, timeout=2000)
+    assert gk.walk["skip"] == ["c"]
