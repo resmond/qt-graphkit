@@ -1012,3 +1012,18 @@ terms. These are refined with them into the terms below, now in the glossary.
 - D34's open points: walk and step are agreed here. For now rings are measured along the walk,
   and the shortest distance in any direction stays an option.
 - The palette roles question (D34) stays open.
+
+**D35, slices 1 and 2 built (2026-12-10).**
+- **Slice 1:** `graphkit_core.schema` holds the schema and probes, cached per revision.
+  codegraph's FreeCAD project probes in about 7 s.
+- **Slice 2:** walks, built in the core and wired into the backstage window and the session.
+  - Their dict form is checked against the schema, written as Cypher (about 0.1 s on FreeCAD)
+    or run in memory, with each node's ring.
+  - Focus and step cards offer only what the schema allows. Changing a step's relationship
+    fits its direction and kept label, and drops later steps that no longer fit.
+  - Guideposts start a walk (from the selected node or a label), offer the next steps busiest
+    first with their class, reverse a step, keep one label, take a step away, or end the walk.
+  - The main view shows the results in the plain view. Another query ends the walk.
+- **Not yet:**
+  - a walk is not a step that `back` can undo, and tuning sets do not replay it;
+  - a layout by ring.
