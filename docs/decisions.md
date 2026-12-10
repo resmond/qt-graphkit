@@ -1060,8 +1060,21 @@ terms. These are refined with them into the terms below, now in the glossary.
   edits go through `gk.tune` like the person's and land in the same trail, each step with
   `by` (empty for the person, "chat" for a model). The window's count line says when the last
   change was the model's.
-- **Not yet:** template parameters only in the focus; a model cannot see which card the person
-  has open.
+- **Not yet:** template parameters only in the focus.
+
+**D35, tandem through MCP (2026-12-10).**
+- **Who made a step:** `graphkit_core.perspective.trail` names the marks: `PERSON` (""), `CHAT`
+  and `AGENT`. `by_initiator` maps an editor-link caller to them (`user` is the person; `agent`
+  and `host-agent`, which includes Claude Code through the MCP bridge, are an agent).
+- **`gk.driver`:** the host sets it around each tool call (the app's chat, or a link call by its
+  initiator) and clears it after. Every trail step recorded meanwhile carries it, so the marks
+  cover perspective changes too, not only tunings. The backstage window's status line names
+  the last step's maker, whatever its op.
+- **`gk.open_card`:** the backstage window says which card it has open. The read tool
+  `describe_open_card` gives it to a model, with its values and its guideposts.
+- **Fixed:** a walk edit that came while an earlier one's load was running was never loaded,
+  and that earlier load's results then ended the walk as if another query had come. A model
+  editing quickly hit it. The view now loads the walk again once the running load lands.
 
 ## D36. The backstage window's layout: a rules chain, boxes, and which numbers slide — 2026-12-10
 

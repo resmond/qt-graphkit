@@ -78,10 +78,15 @@ class Graphkit:
         self.schema: Schema | None = None  # the open source's, once loaded (D35)
         self.schema_store: SchemaStore | None = None  # where load_schema caches it
         self.walk_templates: TemplateStore | None = None  # walks to start from (D35, slice 4)
+        # who drives the tool call running now: a host sets it around each call ("chat", or
+        # "agent" through its editor link), so the trail marks the steps it makes (D35)
+        self.driver: str = ""
+        self.open_card: str | None = None  # the backstage card open in a backstage window
         self._fitting: tuple[tuple, tuple[WalkTemplate, ...]] = ((), ())
         self.walk: dict[str, Any] | None = None  # the walk in use (D35), its results shown
         self.rings: dict[str, int] = {}  # node id -> ring, from the walk's results
-        self._walk_pending = False
+        self._walk_pending = False  # a walk's load is on its way: its results set the rings
+        self._walk_again = False  # the walk changed while the view was busy: load it again
         self._backstage_listeners: list[Callable[[], None]] = []
         self._replaying = False
         self.widget.loaded.connect(self._loaded)
@@ -134,7 +139,7 @@ class Graphkit:
         ``node_text``; a source config entry's ``text`` builds one)."""
         self.widget.set_source(source, text)
         self.schema, self.walk, self.rings = None, None, {}
-        self._walk_pending = False
+        self._walk_pending = self._walk_again = False
         self._backstage_changed()
         return self
 
@@ -335,8 +340,8 @@ class Graphkit:
         """Set one value of the backstage (``pose.gap``, ``rules[2].opacity``,
         ``selection.args.members``, ``view.steps.move``, ``walk.steps[0].keep``), checked
         whole; the view follows at once and the change is a step of the trail, marked with who
-        made it (``by``: "" the person, "chat" a model in tandem). Raises TuningError saying
-        what is allowed."""
+        made it (``by``: "" the person, "chat" a model in tandem; left out, ``driver``). Raises
+        TuningError saying what is allowed."""
         new, tuning = tune(self.backstage, path, value)
         if path == "walk" or path.startswith("walk."):
             self.use_walk(new.walk, record=False)
@@ -357,7 +362,8 @@ class Graphkit:
         results role; None ends the walk (what it showed stays). Checked against the schema
         when it is loaded (raises WalkError). ``wait``: on this thread, before returning."""
         if walk is None:
-            self.walk, self.rings, self._walk_pending = None, {}, False
+            self.walk, self.rings = None, {}
+            self._walk_pending = self._walk_again = False
         else:
             self.walk = parse_walk(walk, self.schema).to_dict()
             if self.perspective is not None:
@@ -366,7 +372,7 @@ class Graphkit:
             if wait:
                 self.widget.load(walk=self.walk)
             elif not self.widget.load_async(walk=self.walk):
-                self._walk_pending = False  # busy: the walk is set, its results not yet
+                self._walk_again = True  # busy (an earlier edit's load): run it once that lands
         if record:
             self._record("walk", walk=self.walk)
         self._backstage_changed()
@@ -382,8 +388,13 @@ class Graphkit:
 
     def _loaded(self, sub) -> None:
         if self._walk_pending:
-            self._walk_pending = False
             self.rings = dict(sub.rings)
+            if self._walk_again and self.walk is not None:  # a later edit waits: run it now
+                self._walk_again = False
+                if self.widget.load_async(walk=self.walk):
+                    self._backstage_changed()
+                    return
+            self._walk_pending = self._walk_again = False
         elif self.walk is not None:  # another query replaced the walk's results
             self.walk, self.rings = None, {}
         else:
@@ -549,7 +560,7 @@ class Graphkit:
             return
         p = self.perspective
         snap = to_dict(p, self.camera) if p is not None else None
-        self.trail.record(op, args, self.selected, snap, by)
+        self.trail.record(op, args, self.selected, snap, by or self.driver)
 
     @property
     def camera(self) -> Camera | None:

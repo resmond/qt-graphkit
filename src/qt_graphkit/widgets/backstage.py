@@ -84,6 +84,7 @@ class Tunable(Protocol):
     tunings: list[Tuning]
     tuning_sets: TuningStore | None
     walk: dict[str, Any] | None
+    open_card: str | None  # the window says which card it has open (a model can ask, D35)
 
     @property
     def graph(self) -> Graph: ...
@@ -547,7 +548,7 @@ class BackstageWindow(QtWidgets.QWidget):
         n = len(gk.tunings)
         text = f"{n} tuning{'s' if n != 1 else ''} not saved" if n else ""
         last = gk.trail.steps[-1] if len(gk.trail) else None
-        if last is not None and last.by and last.op == "tune":  # a model in tandem (D35)
+        if last is not None and last.by:  # a model in tandem, or an agent (D35)
             text += f" · the last by {last.by}" if text else f"the last change by {last.by}"
         self.count.setText(text)
         self.template_button.setVisible(gk.walk is not None)
@@ -574,6 +575,7 @@ class BackstageWindow(QtWidgets.QWidget):
         if old is not None:
             old.set_editor(None)  # the old card shows its values again
         self.editor, self.editing = None, part
+        self.gk.open_card = part
         if part is not None and part != "edge":  # the Edge card: guideposts, nothing to tune
             self.editor = NodeEditor()
             self.editor.changed.connect(self.apply)
@@ -742,5 +744,7 @@ class BackstageWindow(QtWidgets.QWidget):
         for undo in self._unsubscribe:
             undo()
         self._unsubscribe = []
+        if self.gk.open_card == self.editing:
+            self.gk.open_card = None
         self.view.sync.close()
         super().closeEvent(event)

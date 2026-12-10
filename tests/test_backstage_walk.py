@@ -165,3 +165,35 @@ def test_a_models_edits_share_the_trail_and_are_marked(gk, window, qtbot):
     qtbot.waitUntil(lambda: gk.ring_counts == [1, 1], timeout=2000)
     assert [s.by for s in gk.trail.steps if s.op == "tune"] == ["chat", "", "chat"]
     assert "the last by chat" in window.count.text()
+
+
+def test_a_driver_marks_any_step_and_the_open_card_is_known(gk, window, qtbot):
+    from graphkit_core.walk_tools import walk_tools
+
+    gk.load_schema(wait=True)
+    tools = {t.name: t.handler for t in walk_tools(gk, by="")}  # the host says who calls
+    gk.driver = "agent"
+    tools["set_walk"]({"focus": {"label": "Function", "where": {"name": "main"}}, "steps": []})
+    gk.driver = ""
+    qtbot.waitUntil(lambda: gk.ring_counts == [1], timeout=2000)
+    assert gk.trail.steps[-1].by == "agent"
+    assert "the last by agent" in window.count.text()
+    assert tools["describe_open_card"]()["card"] is None
+    window.view.select(["walk:focus"])
+    qtbot.waitUntil(lambda: gk.open_card == "walk:focus", timeout=2000)
+    card = tools["describe_open_card"]()
+    assert card["title"].startswith("Focus") and card["values"]
+    window.close()
+    assert gk.open_card is None
+
+
+def test_quick_walk_edits_keep_the_walk_and_show_the_last(gk, qtbot):
+    """Edits that come while an earlier one's load runs (a model works fast) are not lost, and
+    the earlier load's results do not end the walk as if another query had come."""
+    gk.load_schema(wait=True)
+    gk.tune("walk", {"focus": {"label": "Function", "where": {"name": "main"}}, "steps": []})
+    gk.tune("walk.steps", [{"relationship": "CALLS"}])  # while the first load runs
+    gk.tune("walk.steps[0].cap", 1)
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 1], timeout=3000)
+    qtbot.wait(300)
+    assert gk.walk is not None and gk.walk["steps"][0]["cap"] == 1 and gk.ring_counts == [1, 1]
