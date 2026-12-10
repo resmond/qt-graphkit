@@ -66,6 +66,7 @@ When a new term is agreed, add it here.
 | **schema graph** | A source's labels as nodes and relationship types as edges, with their properties and counts: the map queries are built on. | layer, skeleton | D35 |
 | **walk** | The route out from the focus: a list of steps over the schema graph; run on the data, step *n* reaches ring *n*. | path, pathway | D35 |
 | **step** | One move of a walk: a relationship type and a direction, with its filters. | hop (for this) | D35 |
+| **walk template** | A walk kept for reuse, with named placeholders in its focus (each with a default) that are filled when it is used. | saved query | D35 |
 | **filter** | A condition on a step's nodes or relationships (a WHERE on their properties). | qualifier | D35 |
 | **presentation chain** | The whole sequence from the query to the change steps, as the backstage graph draws it; a perspective is the rules part of it. | presentation plan | D35 |
 | **plain view** | The view with no perspective in use: the ranked layout and roll-out, as live feedback while a query is built. | default presentation plan | D35 |

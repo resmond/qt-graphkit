@@ -128,3 +128,40 @@ def test_trace_guideposts_exclude_a_node_and_go_to_its_card(gk, window, qtbot):
     window._on_trace_post("trace:2", stop["Exclude this"])
     qtbot.waitUntil(lambda: "c" not in gk.graph.nodes, timeout=2000)
     assert gk.walk["skip"] == ["c"]
+
+
+# ---- templates and the tandem loop (D35, slice 4) -------------------------------------------
+def test_a_walk_starts_from_a_template_and_is_saved_as_one(gk, window, qtbot, tmp_path):
+    from graphkit_core.backstage import TemplateStore
+
+    gk.walk_templates = TemplateStore(tmp_path / "templates")
+    gk.load_schema(wait=True)
+    walk = {
+        "focus": {"label": "Function", "where": {"name": "main"}},
+        "steps": [{"relationship": "CALLS"}],
+    }
+    gk.tune("walk", walk)
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 2], timeout=2000)
+    assert window.template_button.isVisibleTo(window)
+    path = gk.save_walk_template("Callees")
+    assert path.name == "callees.toml"
+    gk.tune("walk", None)
+    start = posts(window, "stage:query")["Template: Callees"]
+    window._on_guidepost("stage:query", start)
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 2], timeout=2000)
+    assert gk.walk["focus"]["where"] == {"name": "main"}
+
+
+def test_a_models_edits_share_the_trail_and_are_marked(gk, window, qtbot):
+    from graphkit_core.walk_tools import walk_tools
+
+    gk.load_schema(wait=True)
+    tools = {t.name: t.handler for t in walk_tools(gk)}
+    tools["set_walk"]({"focus": {"label": "Function", "where": {"name": "main"}}, "steps": []})
+    qtbot.waitUntil(lambda: gk.ring_counts == [1], timeout=2000)
+    gk.tune("walk.steps", [{"relationship": "CALLS"}])  # the person, in the window
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 2], timeout=2000)
+    tools["change_walk"]("steps[0].cap", 1)
+    qtbot.waitUntil(lambda: gk.ring_counts == [1, 1], timeout=2000)
+    assert [s.by for s in gk.trail.steps if s.op == "tune"] == ["chat", "", "chat"]
+    assert "the last by chat" in window.count.text()

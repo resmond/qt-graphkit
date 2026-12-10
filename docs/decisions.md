@@ -1046,6 +1046,23 @@ terms. These are refined with them into the terms below, now in the glossary.
 - **Not yet:** a trace for a node reached by two routes shows only the first; the strip is not
   merged into the backstage graph (D35's single graph with modes, later).
 
+**D35, slice 4 built (2026-12-10).**
+- **Walk templates:** `graphkit_core.backstage.templates`. A template is a walk with named
+  `$placeholders` in its focus, each with a default; `bind` fills them and checks the walk
+  against the schema. A host gives `gk.walk_templates` a `TemplateStore`: the person's folder
+  (writable) over read-only built-in folders; a saved template hides a built-in of the same
+  name. `template_from` turns the walk in use into one (its focus values become parameters,
+  its skips are dropped).
+- **Starting from one:** with no walk, the query card's guideposts offer the templates that
+  fit the source's schema, first. *Save walk as template…* in the window keeps the walk in use.
+- **Tandem:** `graphkit_core.walk_tools` gives a model the walk: describe the schema and the
+  walk, set or change it, list and use templates, save one (asks first), trace a node. Its
+  edits go through `gk.tune` like the person's and land in the same trail, each step with
+  `by` (empty for the person, "chat" for a model). The window's count line says when the last
+  change was the model's.
+- **Not yet:** template parameters only in the focus; a model cannot see which card the person
+  has open.
+
 ## D36. The backstage window's layout: a rules chain, boxes, and which numbers slide — 2026-12-10
 
 **Context.** The owner used the backstage window and asked for these changes:

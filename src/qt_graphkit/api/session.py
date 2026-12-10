@@ -33,10 +33,13 @@ from typing import Any
 from graphkit_core.backstage import (
     Backstage,
     EdgeWhy,
+    TemplateStore,
     Trace,
     Tuning,
     TuningStore,
+    WalkTemplate,
     Why,
+    template_from,
     trace,
     tune,
 )
@@ -74,6 +77,8 @@ class Graphkit:
         self.tunings: list[Tuning] = []  # made since the last save_tunings / clear
         self.schema: Schema | None = None  # the open source's, once loaded (D35)
         self.schema_store: SchemaStore | None = None  # where load_schema caches it
+        self.walk_templates: TemplateStore | None = None  # walks to start from (D35, slice 4)
+        self._fitting: tuple[tuple, tuple[WalkTemplate, ...]] = ((), ())
         self.walk: dict[str, Any] | None = None  # the walk in use (D35), its results shown
         self.rings: dict[str, int] = {}  # node id -> ring, from the walk's results
         self._walk_pending = False
@@ -308,12 +313,30 @@ class Graphkit:
         camera where the view is turned) and the view's settings."""
         p = self.perspective
         snap = to_dict(p, self.camera) if p is not None else None
-        return Backstage(snap, self.widget.sync.settings, self.walk, self.schema)
+        return Backstage(snap, self.widget.sync.settings, self.walk, self.schema, self._templates())
 
-    def tune(self, path: str, value: Any) -> Tuning:
+    def _templates(self) -> tuple[WalkTemplate, ...]:
+        """The walk templates that fit the source's schema, read again only when the folders
+        or the schema change."""
+        store = self.walk_templates
+        if store is None:
+            return ()
+        folders = [store.root, *store.builtin]
+        key = (
+            id(store),
+            id(self.schema),
+            tuple(f.stat().st_mtime_ns if f.is_dir() else 0 for f in folders),
+        )
+        if self._fitting[0] != key:
+            self._fitting = (key, tuple(store.fitting(self.schema)))
+        return self._fitting[1]
+
+    def tune(self, path: str, value: Any, by: str = "") -> Tuning:
         """Set one value of the backstage (``pose.gap``, ``rules[2].opacity``,
-        ``selection.args.members``, ``view.steps.move``), checked whole; the view follows at
-        once and the change is a step of the trail. Raises TuningError saying what is allowed."""
+        ``selection.args.members``, ``view.steps.move``, ``walk.steps[0].keep``), checked
+        whole; the view follows at once and the change is a step of the trail, marked with who
+        made it (``by``: "" the person, "chat" a model in tandem). Raises TuningError saying
+        what is allowed."""
         new, tuning = tune(self.backstage, path, value)
         if path == "walk" or path.startswith("walk."):
             self.use_walk(new.walk, record=False)
@@ -323,7 +346,7 @@ class Graphkit:
             fetch = path.startswith("selection.")
             self.widget.set_perspective(parse(new.perspective), fetch=fetch)
         self.tunings.append(tuning)
-        self._record("tune", path=path, before=tuning.before, after=tuning.after)
+        self._record("tune", by, path=path, before=tuning.before, after=tuning.after)
         return tuning
 
     # ---- walks and the schema (D35) -----------------------------------------------------
@@ -476,6 +499,15 @@ class Graphkit:
         self.tunings = []
         return path
 
+    def save_walk_template(self, name: str, description: str = "", overwrite: bool = False) -> Path:
+        """Keep the walk in use as a template in ``gk.walk_templates`` (the values its focus
+        matches on become parameters); returns its file."""
+        if self.walk is None:
+            raise RuntimeError("no walk in use: nothing to keep")
+        if self.walk_templates is None:
+            raise RuntimeError("gk.walk_templates is not set: no place to save templates")
+        return self.walk_templates.save(template_from(self.walk, name, description), overwrite)
+
     # ---- the trail ---------------------------------------------------------------------
     def back(self, steps: int = 1) -> Perspective | None:
         """Undo the last ``steps`` steps: the perspective, the camera and the selection go back
@@ -512,12 +544,12 @@ class Graphkit:
             overwrite,
         )
 
-    def _record(self, op: str, **args) -> None:
+    def _record(self, op: str, by: str = "", **args) -> None:
         if self._replaying:
             return
         p = self.perspective
         snap = to_dict(p, self.camera) if p is not None else None
-        self.trail.record(op, args, self.selected, snap)
+        self.trail.record(op, args, self.selected, snap, by)
 
     @property
     def camera(self) -> Camera | None:

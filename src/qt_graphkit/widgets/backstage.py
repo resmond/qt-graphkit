@@ -25,6 +25,12 @@ both ways: a walk card chosen lights its ring in the main view, a stop chosen in
 lights its node, and a stop's guideposts walk from there, step on from the last ring, exclude
 it, or go to the card that brought it in.
 
+With no walk, the query card's guideposts offer the **walk templates** that fit the source's
+schema (``gk.walk_templates``, D35 slice 4), and *Save walk as template…* keeps the walk in
+use as one. A model in the chat edits the same walk through the same ``gk.tune``; each edit
+lands in the one trail marked with who made it, and the count line says when the last was
+the model's.
+
 A change goes through ``gk.tune``: checked by the core, applied to the main view at once, and
 recorded in ``gk.trail``; a refused value says why inside the card. ``Save tuning set…`` keeps
 what was tuned (``gk.save_tunings``). Escape, or a click on the empty canvas, closes the card
@@ -77,6 +83,7 @@ class Tunable(Protocol):
     trail: Trail
     tunings: list[Tuning]
     tuning_sets: TuningStore | None
+    walk: dict[str, Any] | None
 
     @property
     def graph(self) -> Graph: ...
@@ -98,6 +105,9 @@ class Tunable(Protocol):
     def edge_why(self, edge_ids: list[str]) -> EdgeWhy | None: ...
     def tune(self, path: str, value: Any) -> Tuning: ...
     def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path: ...
+    def save_walk_template(
+        self, name: str, description: str = "", overwrite: bool = False
+    ) -> Path: ...
     def on_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]: ...
     def on_backstage(self, callback: Callable[[], None]) -> Callable[[], None]: ...
     def on_edge_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]: ...
@@ -447,9 +457,12 @@ class BackstageWindow(QtWidgets.QWidget):
         self.count = QtWidgets.QLabel()
         self.save_button = QtWidgets.QPushButton("Save tuning set…")
         self.save_button.clicked.connect(self.save)
+        self.template_button = QtWidgets.QPushButton("Save walk as template…")
+        self.template_button.clicked.connect(self.save_template)
         bar = QtWidgets.QHBoxLayout()
         bar.setContentsMargins(8, 2, 8, 4)
         bar.addWidget(self.count, 1)
+        bar.addWidget(self.template_button)
         bar.addWidget(self.save_button)
         # the trace strip (D35, slice 3): how the node selected in the main view got there
         self.strip = GraphWidget(types=TRACE_TYPES)
@@ -532,7 +545,12 @@ class BackstageWindow(QtWidgets.QWidget):
         self.view.set_highlight([p for p in matched + rules + passed if p in new])
         self._show_trace()
         n = len(gk.tunings)
-        self.count.setText(f"{n} tuning{'s' if n != 1 else ''} not saved" if n else "")
+        text = f"{n} tuning{'s' if n != 1 else ''} not saved" if n else ""
+        last = gk.trail.steps[-1] if len(gk.trail) else None
+        if last is not None and last.by and last.op == "tune":  # a model in tandem (D35)
+            text += f" · the last by {last.by}" if text else f"the last change by {last.by}"
+        self.count.setText(text)
+        self.template_button.setVisible(gk.walk is not None)
         self.save_button.setEnabled(bool(n) and gk.tuning_sets is not None)
         if self.editing is not None:
             if self.editing in self.view.graph:
@@ -707,6 +725,18 @@ class BackstageWindow(QtWidgets.QWidget):
             return
         self.count.setText(f"saved: {path.name}")
         self.save_button.setEnabled(False)
+
+    def save_template(self) -> None:
+        name, ok = QtWidgets.QInputDialog.getText(self, "Save walk as template", "Name:")
+        if not ok or not name.strip():
+            return
+        try:
+            path = self.gk.save_walk_template(name.strip())
+        except (FileExistsError, RuntimeError, ValueError, OSError) as exc:
+            self.count.setText(str(exc))
+            return
+        self.count.setText(f"template saved: {path.name}")
+        self.view.set_action_provider(self._guideposts)  # the query card offers it now
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802 - Qt's name
         for undo in self._unsubscribe:
