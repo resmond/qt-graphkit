@@ -915,3 +915,9 @@ descriptions.
 **backstage window**: `graphkit_core.backstage`, `Backstage`, `backstage_graph`,
 `BackstageWindow`, `Graphkit.backstage`. D32 and D33 above keep the old name. Tuning sets are
 unchanged; the app reads the window's remembered place under its old key too.
+
+**Change steps overlap (2026-12-10).** The steps of a change ran one after another, each to its
+end. Between them was a short stretch where nothing seemed to move: the last of a fade, then the
+slow start of a cubic glide. The owner saw it as a hesitation. Now each step starts when the one
+before is about two-thirds through (`PHASE_OVERLAP = 0.35`), and the glide eases with a sine,
+which starts and stops more gently. With the default 1 s per step, a change takes about 2.3 s.

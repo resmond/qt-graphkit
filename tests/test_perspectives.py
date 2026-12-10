@@ -433,7 +433,8 @@ def test_a_nest_draws_containers_behind_their_members(uses):
 
 
 def test_a_change_fades_out_moves_then_fades_in(uses, qtbot):
-    # what leaves fades out; what stays moves (and only then); what is new fades in after
+    # what leaves fades out; what stays moves as it ends; what is new fades in as that ends
+    # (each step overlaps the end of the one before, PHASE_OVERLAP, so nothing pauses)
     sync = ViewSync(uses, auto_layout=True, animate_ms=100)
     sync.phase_ms = (140, 500, 220)
     sync.settle()
@@ -447,8 +448,11 @@ def test_a_change_fades_out_moves_then_fades_in(uses, qtbot):
     assert "d" not in sync._scene and ghost.scene() is not None  # leaving, still drawn
     e = sync.scene_node("e").view
     assert e.opacity() == 0.0  # laid out but hidden
-    qtbot.wait(60)
+    qtbot.wait(40)
     assert 0.0 < ghost.opacity() < 1.0 and gui.pos() == start  # fading; nothing moves yet
+    running = QtCore.QAbstractAnimation.State.Running
+    qtbot.waitUntil(lambda: sync._slide.state() == running, timeout=1000)
+    assert ghost.scene() is not None  # the glide starts before the fade-out ends
     qtbot.waitUntil(lambda: ghost.scene() is None, timeout=1000)  # gone
     assert e.opacity() == 0.0  # still hidden while the others move
     qtbot.waitUntil(lambda: e.opacity() > 0.0, timeout=2000)

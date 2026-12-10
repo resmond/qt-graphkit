@@ -80,6 +80,9 @@ FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # the view to fit them), then the new nodes fade in where they belong.
 PROXY_BELOW = 70.0  # NodeGraphQt's own threshold
 PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.phase_ms)
+# each step starts this far (a fraction of the step before) before the one before it ends, so
+# the change flows on rather than pausing while the last of a fade or a glide plays out
+PHASE_OVERLAP = 0.35
 LAYER_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between layers, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
@@ -183,6 +186,7 @@ class ViewSync:
         self._pivot: QtCore.QVariantAnimation | None = None
         self._slide: QtCore.QVariantAnimation | None = None  # nodes gliding to new places
         self._slide_wait: QtCore.QTimer | None = None  # the glide waits for the fade-out
+        self._reveal_wait: QtCore.QTimer | None = None  # the fade-in, for the glide
         # The transition (animated changes): what is fading out, what waits to fade in.
         self._ghosts: list[GraphkitNode] = []  # nodes gone from the model, fading out
         self._ghost_pipes: set[tuple] = set()  # (out port, in port) of pipes fading out
@@ -414,8 +418,8 @@ class ViewSync:
     def _slide_to(self, moves: list[tuple], ms: int, view=None) -> None:
         """Glide nodes from where they are to new places, then write the places; ``view``
         (t -> scale, centre) moves the view with them. It starts when the nodes leaving have
-        faded out, and the new nodes fade in when it ends."""
-        for old in (self._slide, self._slide_wait):
+        faded out, and the new nodes fade in as it ends (the steps overlap: PHASE_OVERLAP)."""
+        for old in (self._slide, self._slide_wait, self._reveal_wait):
             if old is not None:
                 old.stop()
 
@@ -448,14 +452,25 @@ class ViewSync:
         slide.setStartValue(0.0)
         slide.setEndValue(1.0)
         slide.setDuration(max(ms, 1))
-        slide.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        # a gentle ease: a cubic one barely moves for its first and last tenths, which read
+        # as a pause between the steps
+        slide.setEasingCurve(QtCore.QEasingCurve.Type.InOutSine)
         slide.valueChanged.connect(lambda t: step(float(t)))
-        slide.finished.connect(self._reveal)
-        self._after_out(slide.start)
+        slide.finished.connect(self._reveal)  # at the latest (nothing if already revealed)
+
+        def start() -> None:
+            slide.start()
+            self._reveal_wait = timer = QtCore.QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._reveal)
+            timer.start(round(slide.duration() * (1 - PHASE_OVERLAP)))
+
+        self._after_out(start)
 
     def _after_out(self, then: Callable[[], None]) -> None:
-        """Run ``then`` once the nodes leaving have faded out (now, if none are)."""
-        wait = round(max(0.0, self._out_until - time.monotonic()) * 1000)
+        """Run ``then`` as the nodes leaving finish fading out (now, if none are)."""
+        early = PHASE_OVERLAP * self.phase_ms[0] / 1000
+        wait = round(max(0.0, self._out_until - early - time.monotonic()) * 1000)
         if wait <= 0:
             self._slide_wait = None
             then()
@@ -571,6 +586,8 @@ class ViewSync:
         if waiting:
             self._slide_wait.stop()
         self._slide_wait = None
+        if self._reveal_wait is not None:
+            self._reveal_wait.stop()
         slide = self._slide
         if slide is not None and (waiting or slide.state() == slide.State.Running):
             if waiting:
@@ -1146,6 +1163,7 @@ class ViewSync:
             self._pivot,
             self._slide,
             self._slide_wait,
+            self._reveal_wait,
             self._out_anim,
             self._in_anim,
             self._look,
