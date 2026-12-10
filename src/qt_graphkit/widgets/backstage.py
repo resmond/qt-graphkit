@@ -13,6 +13,11 @@ Around the selected card stand **guideposts**: the ways on (the stage before and
 rules, what a Why names) and quick settings where a few choices say most (a rule's emphasis,
 the face of a pose, the pace of the change steps).
 
+With a walk in use (D35) its focus and steps take the query's place, one card each: a step's
+card says its fan-out class and how many nodes its ring holds, and the guideposts of the last
+card offer the steps the source's schema says lead on, busiest first. The main view shows the
+walk's results in the plain view (its results role) as each change lands.
+
 A change goes through ``gk.tune``: checked by the core, applied to the main view at once, and
 recorded in ``gk.trail``; a refused value says why inside the card. ``Save tuning set…`` keeps
 what was tuned (``gk.save_tunings``). Escape, or a click on the empty canvas, closes the card
@@ -65,12 +70,16 @@ class Tunable(Protocol):
     def selected(self) -> list[str]: ...
     @property
     def backstage(self) -> Backstage: ...
+    @property
+    def ring_counts(self) -> list[int]: ...
     def why(self, node_id: str) -> Why | None: ...
     def tune(self, path: str, value: Any) -> Tuning: ...
     def save_tunings(self, name: str, description: str = "", overwrite: bool = False) -> Path: ...
     def on_selection(self, callback: Callable[[list[str]], None]) -> Callable[[], None]: ...
+    def on_backstage(self, callback: Callable[[], None]) -> Callable[[], None]: ...
 
 
+REMOVABLE = ("rules[", "walk.focus.where.")  # fields with × to take them away
 APPLY_AFTER_MS = 250  # a control held still this long applies its value
 STEPS_MS = (250, 400, 250)  # the window's own change steps: quick, it is a tool
 LOOK_MS = 350  # the view's move to the card being edited
@@ -151,11 +160,11 @@ class FieldEditor(QtWidgets.QWidget):
             self._color(row, f)
         else:
             self._text(row, f)
-        if f.path.startswith("rules["):  # a rule's channel can be taken away
+        if f.set and f.path.startswith(REMOVABLE):  # a rule's channel, a focus's condition
             remove = QtWidgets.QToolButton()
             remove.setObjectName("remove")
             remove.setText("×")
-            remove.setToolTip(f"take {f.label} away from this rule")
+            remove.setToolTip(f"take {f.label} away")
             remove.clicked.connect(lambda: self._now(None))
             row.addWidget(remove)
             self.remove = remove
@@ -415,6 +424,7 @@ class BackstageWindow(QtWidgets.QWidget):
         self._unsubscribe = [
             gk.trail.subscribe(lambda _step: self.refresh()),
             gk.on_selection(lambda _ids: self.refresh()),
+            gk.on_backstage(self.refresh),
         ]
         self.refresh()
         QtCore.QTimer.singleShot(0, lambda: self.view.sync.look_at((), 0))
@@ -427,7 +437,7 @@ class BackstageWindow(QtWidgets.QWidget):
     def refresh(self) -> None:
         """Draw the main view's backstage as it is now; an open card takes the new values."""
         gk = self.gk
-        new = backstage_graph(gk.backstage, self._why(), shown=len(gk.graph))
+        new = backstage_graph(gk.backstage, self._why(), len(gk.graph), gk.ring_counts)
         sync_graph(self.view.graph, new)
         self.view.set_highlight([e.target for e in new.edges.values() if e.type == "MATCHED"])
         n = len(gk.tunings)

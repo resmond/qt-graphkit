@@ -89,6 +89,7 @@ class GraphWidget(QtWidgets.QWidget):
     _delivered = Signal(object)  # worker -> GUI thread (queued: emitted from the worker)
     _changed = Signal(object, object)  # (generation, GraphChange) from a source's listener
     followed = Signal(object)  # GraphChange from a live source, after it is shown
+    schema_ready = Signal(object)  # (source, Schema or the exception) from a worker (D35)
     texts_changed = Signal(list)  # model ids whose text is shown, after a viewer opens or closes
     properties_mode_changed = Signal(str)  # "docked" or "floating", after the person switches
     action_chosen = Signal(str, str)  # node id, action name: a button around a node (D30)

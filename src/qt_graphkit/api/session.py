@@ -12,6 +12,7 @@
     gk.save("calls into DocumentObject", tags=["test-bed"])   # needs gk.perspectives
     gk.show_text("Function:...")                  # its source in a read-only viewer beside it
     gk.overlay(values); gk.highlight(*ids)        # results on nodes, a lens marked (D26)
+    gk.load_schema(); gk.use_walk({"focus": {"label": "Function"}, "steps": [...]})   # D35
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -24,6 +25,7 @@ Each operation (show, query, expand, select, use, viewpoint, pivot, frame) is a 
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -41,6 +43,7 @@ from graphkit_core.perspective import (
     parse,
     to_dict,
 )
+from graphkit_core.schema import Schema, SchemaStore, parse_walk
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 
 from qt_graphkit.widgets import GraphWidget
@@ -60,7 +63,15 @@ class Graphkit:
         self.perspectives: PerspectiveStore | None = None  # where save() writes; set by a host
         self.tuning_sets: TuningStore | None = None  # where save_tunings() writes (D32)
         self.tunings: list[Tuning] = []  # made since the last save_tunings / clear
+        self.schema: Schema | None = None  # the open source's, once loaded (D35)
+        self.schema_store: SchemaStore | None = None  # where load_schema caches it
+        self.walk: dict[str, Any] | None = None  # the walk in use (D35), its results shown
+        self.rings: dict[str, int] = {}  # node id -> ring, from the walk's results
+        self._walk_pending = False
+        self._backstage_listeners: list[Callable[[], None]] = []
         self._replaying = False
+        self.widget.loaded.connect(self._loaded)
+        self.widget.schema_ready.connect(self._schema_ready)
         if source is not None:
             self.open(source)
 
@@ -99,6 +110,9 @@ class Graphkit:
         """Show ``source``; ``text`` says which of its nodes have text (graphkit-core's
         ``node_text``; a source config entry's ``text`` builds one)."""
         self.widget.set_source(source, text)
+        self.schema, self.walk, self.rings = None, None, {}
+        self._walk_pending = False
+        self._backstage_changed()
         return self
 
     def canonical(self, node_id: str) -> str:
@@ -272,14 +286,16 @@ class Graphkit:
         camera where the view is turned) and the view's settings."""
         p = self.perspective
         snap = to_dict(p, self.camera) if p is not None else None
-        return Backstage(snap, self.widget.sync.settings)
+        return Backstage(snap, self.widget.sync.settings, self.walk, self.schema)
 
     def tune(self, path: str, value: Any) -> Tuning:
         """Set one value of the backstage (``pose.gap``, ``rules[2].opacity``,
         ``selection.args.members``, ``view.steps.move``), checked whole; the view follows at
         once and the change is a step of the trail. Raises TuningError saying what is allowed."""
         new, tuning = tune(self.backstage, path, value)
-        if path.startswith("view."):
+        if path == "walk" or path.startswith("walk."):
+            self.use_walk(new.walk, record=False)
+        elif path.startswith("view."):
             self.widget.sync.set_settings(new.settings)
         else:  # a changed argument runs the query again; anything else restyles what is shown
             fetch = path.startswith("selection.")
@@ -287,6 +303,107 @@ class Graphkit:
         self.tunings.append(tuning)
         self._record("tune", path=path, before=tuning.before, after=tuning.after)
         return tuning
+
+    # ---- walks and the schema (D35) -----------------------------------------------------
+    def use_walk(
+        self, walk: Mapping[str, Any] | None, *, wait: bool = False, record: bool = True
+    ) -> None:
+        """Run a walk (its dict form) and show its results in the plain view, the view in its
+        results role; None ends the walk (what it showed stays). Checked against the schema
+        when it is loaded (raises WalkError). ``wait``: on this thread, before returning."""
+        if walk is None:
+            self.walk, self.rings, self._walk_pending = None, {}, False
+        else:
+            self.walk = parse_walk(walk, self.schema).to_dict()
+            if self.perspective is not None:
+                self.widget.set_perspective(None, fetch=False)
+            self._walk_pending = True
+            if wait:
+                self.widget.load(walk=self.walk)
+            elif not self.widget.load_async(walk=self.walk):
+                self._walk_pending = False  # busy: the walk is set, its results not yet
+        if record:
+            self._record("walk", walk=self.walk)
+        self._backstage_changed()
+
+    @property
+    def ring_counts(self) -> list[int]:
+        """How many nodes each ring of the walk's results holds (ring 0: the focus)."""
+        out: list[int] = []
+        for r in self.rings.values():
+            out += [0] * (r + 1 - len(out))
+            out[r] += 1
+        return out
+
+    def _loaded(self, sub) -> None:
+        if self._walk_pending:
+            self._walk_pending = False
+            self.rings = dict(sub.rings)
+        elif self.walk is not None:  # another query replaced the walk's results
+            self.walk, self.rings = None, {}
+        else:
+            return
+        self._backstage_changed()
+
+    def load_schema(self, *, wait: bool = False, refresh: bool = False) -> Schema | None:
+        """The open source's schema (D35): from ``schema_store`` when it was probed at the
+        source's revision, else probed (on a worker thread unless ``wait``) and cached.
+        None when the source cannot be probed. Without ``wait`` it arrives later: listen with
+        ``on_backstage``."""
+        explorer = self.widget.explorer
+        source = explorer.source if explorer is not None else None
+        if source is None or not callable(getattr(source, "probe", None)):
+            return None
+        store = self.schema_store
+
+        def fetch():
+            name = source.describe().name
+            project = str(getattr(source, "defaults", {}).get("project", ""))
+            revision = getattr(source, "revision", None)
+            rev = (revision() or "") if callable(revision) else ""
+            if store is not None and not refresh:
+                cached = store.load(name, project, rev)
+                if cached is not None:
+                    return cached
+            schema = source.probe()
+            if store is not None:
+                store.save(schema)
+            return schema
+
+        if wait:
+            self._schema_ready((source, fetch()))
+            return self.schema
+
+        def work() -> None:
+            try:
+                result = fetch()
+            except Exception as exc:  # noqa: BLE001 - reported on the GUI thread
+                result = exc
+            self.widget.schema_ready.emit((source, result))
+
+        threading.Thread(target=work, name="probe schema", daemon=True).start()
+        return None
+
+    def _schema_ready(self, delivered) -> None:
+        source, result = delivered
+        explorer = self.widget.explorer
+        if explorer is None or explorer.source is not source:
+            return  # another source was opened meanwhile
+        if isinstance(result, Exception):
+            self.widget.status.setText(f"schema: {type(result).__name__}: {result}")
+            return
+        self.schema = result
+        self._backstage_changed()
+
+    def on_backstage(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """Call ``callback()`` when the backstage changes without a step of the trail: a walk's
+        results arrived, the schema loaded, another query replaced a walk."""
+        self._backstage_listeners.append(callback)
+        return lambda: self._backstage_listeners.remove(callback)
+
+    def _backstage_changed(self) -> None:
+        for callback in list(self._backstage_listeners):
+            callback()
 
     def why(self, node_id: str) -> Why | None:
         """How a shown node got its look: the rules that matched, its tier, its port, its form."""
