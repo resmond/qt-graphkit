@@ -921,3 +921,34 @@ end. Between them was a short stretch where nothing seemed to move: the last of 
 slow start of a cubic glide. The owner saw it as a hesitation. Now each step starts when the one
 before is about two-thirds through (`PHASE_OVERLAP = 0.35`), and the glide eases with a sine,
 which starts and stops more gently. With the default 1 s per step, a change takes about 2.3 s.
+
+## D34. Layer, ring, rank: one word for each sense (agreed, not yet in code) — 2026-12-10
+
+**Context.** "Layer" had come to mean three things:
+- (a) a software layer (App, Gui, Base; the presentation layer), as in the nests that show
+  layers as containers (D30) and the lens layers;
+- (b) how far a node is from a focal node: one step out, two steps out;
+- (c) a row of the layered layout, as in `layer_gap`.
+
+Nearby words were already taken. An **interest tier** (D25) is a named group of distances, and
+**depth** is the visual channel that makes nodes recede.
+
+**Decision (agreed with the owner).**
+- **layer** keeps only sense (a).
+- **ring** is sense (b): ring 0 is the focus, ring 1 the nodes one step out, and so on. An
+  interest tier is a named group of rings.
+- **rank** is sense (c), as in Graphviz and the layered-layout literature. `layer_gap` becomes
+  `rank_gap`, and tuning sets that say `layer_gap` keep loading.
+
+**Still under discussion (before any code).**
+- **walk** and **step**: the route out from the focus, as a list of steps, each with its
+  relationship types and direction; ring *n* is what step *n* reaches. These are proposed as the
+  shape of a Cypher query edited in the backstage window: a focus card, then a card per step.
+- How rings are measured: along the walk's steps and directions (proposed default), or by the
+  shortest distance in any direction (an option).
+- Whether the palette roles "1st level - key" and "2nd level - key" mean ring 1 and ring 2 (they
+  would become "ring 1 - key"), or levels of importance unrelated to distance.
+
+**Consequences.**
+- Code, docs and settings are renamed when the discussion closes: `layer_gap` → `rank_gap`, and
+  the layered layout's rows are called ranks. Older decisions keep their wording.

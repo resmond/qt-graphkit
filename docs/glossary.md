@@ -59,7 +59,10 @@ When a new term is agreed, add it here.
 | **view tool surface** | The operations that change a perspective. | | D25 |
 | **trail** | The recorded operations of a session, in order. | breadcrumbs | D25 |
 | **focus** | The nodes a perspective centres on. | | D25 |
-| **interest tier** | A band of interest from the focus: focus, context, background. | | D25 |
+| **interest tier** | A named group of rings: focus (ring 0), context, background. | | D25 |
+| **ring** | The nodes a given number of steps from the focus: ring 0 is the focus, ring 1 one step out. | layer, level, degree, depth (for this) | D34 |
+| **layer** | Only a software layer: App, Gui, Base; the presentation layer. Never a distance from the focus, never a row of the layout. | | D34 |
+| **rank** | A row (or column) of the layered layout; `rank_gap` is the space between ranks. | layer (for this) | D34 |
 | **arrangement** | The dimension bound to each spatial axis, giving each node one position. | layout (for this) | D25 |
 | **relation plane** | The plane two axes span, where the edges of their relations lie. | data plane | D25 |
 | **channel** | A visual property a rule sets: form, colour, opacity, edge style and others. | | D25 |
