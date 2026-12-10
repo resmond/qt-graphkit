@@ -59,6 +59,11 @@ def test_selecting_a_card_opens_its_controls_inside_it(window):
     assert item.editor is not None and item.editor.widget() is ed  # inside the node
     assert item.height > before
     assert "pose.gap" in ed.editors and ed.editors["pose.gap"].spin.value() == 200
+    assert ed.editors["pose.gap"].slider is not None  # a measure: typed and slid
+    assert ed.editors["pose.stack"].slider is None  # a whole number: typed and stepped
+    gap = ed.editors["pose.gap"].slider
+    right = gap.mapTo(ed, QtCore.QPoint(gap.width(), 0)).x()
+    assert right <= item.editor.size().width()  # the slider stays inside the card
     window.view.select([])
     assert item.editor is None and window.editor is None
 
@@ -132,9 +137,28 @@ def test_a_selected_node_says_why_it_looks_so(window, gk):
     g = window.view.graph
     assert g.node("why").label == "Why: used a"
     assert g.node("why").properties["under port"] == "Memory"
-    assert {e.target for e in g.edges.values() if e.type == "MATCHED"} == {"rule:0", "stage:shape"}
+    assert {e.target for e in g.edges.values() if e.type == "MATCHED"} == {"stage:shape"}
+    assert window.view.sync.highlighted == {"stage:shape", "rule:0"}  # the rule: emphasised
     gk.select()
     assert "why" not in window.view.graph
+
+
+def test_rules_stand_in_their_box_and_the_staging_in_its_own(window):
+    sync = window.view.sync
+    boxes = dict(sync.boxes_shown())
+    rules, staging = boxes["stage:rules"], boxes["Staging"]
+    tops = []
+    for k in (0, 1):
+        r = sync.scene_node(f"rule:{k}").view.sceneBoundingRect()
+        assert rules.contains(r)
+        tops.append(r.top())
+    assert tops == sorted(tops)
+    shape = sync.scene_node("stage:shape").view.sceneBoundingRect()
+    assert staging.contains(shape) and rules.right() < staging.left()
+    first, second = sync.scene_node("rule:0"), sync.scene_node("rule:1")
+    assert list(first.inputs()) == [] and list(first.outputs()) == ["next"]
+    assert list(second.inputs()) == ["previous"]
+    assert second.inputs()["previous"].connected_ports()[0].node() is first
 
 
 def test_tunings_are_saved_as_a_set(window, gk, tmp_path):

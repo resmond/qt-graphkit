@@ -1027,3 +1027,41 @@ terms. These are refined with them into the terms below, now in the glossary.
 - **Not yet:**
   - a walk is not a step that `back` can undo, and tuning sets do not replay it;
   - a layout by ring.
+
+## D36. The backstage window's layout: a rules chain, boxes, and which numbers slide — 2026-12-10
+
+**Context.** The owner used the backstage window and asked for these changes:
+- sliders that stay inside their card;
+- a whole number typed or stepped rather than slid;
+- the rules shown as a chain inside the Rules card;
+- a similar box around the stages that place the nodes.
+
+**Decision.**
+1. **Which numbers slide.** A measure with a range (spacing, gap, clearance, scale, opacity)
+   gets a text box with up and down buttons plus a slider of fixed width (200 px).
+   A whole number (a count, a limit, a weight, milliseconds) gets the text box and buttons only.
+   - The core says which (`Field.slider`).
+   - A card is never narrower than its controls need.
+2. **The rules are a chain.**
+   - The first rule has a `next` port only: it belongs to the rules by being in their box, and
+     no edge says so.
+   - Each later rule has `previous` and `next` ports, and a NEXT edge joins each rule to the
+     one after it. They stand top-down in the order they apply.
+   - The Why card no longer points at the rules that matched: those rules are emphasised.
+3. **Boxes.** `graphkit_core.backstage.backstage_layout` places the chain left to right from
+   the cards' drawn sizes, and returns the boxes:
+   - the Rules box, headed by the Rules card, holds the rules;
+   - a titled box holds shape, camera, roll-out and change steps. Its title, "Staging", is a
+     working name: the owner chooses.
+
+   The view takes a host's layout through `ViewSync.placer` when no perspective is in use,
+   and draws its boxes in scene coordinates. An opened card grows, and its box grows with it.
+4. **Branching rules (later).** A conditional rule might have edges to several rules: its
+   `next` port would fan out. This is not built yet. Rules apply in order today, each later
+   rule overriding the earlier.
+
+**Consequences.**
+- The rule ports sit left and right, as on every card, while the rules stand in a column. Each
+  NEXT edge therefore loops from the right edge back to the left edge of the card below.
+  Ports on the top and bottom for the rules alone would need ports per node in the view;
+  this question is open.

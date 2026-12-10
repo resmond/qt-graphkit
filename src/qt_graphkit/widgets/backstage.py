@@ -43,6 +43,7 @@ from graphkit_core.backstage import (
     TuningStore,
     Why,
     backstage_graph,
+    backstage_layout,
     fields,
     guideposts,
     parse_input,
@@ -84,6 +85,7 @@ APPLY_AFTER_MS = 250  # a control held still this long applies its value
 STEPS_MS = (250, 400, 250)  # the window's own change steps: quick, it is a tool
 LOOK_MS = 350  # the view's move to the card being edited
 SLIDER_STEPS = 1000
+SLIDER_WIDTH = 200  # a measure's slider: room to move, and the card is sized to hold it
 EDITOR_WIDTH = 360  # the controls inside a card, at least
 EDITOR_STYLE = """
 QWidget#backstage-editor { background: transparent; color: #e8e8e8; }
@@ -183,7 +185,17 @@ class FieldEditor(QtWidgets.QWidget):
             spin.setRange(lo, hi)
         spin.setSingleStep(f.step)
         spin.setKeyboardTracking(False)
+        spin.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.UpDownArrows)
+        if not f.slider:  # a count, a limit, a weight: typed, or stepped with the arrows
+            spin.setValue(int(f.value) if whole and f.value is not None else f.value or lo)
+            spin.valueChanged.connect(self._later)
+            row.addWidget(spin)
+            row.addStretch(1)
+            self.spin, self.slider = spin, None
+            self.set_value = lambda v: _quiet(spin, spin.setValue, int(v) if whole else float(v))
+            return
         slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        slider.setFixedWidth(SLIDER_WIDTH)  # room to move, and inside the card
         slider.setRange(0, SLIDER_STEPS)
         span = hi - lo
 
@@ -207,7 +219,8 @@ class FieldEditor(QtWidgets.QWidget):
             lambda k: (_quiet(spin, spin.setValue, from_slider(k)), self._later(from_slider(k)))
         )
         row.addWidget(spin)
-        row.addWidget(slider, 1)
+        row.addWidget(slider)
+        row.addStretch(1)
         self.spin, self.slider = spin, slider
         self.set_value = show
 
@@ -401,6 +414,8 @@ class BackstageWindow(QtWidgets.QWidget):
         sync.phase_ms = STEPS_MS
         sync.proxy_below = 0.0  # small cards keep their text
         sync.auto_fit = False  # the window decides: the card being edited, or everything
+        # the chain left to right, the rules and the staging in their boxes (D36)
+        sync.placer = self._place
         self.editor: NodeEditor | None = None
         self.editing: str | None = None
         self._posts: dict[str, Guidepost] = {}
@@ -429,6 +444,10 @@ class BackstageWindow(QtWidgets.QWidget):
         self.refresh()
         QtCore.QTimer.singleShot(0, lambda: self.view.sync.look_at((), 0))
 
+    def _place(self, size: Callable[[str], tuple[float, float]]) -> tuple:
+        placed = backstage_layout(self.view.graph, size)
+        return placed.positions, placed.boxes
+
     # ---- following the main view -----------------------------------------------------------
     def _why(self) -> Why | None:
         chosen = self.gk.selected
@@ -437,9 +456,12 @@ class BackstageWindow(QtWidgets.QWidget):
     def refresh(self) -> None:
         """Draw the main view's backstage as it is now; an open card takes the new values."""
         gk = self.gk
-        new = backstage_graph(gk.backstage, self._why(), len(gk.graph), gk.ring_counts)
+        why = self._why()
+        new = backstage_graph(gk.backstage, why, len(gk.graph), gk.ring_counts)
         sync_graph(self.view.graph, new)
-        self.view.set_highlight([e.target for e in new.edges.values() if e.type == "MATCHED"])
+        matched = [e.target for e in new.edges.values() if e.type == "MATCHED"]
+        rules = [f"rule:{k}" for k in why.rules] if why is not None else []
+        self.view.set_highlight(matched + [r for r in rules if r in new])
         n = len(gk.tunings)
         self.count.setText(f"{n} tuning{'s' if n != 1 else ''} not saved" if n else "")
         self.save_button.setEnabled(bool(n) and gk.tuning_sets is not None)

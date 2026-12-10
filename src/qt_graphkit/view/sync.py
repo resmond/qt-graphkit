@@ -74,6 +74,11 @@ LABEL_COLOR = (170, 170, 170)
 Z_LABEL = -10.0  # below pipes and nodes
 Z_BOX = -30.0  # containers below labels, the inner ones above the outer (D30)
 BOX_RADIUS = 10.0
+# A host's layout: (each node's drawn size) -> (top-left corners, boxes in scene coordinates)
+Placer = Callable[
+    [Callable[[str], tuple[float, float]]],
+    tuple[Mapping[str, tuple[float, float]], Iterable[Any]],
+]
 FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting it all
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
@@ -210,6 +215,10 @@ class ViewSync:
         self._labels_of: tuple[Label, ...] | None = None  # the labels the items show
         self._boxes: list[tuple[QtWidgets.QGraphicsPathItem, Any]] = []  # (item, Box) (D30)
         self._boxes_of: tuple | None = None
+        # A host's own layout (no perspective in use): given each node's drawn size, the
+        # top-left corners and the boxes to draw around some of them (the Backstage window).
+        self.placer: Placer | None = None
+        self._placed_boxes: tuple = ()
         self._viewers: dict[str, TextViewerNode] = {}  # model node id -> its text viewer
         self._viewer_pipe: dict[str, tuple] = {}  # model node id -> (out port, in port) drawn
         self._inside: dict[str, TextPanel] = {}  # model node id -> text shown inside it
@@ -687,13 +696,25 @@ class ViewSync:
         self._boxes, self._boxes_of = [], None
 
     def _place_boxes(self, camera: Camera) -> None:
-        """Draw the nest's containers behind their members: a rounded box each, a virtual
-        one's title at its top left; the inner boxes a shade lighter than the outer."""
+        """Draw the nest's containers, projected through ``camera``."""
         looks = self.looks
-        if looks.boxes != self._boxes_of:
+
+        def corner(x: float, y: float) -> tuple[float, float]:
+            p = project((x, y, 0.0), camera, looks.target)
+            return p.x, p.y
+
+        self._draw_boxes(looks.boxes, corner)
+
+    def _draw_boxes(
+        self, boxes: tuple, corner: Callable[[float, float], tuple[float, float]]
+    ) -> None:
+        """Draw containers behind their members: a rounded box each, a virtual one's title
+        at its top left; the inner boxes a shade lighter than the outer. ``corner`` takes a
+        box corner to the scene."""
+        if boxes != self._boxes_of:
             self._clear_boxes()
             scene = self.node_graph.scene()
-            for box in looks.boxes:
+            for box in boxes:
                 item = QtWidgets.QGraphicsPathItem()
                 shade = 46 + 10 * min(box.depth, 5)
                 item.setBrush(QtGui.QColor(shade, shade + 4, shade + 10, 150))
@@ -710,11 +731,10 @@ class ViewSync:
                     title.setBrush(QtGui.QColor(*LABEL_COLOR))
                 scene.addItem(item)
                 self._boxes.append((item, box))
-            self._boxes_of = looks.boxes
+            self._boxes_of = boxes
         for item, box in self._boxes:
-            a = project((box.x0, box.y0, 0.0), camera, looks.target)
-            b = project((box.x1, box.y1, 0.0), camera, looks.target)
-            rect = QtCore.QRectF(QtCore.QPointF(a.x, a.y), QtCore.QPointF(b.x, b.y)).normalized()
+            a, b = corner(box.x0, box.y0), corner(box.x1, box.y1)
+            rect = QtCore.QRectF(QtCore.QPointF(*a), QtCore.QPointF(*b)).normalized()
             path = QtGui.QPainterPath()
             path.addRoundedRect(rect, BOX_RADIUS, BOX_RADIUS)
             item.setPath(path)
@@ -1029,15 +1049,31 @@ class ViewSync:
             else:
                 # set_pos() pushes onto the undo stack; display must not.
                 nodes[mid].set_property("pos", [x, y], push_undo=False)
+        self._draw_boxes(self._placed_boxes, lambda x, y: (x, y))
+        rects += [item.path().boundingRect() for item, _ in self._boxes]
         if glide:
             self._slide_to(moves, self.phase_ms[1], self._fit_glide(rects))
         elif self.auto_fit:
             self.fit_all()
 
     def _layered(self) -> tuple[dict, dict, dict]:
-        """(items, scene nodes, positions) of the layered layout, text viewers included."""
+        """(items, scene nodes, positions) of the layered layout, text viewers included, or
+        of the host's ``placer`` when it has one and no perspective is in use."""
         items = {mid: scene.view for mid, scene in self._scene.items()}
         nodes = {mid: scene for mid, scene in self._scene.items()}
+        self._placed_boxes: tuple = ()
+        if self.placer is not None and self.perspective is None:
+            positions, boxes = self.placer(lambda mid: (items[mid].width, items[mid].height))
+            positions = {m: xy for m, xy in positions.items() if m in items}
+            for m in items.keys() - positions.keys():  # the placer did not know it
+                positions[m] = (0.0, max((y for _, y in positions.values()), default=0.0))
+            for owner, viewer in self._viewers.items():  # a viewer to the right of its owner
+                key = f"\0text:{owner}"
+                items[key], nodes[key] = viewer.view, viewer
+                x, y = positions.get(owner, (0.0, 0.0))
+                positions[key] = (x + items[owner].width + self.node_gap, y)
+            self._placed_boxes = tuple(boxes)
+            return items, nodes, positions
         edges = [(e.source, e.target) for e in self.graph.edges.values()]
         for owner, viewer in self._viewers.items():  # a viewer sits in the rank after its owner
             key = f"\0text:{owner}"

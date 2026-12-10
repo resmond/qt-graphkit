@@ -134,7 +134,8 @@ class GraphkitNodeItem(_NodeItem):
     def _editor_size(self) -> tuple[float, float]:
         if self.editor is None or self.editor.widget() is None:
             return 0.0, 0.0
-        hint = self.editor.widget().sizeHint()
+        widget = self.editor.widget()
+        hint = widget.sizeHint().expandedTo(widget.minimumSize())  # never narrower than it can be
         return float(hint.width()), float(hint.height())
 
     def refit_editor(self) -> None:
