@@ -45,6 +45,7 @@ from graphkit_core.model import (
     NodeType,
     PortDirection,
     TypeRegistry,
+    edge_label,
     layered_layout,
 )
 from graphkit_core.perspective import (
@@ -68,6 +69,7 @@ from qt_graphkit.view.items import (
     PORT_SIDES,
     GraphkitNodeItem,
     desaturated,
+    label_pipe,
     orient_pipe,
     rgba,
     style_pipe,
@@ -182,6 +184,7 @@ class ViewSync:
         self._name_owner: dict[str, str] = {}  # name in the scene -> model node id
         self._edge_ports: dict[str, tuple] = {}  # model edge id -> (out port, in port)
         self._pair_count: Counter = Counter()  # (out port, in port) -> edges drawn on it
+        self._pair_edges: dict[tuple, list[str]] = {}  # (out port, in port) -> their edge ids
         self._added_ports: dict[str, set[tuple[bool, str]]] = {}  # (is output, name) (D30)
         self._selection_listeners: list[Callable[[list[str]], None]] = []
         self.perspective: Perspective | None = None
@@ -1382,14 +1385,33 @@ class ViewSync:
                     self._hide(pipe)
         self._pair_count[ports] += 1
         self._edge_ports[edge.id] = ports
+        self._pair_edges.setdefault(ports, []).append(edge.id)
+        self._label(ports)
+
+    def _label(self, ports: tuple) -> None:
+        """The label of the pipe drawing these ports' edges (D37: the core says what)."""
+        pipe = self._pipe(*ports)
+        if pipe is None:
+            return
+        edges = [
+            self.graph.edges[e] for e in self._pair_edges.get(ports, ()) if e in self.graph.edges
+        ]
+        label = edge_label(edges, self.types)
+        label_pipe(pipe, label.text, label.always)
 
     def _remove_edge(self, edge_id: str, fade: bool = False) -> None:
         ports = self._edge_ports.pop(edge_id, None)
         if ports is None:
             return
         self._pair_count[ports] -= 1
-        if self._pair_count[ports] <= 0:
+        ids = self._pair_edges.get(ports, [])
+        if edge_id in ids:
+            ids.remove(edge_id)
+        if self._pair_count[ports] > 0:
+            self._label(ports)
+        else:
             del self._pair_count[ports]
+            self._pair_edges.pop(ports, None)
             out_port, in_port = ports
             pipe = self._pipe(*ports) if fade else None
             if pipe is not None:

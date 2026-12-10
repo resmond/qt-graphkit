@@ -12,6 +12,7 @@ from graphkit_core.model import (
     TypeRegistry,
 )
 
+from qt_graphkit._qt import QtGui
 from qt_graphkit.view import ViewSync
 
 TYPES = TypeRegistry(
@@ -173,3 +174,25 @@ def test_twin_labels_get_distinct_names_not_numbers(qapp):
     g.add_node(Node("c1", "Class", "run()"))  # relabel: frees "execute() [Class]"
     assert sync.scene_node("c1").name() == "run()"
     assert sync.node_graph.undo_stack().count() == 0
+
+
+def test_edge_labels_off_by_default_and_counts_always(graph):
+    sync = ViewSync(graph)
+    out = next(iter(sync.scene_node("pad").outputs().values()))
+    inn = next(iter(sync.scene_node("extrude").inputs().values()))
+    label = sync._pipe(out, inn).graphkit_label
+    assert label.text == "INHERITS" and not label.always
+    viewer = sync.node_graph.viewer()
+    viewer.setTransform(QtGui.QTransform.fromScale(0.5, 0.5))
+    assert not label.shown()  # zoomed out, not hovered or selected
+    label.pipe.activate()  # hovered
+    assert label.shown()
+    label.pipe.reset()
+    viewer.setTransform(QtGui.QTransform.fromScale(1.0, 1.0))
+    assert label.shown()  # close enough to read
+    graph.add_edge(Edge("inh2", "INHERITS", "pad", "extrude"))
+    assert (label.text, label.always) == ("×2 INHERITS", True)
+    graph.remove_edge("inh2")
+    assert (label.text, label.always) == ("INHERITS", False)
+    mid = label.pipe.path().pointAtPercent(0.5)
+    assert label.pos() == mid  # at the middle of the pipe
