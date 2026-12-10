@@ -13,6 +13,7 @@ from qt_graphkit.view._engine import NodeGraphQt
 
 DOT = 18.0  # diameter of a node drawn as a dot
 LINE_PAD = 6.0
+EDGE_BAND = 12.0  # NodeGraphQt's band along a vertical node's top and bottom edges, and a gap
 _NodeItem = NodeGraphQt.qgraphics.node_base.NodeItem
 _Pipe = NodeGraphQt.constants.PipeEnum
 PIPE_STYLE = {
@@ -22,6 +23,9 @@ PIPE_STYLE = {
 }
 PIPE_COLOR = tuple(_Pipe.COLOR.value)
 VERTICAL = NodeGraphQt.constants.LayoutDirectionEnum.VERTICAL.value
+HORIZONTAL = NodeGraphQt.constants.LayoutDirectionEnum.HORIZONTAL.value
+# a node type's fixed port sides (style "port_sides", D37) -> NodeGraphQt's direction
+PORT_SIDES = {"top-bottom": VERTICAL, "left-right": HORIZONTAL}
 SLOT_LABEL_PAD = 4.0
 HALO = 7.0  # how far a halo reaches beyond the node
 
@@ -196,6 +200,19 @@ class GraphkitNodeItem(_NodeItem):
         self.draw_node()
         return True
 
+    @property
+    def _bottom_band(self) -> float:
+        """The strip a vertical node keeps clear above its bottom edge, where its output
+        ports stand (NodeGraphQt draws a band there); lines and controls stay above it."""
+        return EDGE_BAND if self.vertical and self._output_items else 0.0
+
+    def align_icon(self, h_offset=0.0, v_offset=0.0):
+        # NodeGraphQt puts a vertical node's icon outside it, to the right: keep it inside
+        if self.vertical:
+            self._icon_item.setPos(6.0, 12.0)
+            return
+        super().align_icon(h_offset, v_offset)
+
     def align_label(self, h_offset=0.0, v_offset=0.0):
         if not self.vertical:
             super().align_label(h_offset, v_offset)
@@ -289,7 +306,10 @@ class GraphkitNodeItem(_NodeItem):
             ew, eh = self._editor_size()
             self.editor.setGeometry(
                 QtCore.QRectF(
-                    LINE_PAD, self._height - eh - LINE_PAD, self._width - 2 * LINE_PAD, eh
+                    LINE_PAD,
+                    self._height - eh - LINE_PAD - self._bottom_band,
+                    self._width - 2 * LINE_PAD,
+                    eh,
                 )
             )
 
@@ -333,6 +353,8 @@ class GraphkitNodeItem(_NodeItem):
         lw, lh = self._lines_size() if self.editor is None else self._editor_size()
         if self.editor is not None:
             lw, lh = lw + 2 * LINE_PAD, lh + LINE_PAD
+        if lh:
+            lh += self._bottom_band
         w, h = max(w, lw), h + lh
         want_w, want_h = self.graphkit_size
         w, h = max(w, want_w or 0.0), max(h, want_h or 0.0)
@@ -403,7 +425,8 @@ class GraphkitNodeItem(_NodeItem):
         fm = QtGui.QFontMetricsF(font)
         painter.setFont(font)
         painter.setPen(QtGui.QColor(*self.text_color))
-        y = self._height - above - len(self.graphkit_lines) * fm.height() - LINE_PAD / 2
+        y = self._height - above - self._bottom_band
+        y -= len(self.graphkit_lines) * fm.height() + LINE_PAD / 2
         for line in self.graphkit_lines:
             painter.drawText(QtCore.QPointF(LINE_PAD, y + fm.ascent()), line)
             y += fm.height()
@@ -418,3 +441,22 @@ def style_pipe(pipe, color: str | None, style: str, opacity: float) -> None:
     pipe.setOpacity(opacity)
     if not (pipe.active() or pipe.highlighted()):
         pipe.reset()
+
+
+def orient_pipe(pipe) -> None:
+    """Curve ``pipe`` to suit its ends: when both nodes put their ports on the same sides
+    (a type with fixed port sides, D37), the pipe leaves and enters on those sides;
+    otherwise it follows the view's direction (NodeGraphQt's pipes only know the view's)."""
+    base = type(pipe).viewer_layout_direction
+
+    def direction(self):
+        a, b = self.output_port, self.input_port
+        if a is not None and b is not None:
+            da, db = a.node.layout_direction, b.node.layout_direction
+            if da == db:
+                return da
+        return base(self)
+
+    pipe.viewer_layout_direction = direction.__get__(pipe)
+    if pipe.input_port is not None and pipe.output_port is not None:
+        pipe.draw_path(pipe.input_port, pipe.output_port)

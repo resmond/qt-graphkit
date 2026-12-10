@@ -159,6 +159,13 @@ def test_rules_stand_in_their_box_and_the_staging_in_its_own(window):
     assert list(first.inputs()) == [] and list(first.outputs()) == ["next"]
     assert list(second.inputs()) == ["previous"]
     assert second.inputs()["previous"].connected_ports()[0].node() is first
+    # the rules keep their ports on top and bottom in a left-to-right view (D37)
+    assert first.view.vertical and second.view.vertical
+    assert not sync.scene_node("stage:shape").view.vertical
+    pipe = sync._pipe(first.outputs()["next"], second.inputs()["previous"])
+    assert pipe.viewer_layout_direction() == first.view.layout_direction
+    out_y = first.outputs()["next"].view.scenePos().y()
+    assert out_y > first.view.sceneBoundingRect().center().y()  # next: at the bottom
 
 
 def test_tunings_are_saved_as_a_set(window, gk, tmp_path):

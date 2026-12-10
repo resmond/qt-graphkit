@@ -1065,3 +1065,36 @@ terms. These are refined with them into the terms below, now in the glossary.
   NEXT edge therefore loops from the right edge back to the left edge of the card below.
   Ports on the top and bottom for the rules alone would need ports per node in the view;
   this question is open.
+
+## D37. Port sides, edge labels and guideposts on a selected edge — 2026-12-10
+
+**Context.** After D36 the owner chose:
+- ports on the top and bottom of the rule cards, with pipes that curve to match;
+- edge labels off by default;
+- guideposts as the first use of selecting an edge.
+
+**Decision.**
+1. **Port sides.** A node type may fix its port sides with the style `port_sides`
+   (`top-bottom` or `left-right`). It keeps them whatever the view's direction. The backstage
+   rules use `top-bottom`: `previous` on top, `next` at the bottom.
+   - NodeGraphQt already lets each node have its own direction (`NodeObject.set_layout_direction`),
+     but its pipes curve by the view's direction. qt-graphkit curves a pipe by its two ends
+     when they agree, on each pipe it draws, without changing NodeGraphQt.
+   - Upstream (NodeGraphQt, checked 2026-12-10): no issue or pull request asks for pipes that
+     follow their nodes' direction. #272 gave per-graph and per-node directions; #303 asked
+     for an input and an output on the same side, with no answer. Once this has been used, it
+     is a candidate for a small upstream pull request (pipes that follow their ends).
+   - A vertical card keeps its icon, lines and controls inside it, clear of the port bands.
+   - **Count and labels:** a port per role, not per edge. Labels only where they say
+     something: on a vertical card, the side says it, and the tooltip gives the name.
+2. **Edge labels.** Off by default. Shown on hover, on selection and when zoomed in far
+   enough. Always shown where the label is the point:
+   - a walk step (its relationship and class);
+   - a branch (its condition, once rules can branch);
+   - a pipe that carries several edges: a count.
+3. **Selecting an edge** offers guideposts first:
+   - walk along its relationship;
+   - a rule for its type;
+   - hide its type.
+
+   An edge version of the Why card comes later.

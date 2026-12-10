@@ -64,7 +64,14 @@ from graphkit_core.perspective import (
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
-from qt_graphkit.view.items import GraphkitNodeItem, desaturated, rgba, style_pipe
+from qt_graphkit.view.items import (
+    PORT_SIDES,
+    GraphkitNodeItem,
+    desaturated,
+    orient_pipe,
+    rgba,
+    style_pipe,
+)
 from qt_graphkit.view.pan import DragPan
 from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
 
@@ -862,8 +869,18 @@ class ViewSync:
         want = (_DIRECTION.VERTICAL if direction == "vertical" else _DIRECTION.HORIZONTAL).value
         if self.node_graph.layout_direction() == want:
             return False
-        self.node_graph.set_layout_direction(want)
+        self.node_graph.set_layout_direction(want)  # every node: fixed sides again
+        for mid, scene in self._scene.items():
+            self._fix_sides(scene, self.types.node_type(self.graph.node(mid).type))
         return True
+
+    @staticmethod
+    def _fix_sides(scene: GraphkitNode, t: NodeType) -> None:
+        """A type that fixes its port sides (style ``port_sides``: ``top-bottom`` or
+        ``left-right``, D37) keeps them whatever the view's direction."""
+        sides = PORT_SIDES.get(t.style.get("port_sides", ""))
+        if sides is not None and scene.layout_direction() != sides:
+            scene.set_layout_direction(sides)
 
     def _move_to(self, targets: list[tuple]) -> None:
         """Set opacity and scale, gliding over ``animate_ms`` when anything visible changes."""
@@ -1221,6 +1238,7 @@ class ViewSync:
         }
         scene.view._proxy_mode_threshold = self.proxy_below
         self._style(scene, t, node)
+        self._fix_sides(scene, t)
         for p in t.ports:
             if p.direction is PortDirection.IN:
                 scene.add_input(p.name, multi_input=p.multi)
@@ -1353,6 +1371,9 @@ class ViewSync:
                 pipe.setOpacity(1.0)
         elif self._pair_count[ports] == 0:
             out_port.connect_to(in_port, push_undo=False, emit_signal=False)
+            pipe = self._pipe(*ports)
+            if pipe is not None:
+                orient_pipe(pipe)
             if self.animate_ms > 0 and (
                 out_port.node().view in self._hidden or in_port.node().view in self._hidden
             ):
