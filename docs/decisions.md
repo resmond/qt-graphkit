@@ -952,3 +952,62 @@ Nearby words were already taken. An **interest tier** (D25) is a named group of 
 **Consequences.**
 - Code, docs and settings are renamed when the discussion closes: `layer_gap` → `rank_gap`, and
   the layered layout's rows are called ranks. Older decisions keep their wording.
+
+## D35. Queries built on the schema graph, with probes, results and traces — 2026-12-10
+
+**Context.** The owner described how a query should be built in the backstage window, in loose
+terms. These are refined with them into the terms below, now in the glossary.
+- The **schema graph** of the source is the map.
+- A query is a **walk** over it: **steps** (a relationship type and a direction) with
+  **filters**.
+- It starts from scratch, from a template, or (most often) from a template chosen and taken
+  further by reasoning: user and AI in **tandem**. Each edit by either is entered in the same
+  trail.
+- While a query is built, the view plays the **results** role, as the **plain view** (no
+  perspective). Each change shows at once, which is the shortest feedback loop for building a
+  query.
+- **Probes** count, in silence, what exists:
+  - instances per label and per relationship type;
+  - distinct values per property;
+  - each step's fan-out, classed as a **cardinality class**.
+- The probes say what each step can bear, and so they inform the presentation.
+- Selecting a node in the view shows its **trace**, and the backstage cards it passed through
+  are emphasised. Selecting a step card lights up its ring in the view.
+
+**Decision.**
+1. **Cardinality classes**, from a step's fan-out (edges per node, for each label, relationship
+   type and direction). Each class has a treatment it suggests:
+
+   | Class | Fan-out | Suggested treatment |
+   |---|---|---|
+   | **none** | always 0 | not offered as a step |
+   | **one** | exactly 1 | shown on the node itself (a property or a port) |
+   | **optional** | 0 or 1 | like one, drawn as optional |
+   | **few** | 1 to about 10 | expanded as nodes |
+   | **many** | about 10 to about 1000 | an aggregate node with a count, opened in pages |
+   | **huge** | over about 1000 | never expanded; a summary and a sample |
+
+   The class boundaries (10, 1000) are a start. They are **left open for discussion over time**,
+   and kept as named constants so they can be changed and later tuned.
+2. Probes run after a load and are cached with it. They run again on demand only when a filter
+   narrows what is counted. Probes live in graphkit-core, with no UI.
+3. The **trace** is shown for now as a strip of its own along the bottom of the backstage
+   window, separate from its graph.
+   - Its nodes carry guideposts (`+ rule for this type`, `+ step from here`, `exclude this`).
+   - The cards it passed through are emphasised.
+   - Once more of the three graphs (schema graph, backstage graph, results) is settled, the
+     strip may move into a single backstage graph with emphasis and interest-focus modes.
+4. **Order of work**, each slice useful on its own:
+   1. the schema graph and probes in the core;
+   2. walk cards in the backstage window, with the plain view showing results live;
+   3. the trace strip, and linking both ways;
+   4. templates and the tandem loop with the chat.
+5. When the walk cards write the query, each step's results are marked, so that a trace can
+   name its step. A hand-written query is shown as one card, "query (as written)", and its
+   trace starts there.
+
+**Consequences.**
+- Every slice is experimental until it has been used.
+- D34's open points (walk and step, how rings are measured) are settled by this decision: walk
+  and step are agreed, and rings are measured along the walk.
+- The palette roles question (D34) stays open.

@@ -63,6 +63,17 @@ When a new term is agreed, add it here.
 | **ring** | The nodes a given number of steps from the focus: ring 0 is the focus, ring 1 one step out. | layer, level, degree, depth (for this) | D34 |
 | **layer** | Only a software layer: App, Gui, Base; the presentation layer. Never a distance from the focus, never a row of the layout. | | D34 |
 | **rank** | A row (or column) of the layered layout; `rank_gap` is the space between ranks. | layer (for this) | D34 |
+| **schema graph** | A source's labels as nodes and relationship types as edges, with their properties and counts: the map queries are built on. | layer, skeleton | D35 |
+| **walk** | The route out from the focus: a list of steps over the schema graph; run on the data, step *n* reaches ring *n*. | path, pathway | D35 |
+| **step** | One move of a walk: a relationship type and a direction, with its filters. | hop (for this) | D35 |
+| **filter** | A condition on a step's nodes or relationships (a WHERE on their properties). | qualifier | D35 |
+| **presentation chain** | The whole sequence from the query to the change steps, as the backstage graph draws it; a perspective is the rules part of it. | presentation plan | D35 |
+| **plain view** | The view with no perspective in use: the ranked layout and roll-out, as live feedback while a query is built. | default presentation plan | D35 |
+| **results** | The view's role while a query is being built: it shows what the query returns. | results window | D35 |
+| **trace** | How one node came to be shown as it is: the step that admitted it, its ring, the rules that matched, its tier, form and place. The Why card grown to the whole chain. | pathway | D35 |
+| **probe** | A silent count query: instances per label or relationship type, distinct values per property, fan-out per step. | | D35 |
+| **cardinality class** | A step's fan-out, classed: none, one, optional, few, many, huge; it says how the step can be shown. | | D35 |
+| **tandem** | A user and an AI building something together, each edit entered in the same trail. | AnU | D35 |
 | **arrangement** | The dimension bound to each spatial axis, giving each node one position. | layout (for this) | D25 |
 | **relation plane** | The plane two axes span, where the edges of their relations lie. | data plane | D25 |
 | **channel** | A visual property a rule sets: form, colour, opacity, edge style and others. | | D25 |
