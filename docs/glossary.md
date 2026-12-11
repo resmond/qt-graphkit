@@ -110,6 +110,9 @@ When a new term is agreed, add it here.
 | **tuning set** | A named, saved collection of tunings. | preset | D32 |
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
+| **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
+| **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |
+| **chop** | The points on some code-path between two points: reachable forward from the first and backward from the second (Jackson and Reps). Planned. | | cadcam-kg roadmap 24 |
 | **palette** | The finite list of named colours a perspective's colour channels choose from, each with aliases for its roles. | colour scheme | D33 |
 | **swatch** | One colour of the palette: a name, a colour value and its roles. | | D33 |
 | **role** | An alias of a swatch that says what a colour is for ("2nd level - key"); a rule that names a role follows the palette. | theme colour | D33 |
