@@ -109,6 +109,7 @@ When a new term is agreed, add it here.
 | **tuning** | One change to the app's state made in a backstage window, checked by the core and logged in the trail. | tweak | D32 |
 | **tuning set** | A named, saved collection of tunings. | preset | D32 |
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
+| **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
 | **palette** | The finite list of named colours a perspective's colour channels choose from, each with aliases for its roles. | colour scheme | D33 |
 | **swatch** | One colour of the palette: a name, a colour value and its roles. | | D33 |
 | **role** | An alias of a swatch that says what a colour is for ("2nd level - key"); a rule that names a role follows the palette. | theme colour | D33 |
