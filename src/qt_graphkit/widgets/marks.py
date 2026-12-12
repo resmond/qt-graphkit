@@ -6,6 +6,11 @@ menu. A bubble names it for a few seconds; then a number and a thin outline stay
 again takes the mark away. With **Shift** too, it marks the whole part around it (the list, the
 panel). **Esc** clears every mark. The click never reaches what is marked.
 
+With **Selecting** on (``graphkit_core.talk``, D40) a plain left click marks too, and Shift+click
+marks the part around it; the cursor is a cross and the window has a coloured edge. The guide's own
+parts (a callout's buttons, Stop, the talk panel) work as ever. Esc then only turns Selecting off;
+Esc again clears the marks. The talk panel is never marked, by either gesture.
+
 The gesture is caught at the window's native window, before any widget: Ctrl+Alt+click means
 nothing to Qt's own widgets, and Alt+Shift+click, which it might have been, is NodeGraphQt's
 connection cutter.
@@ -16,6 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from graphkit_core.talk import OFF, SELECTING
+
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.overlays import FloatingCard
 
@@ -24,6 +31,7 @@ AGENT_COLOUR = "#ff9f1c"
 NAMED_MS = 3500  # how long the bubble names a new mark
 FADE_MS = 500
 FOLLOW_MS = 150
+EDGE = 5  # px: the window's edge while Selecting is on
 SPOT = 46  # px: the square marked where there is nothing but background
 MAX_TITLE, MAX_TEXT = 60, 600
 _MOD = Qt.KeyboardModifier
@@ -133,6 +141,27 @@ class _Outline(QtWidgets.QWidget):
         p.end()
 
 
+class _Edge(QtWidgets.QWidget):
+    """The coloured edge around the window while Selecting is on."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setObjectName("selecting-edge")
+        self.hide()
+
+    def place(self) -> None:
+        rect = self.parentWidget().rect()
+        self.setGeometry(rect)
+        inner = rect.adjusted(EDGE, EDGE, -EDGE, -EDGE)
+        self.setMask(QtGui.QRegion(rect) - QtGui.QRegion(inner))  # nothing else is drawn again
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.fillRect(self.rect(), QtGui.QColor(COLOUR))
+        p.end()
+
+
 class MarkLayer(QtCore.QObject):
     """The marks over one window, for its ``GuideDisplay``."""
 
@@ -147,6 +176,12 @@ class MarkLayer(QtCore.QObject):
         self.font = QtGui.QFont(QtWidgets.QApplication.font())  # of the next marks
         self._native: QtGui.QWindow | None = None
         self._swallow = False  # the release of a marking click
+        self._last: tuple[int, QtCore.QPoint] | None = None  # when and where a plain click marked
+        self._mouse: QtCore.QPoint | None = None  # where the mouse is in the window
+        self._cross = False  # the cursor is the marking one
+        self.edge = _Edge(self.window)
+        self.talk = display.guide.talk
+        self.talk.watch(self._talk_changed)
         self._follow = QtCore.QTimer(self)
         self._follow.setInterval(FOLLOW_MS)
         self._follow.timeout.connect(self._place)
@@ -166,22 +201,83 @@ class MarkLayer(QtCore.QObject):
         if obj is self.window:
             if kind in (types.Show, types.WinIdChange):
                 QtCore.QTimer.singleShot(0, self, self._attach)
+            elif kind == types.Resize:
+                self.edge.place()
+            elif kind in (types.Hide, types.Close):
+                self._point(None)
             return False
         if obj is not self._native:
             return False
         if kind in (types.MouseButtonPress, types.MouseButtonDblClick):
-            held = event.modifiers() & (_HELD | _MOD.ShiftModifier)
-            if event.button() == Qt.MouseButton.LeftButton and held & ~_MOD.ShiftModifier == _HELD:
-                self._swallow = True
-                self.mark_at(self._pos(event.position().toPoint()), bool(held & _MOD.ShiftModifier))
-                return True
+            self._mouse = self._pos(event.position().toPoint())
+            return event.button() == Qt.MouseButton.LeftButton and self._clicked(event)
+        elif kind in (types.MouseMove, types.Enter):
+            self._point(self._pos(event.position().toPoint()))
+        elif kind == types.Leave:
+            self._point(None)
         elif kind == types.MouseButtonRelease and self._swallow:
             self._swallow = False
             return True
-        elif kind == types.KeyPress and event.key() == Qt.Key.Key_Escape and len(self.marks):
-            self.marks.clear()
-            return True
+        elif kind == types.KeyPress and event.key() == Qt.Key.Key_Escape:
+            if self.selecting:  # the marks stay: Esc again clears them
+                self.talk.choose(SELECTING, OFF)
+                return True
+            if len(self.marks):
+                self.marks.clear()
+                return True
         return False
+
+    def _clicked(self, event) -> bool:
+        """A left press: mark what is there if it is a marking one (True: it goes no further)."""
+        at = self._pos(event.position().toPoint())
+        part = self.display.own_part_at(at)
+        if part is self.display.talk_panel:
+            return False
+        held = event.modifiers() & _HELD == _HELD
+        if not held and self._second(event, at):
+            self._swallow = True
+            return True
+        if not held and (part is not None or not self.selecting):
+            return False
+        self._swallow = True
+        self._last = None if held else (event.timestamp(), at)
+        self.mark_at(at, bool(event.modifiers() & _MOD.ShiftModifier))
+        self.talk.marked()
+        return True
+
+    def _second(self, event, at: QtCore.QPoint) -> bool:
+        """The second click of a double click, after a plain click marked: it would take the mark
+        away again, or, after *once*, reach the window."""
+        if self._last is None:
+            return False
+        when, where = self._last
+        hints = QtGui.QGuiApplication.styleHints()
+        near = (at - where).manhattanLength() <= hints.startDragDistance()
+        return near and event.timestamp() - when <= hints.mouseDoubleClickInterval()
+
+    # ---- Selecting -----------------------------------------------------------------------------
+    @property
+    def selecting(self) -> bool:
+        return self.talk.row(SELECTING).choice != OFF
+
+    def _talk_changed(self) -> None:
+        on = self.selecting
+        if on != self.edge.isVisibleTo(self.window):
+            self.edge.setVisible(on)
+            self.edge.place()
+            self.edge.raise_()
+            self.display.raise_parts()
+        self._point(self._mouse)
+
+    def _point(self, at: QtCore.QPoint | None) -> None:
+        """The mouse is at ``at`` in the window (None: not in it): a cross where a click marks."""
+        self._mouse = at
+        on = at is not None and self.selecting and self.display.own_part_at(at) is None
+        if on and not self._cross:
+            QtWidgets.QApplication.setOverrideCursor(Qt.CursorShape.CrossCursor)
+        elif self._cross and not on:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        self._cross = on
 
     def _pos(self, at: QtCore.QPoint) -> QtCore.QPoint:
         top = self.window.window()
@@ -367,6 +463,8 @@ def text_of(w: QtWidgets.QWidget) -> str:
     if isinstance(w, QtWidgets.QTextEdit | QtWidgets.QPlainTextEdit):
         return w.toPlainText()
     if isinstance(w, QtWidgets.QLabel):
+        if w.textFormat() == Qt.TextFormat.RichText:
+            return QtGui.QTextDocumentFragment.fromHtml(w.text()).toPlainText()
         return w.text()
     return ""
 

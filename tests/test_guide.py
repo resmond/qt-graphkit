@@ -6,6 +6,7 @@ from graphkit_core.model import Node
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GraphWidget, GuideDisplay
+from qt_graphkit.widgets.marks import text_of
 
 
 class Window(QtWidgets.QMainWindow):
@@ -31,6 +32,11 @@ def result(later):
     got = []
     later.then(lambda value, error: got.append((value, error)))
     return got[0] if got else None
+
+
+def words(display):
+    """What the callout shows, without its looks."""
+    return text_of(display.callout_box.text)
 
 
 @pytest.fixture
@@ -65,7 +71,7 @@ def test_point_lights_the_target_and_the_callout_stands_clear_of_it(window, disp
     assert display.light.isVisible() and display.light.geometry().contains(target)
     assert target.contains(display.pointer.tip())
     box = display.callout_box.geometry()
-    assert display.callout_box.text.text() == "This one saves."
+    assert words(display) == "This one saves."
     assert not box.intersects(target) and window.rect().contains(box)
 
 
@@ -148,10 +154,10 @@ def test_unregistered_and_unpressable_things_are_not_safe(window):
     assert not window.guide_display.target("area").safe  # nothing to press
 
 
-def test_the_callout_shows_markup_as_text_and_fits_long_words(window, display):
+def test_the_callout_shows_html_as_text_and_fits_long_words(window, display):
     result(display.guide.point("show", "<b>bold</b> " + "word " * 100))
     box = display.callout_box
-    assert box.text.textFormat() == Qt.TextFormat.PlainText
+    assert words(display).startswith("<b>bold</b> word")
     assert box.height() > 100 and window.rect().contains(box.geometry())
 
 
@@ -179,3 +185,48 @@ def test_the_callout_is_as_tall_as_what_it_says(window, display, qtbot):
 def test_the_callout_leaves_the_other_buttons_free(window, display):
     result(display.guide.point("show", "Press this one, or the one below it."))
     assert not display.callout_box.geometry().intersects(display._rect("accept"))
+
+
+def test_a_callout_shows_its_markdown_formatted(window, display):
+    text = "**Your turn.** Press `Accept`, *or not*.\n\nSecond paragraph:\n\n- one\n- two"
+    display.guide.point("accept", text)
+    shown = words(display)
+    assert shown.startswith("Your turn. Press Accept, or not.\nSecond paragraph:\none\ntwo")
+    html = display.callout_box.text.text()
+    assert "font-weight:7" in html and "font-style:italic" in html and "<li" in html
+    assert "monospace" in html.lower()
+
+
+def test_a_callout_fetches_nothing_and_runs_no_html(window, display):
+    display.guide.point(
+        "show",
+        "<b>bold</b> <img src='http://x.invalid/a.png'> ![a plan](http://x.invalid/b.png) "
+        "[the page](http://x.invalid/c) <http://x.invalid/d>",
+    )
+    html, shown = display.callout_box.text.text(), words(display)
+    assert "<b>bold</b>" in shown and "a plan" in shown and "the page" in shown
+    assert "<img" not in html and "href" not in html
+
+
+def test_a_callout_is_as_tall_as_its_text_and_shrinks_again(window, display):
+    box = display.callout_box
+    display.guide.point("show", "Short.")
+    small = box.size()
+    display.guide.point("show", "**Many words** to say. " * 25)
+    assert box.width() <= window.width() and box.height() > small.height() * 3
+    assert box.text.height() >= box.text.heightForWidth(box.text.width()) > 0
+    display.guide.point("show", "Short.")
+    assert box.size() == small
+
+
+def test_the_callouts_buttons_and_reply_have_the_panels_text_size(window, display):
+    display.set_text_scale(1.6)
+    display.guide.ask("Is it **right**?", "show", choices=["Yes", "No"], reply=True)
+    box = display.callout_box
+    size = box.font().pointSizeF()
+    assert size > QtWidgets.QApplication.font().pointSizeF() * 1.5
+    parts = [box.text, box.reply, *box.buttons.values()]
+    assert [p.font().pointSizeF() for p in parts] == [size] * 4
+    display.set_text_scale(1.0)  # changed while it is open
+    size = box.font().pointSizeF()
+    assert [p.font().pointSizeF() for p in parts] == [size] * 4

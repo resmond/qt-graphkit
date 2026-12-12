@@ -16,7 +16,9 @@ A list's rows are targets too (``lenses.members:<row>``), and so are the shown n
 (``node:<id>``).
 
 The parts are small child widgets of the window, so they cover its docks and cards alike. The
-pointer and the light let every click through. What is in another window (a detached panel, a
+pointer and the light let every click through. ``talk_panel`` (``widgets.talk``, D40) has the
+person's choices for Speaking, Listening and Selecting; a host shows it, and gives
+``guide.talk`` a voice. What is in another window (a detached panel, a
 dialog) cannot be pointed at.
 """
 
@@ -30,6 +32,7 @@ from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.marks import MarkLayer
+from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
 ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
 MARGIN = 10  # px between the guide's parts, and to the window's edge
@@ -158,14 +161,59 @@ def _clear(row: QtWidgets.QLayout) -> None:
             w.deleteLater()
 
 
+def markdown_html(text: str, font: QtGui.QFont) -> tuple[str, int]:
+    """An agent's Markdown as rich text in ``font``, and how wide it is unwrapped. HTML in it is
+    shown as written; a picture becomes its description and a link its words, so nothing is
+    fetched or opened."""
+    doc = QtGui.QTextDocument()
+    doc.setDefaultFont(font)
+    feature = QtGui.QTextDocument.MarkdownFeature
+    doc.setMarkdown(text, feature.MarkdownDialectCommonMark | feature.MarkdownNoHTML)
+    pieces = []
+    block = doc.begin()
+    while block.isValid():
+        it = block.begin()
+        while not it.atEnd():
+            piece = it.fragment()
+            form = piece.charFormat()
+            if form.isImageFormat() or form.isAnchor():
+                pieces.append((piece.position(), piece.length(), form))
+            it += 1
+        block = block.next()
+    cursor = QtGui.QTextCursor(doc)
+    for start, length, form in reversed(pieces):  # from the end: the places before stay
+        cursor.setPosition(start)
+        cursor.setPosition(start + length, QtGui.QTextCursor.MoveMode.KeepAnchor)
+        if form.isImageFormat():
+            said = form.property(QtGui.QTextFormat.Property.ImageAltText)
+            cursor.insertText(str(said or "(a picture)"), QtGui.QTextCharFormat())
+        else:
+            plain = QtGui.QTextCharFormat(form)
+            for prop in (
+                QtGui.QTextFormat.Property.IsAnchor,
+                QtGui.QTextFormat.Property.AnchorHref,
+                QtGui.QTextFormat.Property.AnchorName,
+                QtGui.QTextFormat.Property.TextUnderlineStyle,
+                QtGui.QTextFormat.Property.FontUnderline,
+                QtGui.QTextFormat.Property.ForegroundBrush,
+            ):
+                plain.clearProperty(prop)
+            cursor.setCharFormat(plain)
+    html = doc.toHtml()
+    doc.setTextWidth(-1)
+    return html, round(doc.idealWidth() - 2 * doc.documentMargin())
+
+
 class Callout(_Part):
-    """What the agent says, beside what it points at, with the answers it offers."""
+    """What the agent says (Markdown), beside what it points at, with the answers it offers."""
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window, "guide-callout")
         self.answer: Callable[[str, str], None] | None = None
+        self.markdown = ""  # as the agent wrote it
         self.text = QtWidgets.QLabel()
-        self.text.setTextFormat(Qt.TextFormat.PlainText)  # an agent's words, never markup
+        self.text.setTextFormat(Qt.TextFormat.RichText)  # only what ``markdown_html`` lets through
+        self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.text.setWordWrap(True)
         self.said = QtWidgets.QLabel()
         self.said.setTextFormat(Qt.TextFormat.PlainText)
@@ -192,7 +240,8 @@ class Callout(_Part):
         answer: Callable[[str, str], None] | None,
     ) -> None:
         self.answer = answer
-        self.text.setText(text)
+        self.markdown = text
+        self.said.clear()
         self.said.hide()
         self.reply.clear()
         self.reply.setVisible(reply)
@@ -219,18 +268,18 @@ class Callout(_Part):
         self._fit()
 
     def _fit(self) -> None:
+        self.ensurePolished()
+        # given to each part: a new button else starts with the desktop's size for buttons
+        for part in (self.text, self.said, self.reply, *self.buttons.values()):
+            part.setFont(self.font())
+        html, longest = markdown_html(self.markdown, self.font())
+        self.text.setText(html)
         em = self.fontMetrics().horizontalAdvance("M")
         width = min(CALLOUT_WIDTH * em, self.parentWidget().width() - 2 * MARGIN)
         sides = self.box.contentsMargins()
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
-        longest = max(
-            (
-                self.fontMetrics().horizontalAdvance(line)
-                for label in (self.text, self.said)
-                for line in label.text().split("\n")
-            ),
-            default=0,
-        )
+        said = self.fontMetrics().horizontalAdvance(self.said.text())
+        longest = max(longest, said)
         for label in (self.text, self.said):  # a wrapped label needs its width to know its height
             label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
             label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
@@ -273,6 +322,8 @@ class Marker(_Part):
             else f"An agent is driving: {title}"
         )
         self.carry_on.setVisible(paused)
+        for part in (self.label, self.carry_on, self.stop):
+            part.setFont(self.font())
         self.layout().activate()
         self.resize(self.sizeHint())
         self.show()
@@ -320,6 +371,8 @@ class GuideDisplay(QtCore.QObject):
         self._listening = False
         window.installEventFilter(self)
         self.guide = Guide(self)
+        self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
+        add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
@@ -412,7 +465,11 @@ class GuideDisplay(QtCore.QObject):
         font.setPointSizeF(max(font.pointSizeF() * scale, 6.0))
         for part in (self.callout_box, self.marker_bar):
             part.setFont(font)
+        self.talk_panel.set_font(font)
         self.mark_layer.font = font
+        if self.marker_bar.isVisible():
+            self.marker_bar.show_state(self.guide.state, self.guide.title)
+            self._place_marker()
         if self.callout_box.isVisible():
             self.callout_box._fit()
             self._place_callout()
@@ -663,7 +720,8 @@ class GuideDisplay(QtCore.QObject):
 
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
-        for part in (self.light, self.marker_bar, self.callout_box, self.pointer):
+        parts = (self.light, self.talk_panel, self.marker_bar, self.callout_box, self.pointer)
+        for part in parts:
             if part.isVisible():
                 part.raise_()
 
@@ -679,7 +737,13 @@ class GuideDisplay(QtCore.QObject):
         rect = self._rect(self._beside) if self._beside is not None else None
         if rect is None:
             if self._beside is None:
-                box.move((window.width() - w) // 2, round(window.height() * 0.62) - h // 2)
+                y = round(window.height() * 0.62) - h // 2
+                at = QtCore.QRect((window.width() - w) // 2, y, w, h)
+                panel = self._talk_rect()
+                if at.intersects(panel):  # above it, or else below it
+                    above = panel.top() - MARGIN - h
+                    at.moveTop(above if above >= room.top() else panel.bottom() + MARGIN)
+                box.move(at.topLeft())
             return
         gap = MARGIN + 8
         spot = self._spot(rect)
@@ -695,6 +759,7 @@ class GuideDisplay(QtCore.QObject):
             for e in self._entries.values()
             if e.kind == "button" and (r := self._rect(e.name)) is not None
         ]
+        buttons.append(self._talk_rect())
         for avoid in (buttons, []):  # rather not over the other buttons either
             for x, y in places:
                 # along the target's side it may slide to fit; toward the target it may not
@@ -710,6 +775,9 @@ class GuideDisplay(QtCore.QObject):
             min(spot.y() + gap + 30, room.bottom() - h),
         )
 
+    def _talk_rect(self) -> QtCore.QRect:
+        return self.talk_panel.geometry() if self.talk_panel.isVisible() else QtCore.QRect()
+
     # ---- the person's own clicks and keys ----------------------------------------------------
     def _listen(self, on: bool) -> None:
         if on == self._listening:
@@ -721,8 +789,17 @@ class GuideDisplay(QtCore.QObject):
         else:
             app.removeEventFilter(self)
 
+    def _own_parts(self) -> tuple[QtWidgets.QWidget, ...]:
+        """What the person works the guide with: a click there is not one on the window."""
+        return self.callout_box, self.marker_bar, self.talk_panel
+
     def _own(self, obj: QtWidgets.QWidget) -> bool:
-        return any(p is obj or p.isAncestorOf(obj) for p in (self.callout_box, self.marker_bar))
+        return any(p is obj or p.isAncestorOf(obj) for p in self._own_parts())
+
+    def own_part_at(self, pos: QtCore.QPoint) -> QtWidgets.QWidget | None:
+        return next(
+            (p for p in self._own_parts() if p.isVisible() and p.geometry().contains(pos)), None
+        )
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         kind = event.type()
@@ -730,6 +807,9 @@ class GuideDisplay(QtCore.QObject):
             self._place_marker()
             if self.callout_box.isVisible():
                 self._place_callout()
+        elif obj is self.window and kind == QtCore.QEvent.Type.ChildAdded:
+            # a panel docked again goes to the top of the window's children
+            QtCore.QTimer.singleShot(0, self, self.raise_parts)
         elif (
             self._listening
             and kind in (QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.KeyPress)
