@@ -649,14 +649,20 @@ class GuideDisplay(QtCore.QObject):
             (spot.x() - w // 3, rect.top() - gap - h),
         ]
         marker = self.marker_bar.geometry() if self.marker_bar.isVisible() else QtCore.QRect()
-        for x, y in places:
-            # along the target's side it may slide to fit; toward the target it may not
-            x2 = min(max(x, room.left()), room.right() - w)
-            y2 = min(max(y, room.top()), room.bottom() - h)
-            at = QtCore.QRect(x2, y2, w, h)
-            if not at.intersects(rect) and not at.intersects(marker):
-                box.move(x2, y2)
-                return
+        buttons = [
+            r
+            for e in self._entries.values()
+            if e.kind == "button" and (r := self._rect(e.name)) is not None
+        ]
+        for avoid in (buttons, []):  # rather not over the other buttons either
+            for x, y in places:
+                # along the target's side it may slide to fit; toward the target it may not
+                x2 = min(max(x, room.left()), room.right() - w)
+                y2 = min(max(y, room.top()), room.bottom() - h)
+                at = QtCore.QRect(x2, y2, w, h)
+                if not any(at.intersects(r) for r in (rect, marker, *avoid)):
+                    box.move(x2, y2)
+                    return
         # a target as big as the window: inside it, under the pointer
         box.move(
             min(max(spot.x() - w // 2, room.left()), room.right() - w),

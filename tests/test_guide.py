@@ -174,3 +174,8 @@ def test_the_callout_is_as_tall_as_what_it_says(window, display, qtbot):
     qtbot.mouseClick(display.callout_box.buttons["This"], Qt.MouseButton.LeftButton)
     result(display.guide.point("show", "Fine."))
     assert tall > 100 and display.callout_box.height() < 60  # one line again
+
+
+def test_the_callout_leaves_the_other_buttons_free(window, display):
+    result(display.guide.point("show", "Press this one, or the one below it."))
+    assert not display.callout_box.geometry().intersects(display._rect("accept"))

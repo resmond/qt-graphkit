@@ -1168,3 +1168,34 @@ terms. These are refined with them into the terms below, now in the glossary.
   - hide the type.
 
   The card has nothing to tune. Its "why" (the rules that styled the edge) comes later.
+
+## D39. Guided display: an agent points, explains and asks in the window (experimental) — 2026-12-12
+
+**Context.** The owner tried the lens walkthrough from written steps and got lost. They asked for
+the reverse: the agent performs the steps in the window, and they watch, with explanations beside
+the elements and buttons to answer with. (D38 is kept for the naming conversation about "focus".)
+
+**Decision.**
+1. **The parts.** A pointer of the agent's own, apart from the mouse; a light on what it points
+   at; a callout beside it, with buttons, a reply box or neither; a marker that says an agent is
+   driving, with Stop.
+2. **Named targets, not screen positions.** A host registers widgets, lists and the graph's
+   nodes by name. Pressing one runs its real action.
+3. **What saves is the person's.** A target is the person's alone to press unless the host
+   registers it as safe, meaning that it only changes what is shown. The agent may point at any.
+4. **The person is in charge.** They accept the start. Their own click or key press pauses the
+   guide and only they carry on. After Stop, every agent call that changes the view is refused
+   until they accept another start.
+5. **Answers come back to the call.** A tool may answer later (`graphkit_core.tools.Later`), so
+   waiting for a person does not hold up the window.
+6. **Where it lives.** The rules are `graphkit_core.guide` (no Qt), the drawing
+   `qt_graphkit.widgets.guide`, and the names of the targets the host's. FreeCAD and LinuxCNC
+   hosts can use the first two as they are.
+7. **Who drives.** An agent outside, over the editor link. The app's own chat comes later.
+
+**Also changed, from the same walkthrough.**
+- Nodes without edges wrap into a block shaped like the room, instead of one tall column.
+- What is fitted stays beside a tall panel over the graph, not under it.
+
+**Not yet.** Menus, dialogs and detached panels as targets; a walkthrough saved as a help script
+(cadcam-kg roadmap 23).
