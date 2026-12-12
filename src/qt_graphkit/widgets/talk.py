@@ -29,7 +29,7 @@ from graphkit_core.talk import (
     Talk,
 )
 
-from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 MARGIN = 10  # px to the window's edge
 PLACE = (1.0, 0.9)  # at first: bottom right, above a status bar
@@ -55,6 +55,29 @@ TIPS = {
 COLOURS = {IDLE: "", TALKING: "#ff9f1c", HEARING: "#e5484d", WORKING: "#4c9be8"}
 
 
+def _style(palette: QtGui.QPalette) -> str:
+    """The panel's looks in these colours. The pressed Off is a step from the panel's own colour
+    toward its text's (a dark palette's ``mid`` may be light)."""
+    back, text = palette.window().color(), palette.windowText().color()
+    off = QtGui.QColor(
+        *(round(b + (t - b) * 0.25) for b, t in zip(back.getRgb(), text.getRgb(), strict=True))
+    ).name()
+    button = "QPushButton#talk-choice"
+    return (
+        "QFrame#talk-panel { background: palette(window); border: 1px solid palette(mid);"
+        " border-radius: 8px; }"
+        f" {button} {{ background: palette(button); color: palette(button-text);"
+        " border: 1px solid palette(mid); border-radius: 5px; padding: 3px 10px; }"
+        f" {button}:hover, {button}:focus {{ border-color: palette(highlight); }}"
+        f' {button}[look="off"] {{ background: {off}; color: palette(window-text);'
+        " font-weight: bold; }"
+        f' {button}[look="on"] {{ background: palette(highlight);'
+        " color: palette(highlighted-text); border-color: palette(highlight); font-weight: bold; }"
+        f' {button}[look="waiting"] {{ background: transparent; color: palette(window-text);'
+        " border: 2px dashed palette(window-text); padding: 2px 9px; font-weight: bold; }"
+    )
+
+
 class TalkPanel(QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
 
@@ -67,23 +90,9 @@ class TalkPanel(QtWidgets.QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.setAutoFillBackground(True)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip("Drag it to where it is out of your way (View > Talk panel hides it)")
-        self.setStyleSheet(
-            "QFrame#talk-panel { background: palette(window); border: 1px solid palette(mid);"
-            " border-radius: 8px; }"
-            " QPushButton#talk-choice { background: palette(button); color: palette(button-text);"
-            " border: 1px solid palette(mid); border-radius: 5px; padding: 3px 10px; }"
-            " QPushButton#talk-choice:hover { border-color: palette(highlight); }"
-            " QPushButton#talk-choice:focus { border-color: palette(highlight); }"
-            ' QPushButton#talk-choice[look="off"] { background: palette(mid);'
-            " color: palette(window-text); font-weight: bold; }"
-            ' QPushButton#talk-choice[look="on"] { background: palette(highlight);'
-            " color: palette(highlighted-text); border-color: palette(highlight);"
-            " font-weight: bold; }"
-            ' QPushButton#talk-choice[look="waiting"] { background: transparent;'
-            " color: palette(window-text); border: 2px dashed palette(window-text);"
-            " padding: 2px 9px; font-weight: bold; }"
-        )
+        self.setToolTip("Drag it to where it is out of your way")
+        self._colours: tuple[str, str] | None = None  # the style sheet was made for
+        self._restyle()
         grid = QtWidgets.QGridLayout(self)
         grid.setContentsMargins(12, 8, 12, 8)
         grid.setHorizontalSpacing(6)
@@ -107,12 +116,13 @@ class TalkPanel(QtWidgets.QFrame):
                 b.clicked.connect(lambda _=False, n=name, c=choice: self._pressed(n, c))
                 grid.addWidget(b, y, x + 1)
                 self.buttons[name, choice] = b
-            self.activities[name] = self._label()
+            doing = self.activities[name] = self._label()
+            doing.setTextFormat(Qt.TextFormat.RichText)  # only the words below
+            doing.setIndent(8)
             self.statuses[name] = self._label()
             self.statuses[name].setWordWrap(True)
             grid.addWidget(self.activities[name], y, 4)
             grid.addWidget(self.statuses[name], y, 5)
-        grid.setColumnMinimumWidth(0, 1)
         window.installEventFilter(self)
         talk.watch(self.refresh)
         self.refresh()
@@ -143,12 +153,23 @@ class TalkPanel(QtWidgets.QFrame):
                     b.style().unpolish(b)
                     b.style().polish(b)
             doing = self.activities[row.name]
-            doing.setText(row.activity if row.activity == IDLE else f"● {row.activity}")
             colour = COLOURS[row.activity]
-            doing.setStyleSheet(f"color: {colour}; font-weight: bold;" if colour else "")
+            dot = f'<span style="color: {colour}">●</span> <b>{row.activity}</b>'
+            doing.setText(dot if colour else row.activity)
             self.statuses[row.name].setText(row.status)
             self.statuses[row.name].setToolTip(row.why)
         self._fit()
+
+    def _restyle(self) -> None:
+        now = (self.palette().window().color().name(), self.palette().windowText().color().name())
+        if now != self._colours:
+            self._colours = now
+            self.setStyleSheet(_style(self.palette()))
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.PaletteChange:
+            QtCore.QTimer.singleShot(0, self, self._restyle)  # not while Qt applies it
 
     def set_font(self, font) -> None:
         self.setFont(font)
@@ -164,7 +185,7 @@ class TalkPanel(QtWidgets.QFrame):
         for part in (*self.buttons.values(), *self.activities.values(), *self.statuses.values()):
             part.setFont(self.font())  # a button else keeps the desktop's size for buttons
         for label in self.activities.values():  # as wide as its longest word: nothing jumps
-            label.setMinimumWidth(round(5.8 * em))
+            label.setMinimumWidth(round(6.5 * em))
         texts = [label.text() for label in self.statuses.values()]
         longest = max(self.fontMetrics().horizontalAdvance(t) for t in texts) + 4
         width = min(longest, STATUS_WIDTH * em)

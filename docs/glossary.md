@@ -114,6 +114,13 @@ When a new term is agreed, add it here.
 | **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. | popup, tooltip | D39 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
+| **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |
+| **Speaking** | The app reads an agent's callouts aloud. From the app's side, as are the next two. | TTS, reading mode | D40 |
+| **Listening** | The app hears the person. Chosen is not hearing: what it does now is its activity. | recording, voice input | D40 |
+| **Selecting** | The person's plain clicks mark things instead of working them. | pick mode; selection (a node's) | D40 |
+| **off, on, once** | The choices for each of the three. **Once**: one callout, one remark or one click, then off. | single, one-shot | D40 |
+| **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |
+| **spoken text** | What is said for a callout when it differs from the text shown. | caption, transcript | D40 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |

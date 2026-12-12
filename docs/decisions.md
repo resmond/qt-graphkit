@@ -1210,3 +1210,54 @@ the elements and buttons to answer with. (D38 is kept for the naming conversatio
 
 **Not yet.** Menus, dialogs and detached panels as targets; a walkthrough saved as a help script
 (cadcam-kg roadmap 23).
+
+## D40. The talk panel: Speaking, Listening and Selecting, each off, on or once (experimental) — 2026-12-12
+
+**Context.** In a guided display (D39) the person reads each callout while looking at what it is
+about, and answers by clicking or in a chat in another window. The owner wants to try voice in both
+directions, and an easier way to mark things than holding Ctrl+Alt. These are three choices a
+person makes about one conversation, so they belong together, in reach and always visible.
+
+**Decision.**
+1. **One small panel over the window**, three rows by three buttons. The words are from the app's
+   side: **Speaking** (the app reads callouts aloud), **Listening** (the app hears the person),
+   **Selecting** (clicks mark things). It is dragged anywhere in the window and shown by default.
+2. **Off, on, once.** Once does it one time and goes back to off: one callout, one remark, one
+   click.
+3. **Three facts are kept and shown apart**: the choice, the activity now (idle, talking, hearing,
+   working), and whether the row is ready, with the reason if not. A choice alone never looks like
+   activity: without a recogniser, Listening's pressed button is only outlined, the activity is
+   *idle*, and the row says "no recogniser yet".
+4. **The person's alone.** An agent reads the three rows (`guide_targets`) and may point at the
+   buttons. No tool changes a row, and the buttons are never registered as safe. This matters most
+   for Listening, which will open a microphone.
+5. **What is remembered.** The panel's place, whether it shows, and Speaking. Selecting and
+   Listening always start off.
+6. **Speaking waits for hearing, not for Listening.** The app stops talking while the person
+   speaks, then reads the open callout from its start. Listening being on is no reason to be quiet.
+7. **Stop** (on the guide's marker) ends the speech at once and turns Listening off. Speaking's
+   choice stays: it says how the person wants callouts, and none come until they accept another
+   start. A *once* that was being read is used up.
+8. **Selecting.** A plain left click marks and reaches nothing; with Shift, the list or panel
+   around. The cursor is a cross and the window has a coloured edge. The panel and the guide's own
+   parts (a callout's answers, Stop) keep working. Esc first only turns Selecting off; Esc again
+   clears the marks. Ctrl+Alt+click still works.
+9. **Voices and recognisers are replaceable** (`graphkit_core.talk`: `Voice`, `Recogniser`). The
+   first voice is the computer's own, through speech-dispatcher's `spd-say`. It only ever cancels
+   its own speech, and gives way to another program that is speaking.
+10. **Text for the ear.** An agent may give a callout a separate `spoken` text. Otherwise the
+    callout's Markdown is read without its marks, code names taken apart. The answers on the
+    buttons are not read.
+11. **A log of what was said**, on this computer only and kept small: the text as shown and as
+    spoken, the voice and its settings, and a hash of the spoken text. It shows which lines recur.
+
+**Also.** Callouts show their Markdown (bold, italics, code, paragraphs, lists). HTML in an agent's
+text is shown as written, and pictures and links become their words, so nothing is fetched.
+
+**Where it lives.** The rules, the text for the ear, the voice and the log are
+`graphkit_core.talk`; the panel is `qt_graphkit.widgets.talk`; Selecting is in
+`qt_graphkit.widgets.marks`.
+
+**Not yet.** A recogniser (which one is undecided); Selecting in windows of their own (a detached
+panel, a dialog). The plans for both directions are in `plan.md` ("Text to speech", "Speech to
+text"), and thoughts on where voice makes sense in `voice-notes.md`.

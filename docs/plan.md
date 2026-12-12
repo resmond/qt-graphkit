@@ -272,6 +272,45 @@ scene, a CNC preview) can later draw the same perspectives. Design and steps:
   console and the lenses as cards over the graph or docked, hidden at start (2026-12-08)
 - [ ] When a panel's button is available (greyed otherwise): the rule, in graphkit-core
 
+### Text to speech, in three stages (Speaking, D40)
+
+Independent of the next plan: either can stop at any stage.
+
+1. **Short term: this computer's own voice, and the log.**
+   - [x] Callouts read by speech-dispatcher, with a speed setting. *Done 2026-12-12*
+   - [x] A separate spoken text for a callout; otherwise its Markdown without the marks. *Done
+     2026-12-12*
+   - [x] Each spoken line logged with a hash of its words. *Done 2026-12-12*
+2. **Pathway: a narrative file.**
+   - [ ] One file for what a guided tour says. Each line has a name, its text on the screen and its
+     spoken text.
+   - [ ] The log shows which lines recur, and so which are worth a place in the file.
+   - [ ] Draft recordings of those lines with a free voice that runs locally, to hear whether the
+     wording works.
+3. **Final target: a library of recordings in the app's resources**, matched to narrative written
+   in advance.
+   - [ ] Nothing is generated twice unless it changed: the key is the spoken text, the voice and
+     the voice's settings.
+   - [ ] Details that change, such as counts and names, stay out of the recorded lines. They are
+     on the screen.
+   - [ ] The voice for text that is unique (an agent's own words) is a separate choice, undecided.
+   - [ ] Check each voice's licence before any recording made with it is shipped.
+
+### Speech to text, in three stages (Listening, D40)
+
+1. **Short term: no recogniser in the app.**
+   - [x] The person dictates in the editor's chat, and shows what they mean with Selecting in the
+     app. *Selecting done 2026-12-12*
+   - [x] Listening's rules and the interface a recogniser is plugged into. *Done 2026-12-12*
+2. **Pathway: Listening connected to a recogniser.**
+   - [ ] Choose one. Undecided; a Whisper model run locally is one candidate.
+   - [ ] The remark goes to the agent as typed text would, and is shown before it is used.
+3. **Final target: a replaceable recogniser that knows the context.**
+   - [ ] It is given the names on the screen and the marks, so "number two" and a class's name are
+     understood.
+   - [ ] Typing is always available, for everything that can be said.
+   - [ ] Verdicts (accept, reject) stay clicks, never spoken.
+
 ### Queued: read-only text viewers beside nodes
 
 Started 2026-12-06. A node whose text can be read (a function's or class's source, later a
