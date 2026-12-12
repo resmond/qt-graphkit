@@ -1193,7 +1193,18 @@ the elements and buttons to answer with. (D38 is kept for the naming conversatio
    hosts can use the first two as they are.
 7. **Who drives.** An agent outside, over the editor link. The app's own chat comes later.
 
+8. **Marks** (added after the first walkthrough, when "the sub-panel below the second list" was the
+   best way to say where). The person numbers things on the screen and writes "#1 is too small";
+   the agent reads what each number is (`graphkit_core.marks`).
+   - **Ctrl+Alt+click** marks. Alt+Shift+click was the first idea, but it is NodeGraphQt's
+     connection cutter, and Alt+Shift often switches keyboard layouts.
+   - The name fades after a few seconds; the number and a thin outline stay.
+   - A number keeps its meaning until all marks are cleared.
+
 **Also changed, from the same walkthrough.**
+- Panels have a text size of their own (140 % of the desktop's at first), and floating panels keep
+  their share of the view.
+- The Lenses panel shows one formatted page, about the picked lens or the picked member.
 - Nodes without edges wrap into a block shaped like the room, instead of one tall column.
 - What is fitted stays beside a tall panel over the graph, not under it.
 

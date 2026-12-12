@@ -556,5 +556,5 @@ def test_what_is_fitted_stays_beside_a_tall_card(qtbot):
     for frame in (w.fit_all, lambda: w.frame(["n0"])):
         frame()
         assert w.node_rect("n0").left() >= left
-    card.resize(800, 700)
+    card.resize(1000, 700)
     assert w.card_sides() == (0, 0)  # too little would be left: the card covers some

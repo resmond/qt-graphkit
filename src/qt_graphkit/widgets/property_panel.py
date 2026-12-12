@@ -17,7 +17,7 @@ from typing import Any
 
 from graphkit_core.model import Node
 
-from qt_graphkit._qt import Qt, QtGui, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 FIXED = ("id", "type", "label")
 EDITABLE_TYPES = (bool, int, float, str)
@@ -93,7 +93,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
                 if r >= own:  # an overlay value
                     job = key.split(".", 1)[0]
                     for item in (name, cell):
-                        font = item.font()
+                        font = self._item_font()
                         font.setItalic(True)
                         item.setFont(font)
                         item.setToolTip(
@@ -104,7 +104,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
                             item.setForeground(QtGui.QBrush(QtGui.QColor("#888")))
                     cell.setFlags(cell.flags() & ~_EDITABLE)
                 elif self.editable(key):
-                    font = cell.font()
+                    font = self._item_font()
                     font.setUnderline(True)  # a hint that it can be edited
                     cell.setFont(font)
                     cell.setToolTip("double-click to edit (written back to the source)")
@@ -115,6 +115,18 @@ class PropertyPanel(QtWidgets.QTableWidget):
         finally:
             self._filling = False
         self.resizeColumnToContents(0)
+
+    def _item_font(self) -> QtGui.QFont:
+        return QtGui.QFont(self.font())  # an item's own font would be the application's size
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.FontChange:  # rows as tall as the text needs
+            height = self.fontMetrics().height() + 8
+            self.verticalHeader().setMinimumSectionSize(1)
+            self.verticalHeader().setDefaultSectionSize(height)
+            if hasattr(self, "node"):
+                self.show_node(self.node)
 
     def rows(self) -> list[tuple[str, str]]:
         return [(self.item(r, 0).text(), self.item(r, 1).text()) for r in range(self.rowCount())]

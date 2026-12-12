@@ -112,6 +112,7 @@ When a new term is agreed, add it here.
 | **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
 | **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
 | **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. | popup, tooltip | D39 |
+| **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |

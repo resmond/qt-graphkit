@@ -24,11 +24,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.marks import MarkLayer
 
 ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
 MARGIN = 10  # px between the guide's parts, and to the window's edge
@@ -319,6 +320,7 @@ class GuideDisplay(QtCore.QObject):
         self._listening = False
         window.installEventFilter(self)
         self.guide = Guide(self)
+        self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
 
@@ -394,7 +396,34 @@ class GuideDisplay(QtCore.QObject):
                 out.append(t)
         return out
 
+    def _meant(self, name: str) -> str:
+        """What ``mark:<number>`` stands for; any other name as it is."""
+        if not name.startswith("mark:"):
+            return name
+        mark = self.guide.marks.get(int(name[5:])) if name[5:].isdigit() else None
+        return mark.target if mark is not None else name
+
+    def about(self, name: str) -> dict:
+        return self.mark_layer.facts(name)
+
+    def set_text_scale(self, scale: float) -> None:
+        """The text size of the guide's own parts, as a share of the application's."""
+        font = QtGui.QFont(QtWidgets.QApplication.font())
+        font.setPointSizeF(max(font.pointSizeF() * scale, 6.0))
+        for part in (self.callout_box, self.marker_bar):
+            part.setFont(font)
+        self.mark_layer.font = font
+        if self.callout_box.isVisible():
+            self.callout_box._fit()
+            self._place_callout()
+
     def target(self, name: str) -> Target | None:
+        if (meant := self._meant(name)) != name:
+            t = self.target(meant)
+            return None if t is None else replace(t, name=name)
+        if (spot := self.mark_layer.spots.get(name)) is not None:
+            on = self._rect(name) is not None
+            return Target(name, spot.title, spot.kind, visible=on)
         if name.startswith("node:") and self._graph is not None:
             node = self._graph.graph.nodes.get(name[5:])
             if node is None:
@@ -435,6 +464,9 @@ class GuideDisplay(QtCore.QObject):
 
     def _rect(self, name: str) -> QtCore.QRect | None:
         """Where a target is now, in the window's coordinates (None: not on the screen)."""
+        name = self._meant(name)
+        if (spot := self.mark_layer.spots.get(name)) is not None:
+            return self.mark_layer.rect_of(spot)
         if name.startswith("node:") and self._graph is not None:
             port = self._graph.sync.node_graph.viewer().viewport()
             rect = self._graph.node_rect(name[5:])
@@ -467,6 +499,7 @@ class GuideDisplay(QtCore.QObject):
 
     # ---- graphkit_core.guide.Display -----------------------------------------------------
     def move_to(self, name: str, arrived: Callable[[], None]) -> None:
+        name = self._meant(name)
         self.halt()
         self.callout_box.hide()  # what it said was about the last target
         self._beside = None
@@ -508,6 +541,7 @@ class GuideDisplay(QtCore.QObject):
         arrived()
 
     def press(self, name: str) -> None:
+        name = self._meant(name)
         self.light.flash()
         with self.pressing():
             if name.startswith("node:") and self._graph is not None:
@@ -548,6 +582,7 @@ class GuideDisplay(QtCore.QObject):
 
     def watch(self, name: str, pressed: Callable[[], None]) -> Callable[[], None]:
         """``pressed()`` when the person presses the target (the agent cannot meanwhile)."""
+        name = self._meant(name)
         if name.startswith("node:") and self._graph is not None:
             signal = self._graph.selection_changed
 
@@ -625,6 +660,12 @@ class GuideDisplay(QtCore.QObject):
             self.pointer.raise_()
             if self._beside is not None:
                 self._place_callout()
+
+    def raise_parts(self) -> None:
+        """The guide's parts above everything else in the window, the pointer on top."""
+        for part in (self.light, self.marker_bar, self.callout_box, self.pointer):
+            if part.isVisible():
+                part.raise_()
 
     def _place_marker(self) -> None:
         self.marker_bar.move((self.window.width() - self.marker_bar.width()) // 2, 4)

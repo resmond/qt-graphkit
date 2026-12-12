@@ -470,7 +470,7 @@ class GraphWidget(QtWidgets.QWidget):
 
     def card_sides(self) -> tuple[int, int]:
         """The width that tall cards cover at the view's left and right edge, so that what is
-        fitted stays beside them; nothing when they would leave it less than half the view."""
+        fitted stays beside them; nothing when they would leave it under a quarter of the view."""
         port = _port(self.status, self.sync.node_graph.viewer())
         left = right = 0
         for card in self.cards:
@@ -481,7 +481,7 @@ class GraphWidget(QtWidgets.QWidget):
                 left = max(left, box.right() + 1 - port.left())
             else:
                 right = max(right, port.right() + 1 - box.left())
-        return (left, right) if left + right <= port.width() / 2 else (0, 0)
+        return (left, right) if left + right <= port.width() * 3 / 4 else (0, 0)
 
     def _card_insets(self) -> None:
         column = self.panel_buttons

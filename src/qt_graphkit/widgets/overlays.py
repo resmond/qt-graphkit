@@ -147,6 +147,7 @@ ANCHORS = ("top-right", "top-left", "bottom-left", "bottom-right")
 class FloatingCard(QtWidgets.QFrame):
     dock_requested = Signal()
     closed = Signal()  # the close button (``closable``)
+    share_changed = Signal(float, float)  # the person resized it: its shares of the view
 
     def __init__(
         self,
@@ -205,7 +206,9 @@ class FloatingCard(QtWidgets.QFrame):
         grip_row = QtWidgets.QHBoxLayout()
         grip_row.setContentsMargins(0, 0, 0, 0)
         grip_row.addStretch(1)
-        grip_row.addWidget(QtWidgets.QSizeGrip(self))
+        self.grip = QtWidgets.QSizeGrip(self)
+        self.grip.installEventFilter(self)
+        grip_row.addWidget(self.grip)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(1, 1, 1, 1)
         layout.setSpacing(0)
@@ -213,7 +216,7 @@ class FloatingCard(QtWidgets.QFrame):
         layout.addLayout(self.body, 1)
         layout.addLayout(grip_row)
         self.moved = False  # the person moved it: it no longer keeps to its corner
-        self._sized = size is None  # the first size from ``size`` is set when first placed
+        self._sized = size is None  # else its size follows the view's until the person resizes it
         self.opacity = 1.0
         self.resize(320, 260)
         view.installEventFilter(self)
@@ -245,7 +248,6 @@ class FloatingCard(QtWidgets.QFrame):
         """In its corner (until moved), ``height`` tall if given, inside the view."""
         port = _port(self, self.view)
         if not self._sized and port.width() > 1:
-            self._sized = True
             w, h = self.size_share or (0, 0)
             self.resize(max(int(port.width() * w), 240), max(int(port.height() * h), 140))
         if height is not None:
@@ -262,6 +264,20 @@ class FloatingCard(QtWidgets.QFrame):
             self.move(x, y)
         self.move_to(self.pos())
 
+    def set_share(self, width: float, height: float) -> None:
+        """Its size, as shares of the view's, kept as the view is resized."""
+        self.size_share = (min(max(width, 0.1), 1.0), min(max(height, 0.1), 1.0))
+        self._sized = False
+        self.place()
+
+    def _resized(self) -> None:
+        """The person let go of the grip: that share of the view, from now on."""
+        port = _port(self, self.view)
+        if port.width() > 1 and port.height() > 1:
+            share = (self.width() / port.width(), self.height() / port.height())
+            self.set_share(*share)
+            self.share_changed.emit(*self.size_share)
+
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
         port = _port(self, self.view)
         x = min(max(pos.x(), port.left()), max(port.right() - self.width() + 1, port.left()))
@@ -271,6 +287,8 @@ class FloatingCard(QtWidgets.QFrame):
         self.moved = self.moved or moved
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if obj is self.grip and event.type() == QtCore.QEvent.Type.MouseButtonRelease:
+            QtCore.QTimer.singleShot(0, self, self._resized)
         if obj is self.view and event.type() in _VIEW_GEOMETRY:
             # the viewport takes its new size after the view's resize event: place again then
             QtCore.QTimer.singleShot(0, self, self.place)
