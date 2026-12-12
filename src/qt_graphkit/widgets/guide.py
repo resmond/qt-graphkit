@@ -1,0 +1,682 @@
+"""Guided display, drawn (the rules are ``graphkit_core.guide``): an agent's own pointer, the light
+around what it points at, its callout, and the marker that says it is driving.
+
+``GuideDisplay`` draws them over a host's window and keeps the window's **named targets**. A host
+registers what can be pointed at:
+
+    display = GuideDisplay(window)
+    guide = display.guide                      # graphkit_core.guide.Guide; guide_tools(guide)
+    display.add("lenses.show", "Show in view", pane.show_button, safe=True)
+    display.add("lenses.accept", "Accept", pane.accept_button)      # the person's to press
+    display.add_list("lenses.members", "Members", pane.members, safe=True)
+    display.add_nodes(graph_widget)
+
+``safe`` says that pressing it only changes what is shown; left out, only the person may press.
+A list's rows are targets too (``lenses.members:<row>``), and so are the shown nodes
+(``node:<id>``).
+
+The parts are small child widgets of the window, so they cover its docks and cards alike. The
+pointer and the light let every click through. What is in another window (a detached panel, a
+dialog) cannot be pointed at.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
+
+from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+
+ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
+MARGIN = 10  # px between the guide's parts, and to the window's edge
+GLIDE_MS = 450
+FOLLOW_MS = 100  # how often the light checks where its target is now
+CALLOUT_WIDTH = 24  # em, at most
+_MODIFIERS = (
+    Qt.Key.Key_Control,
+    Qt.Key.Key_Shift,
+    Qt.Key.Key_Alt,
+    Qt.Key.Key_AltGr,
+    Qt.Key.Key_Meta,
+    Qt.Key.Key_CapsLock,
+    Qt.Key.Key_Print,
+)
+
+
+def png_bytes(image: QtGui.QImage, max_side: int) -> bytes:
+    """``image`` as PNG, scaled so its longer side is at most ``max_side`` pixels."""
+    if max(image.width(), image.height()) > max_side:
+        image = image.scaled(
+            max_side,
+            max_side,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+    buf = QtCore.QBuffer()
+    buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buf, "PNG")
+    return bytes(buf.data())
+
+
+class _Through(QtWidgets.QWidget):
+    """Something drawn over the window that never takes a click."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.hide()
+
+
+class Pointer(_Through):
+    """The agent's pointer: an arrow whose tip is at ``tip()``."""
+
+    EDGE = 3  # px around the arrow, for its outline
+    SHAPE = ((0, 0), (0, 25), (6, 19), (11, 29), (15, 27), (11, 18), (19, 18))
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.setObjectName("guide-pointer")
+        self.resize(19 + 2 * self.EDGE, 29 + 2 * self.EDGE)
+
+    def tip(self) -> QtCore.QPoint:
+        return self.pos() + QtCore.QPoint(self.EDGE, self.EDGE)
+
+    def move_tip(self, at: QtCore.QPoint) -> None:
+        self.move(at - QtCore.QPoint(self.EDGE, self.EDGE))
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.translate(self.EDGE, self.EDGE)
+        pen = QtGui.QPen(QtGui.QColor("white"), 2)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(QtGui.QColor(ACCENT))
+        p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in self.SHAPE]))
+        p.end()
+
+
+class Light(_Through):
+    """The ring around the target the pointer is at; thicker for a moment when it is pressed."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.setObjectName("guide-light")
+        self.thick = False
+
+    def around(self, rect: QtCore.QRect) -> None:
+        rect = rect.adjusted(-5, -5, 5, 5)
+        if rect != self.geometry():
+            self.setGeometry(rect)
+
+    def flash(self) -> None:
+        self.thick = True
+        self.update()
+        QtCore.QTimer.singleShot(350, self, self._plain)
+
+    def _plain(self) -> None:
+        self.thick = False
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        color = QtGui.QColor(ACCENT)
+        p.setPen(QtGui.QPen(color, 4 if self.thick else 2.5))
+        color.setAlpha(110 if self.thick else 35)
+        p.setBrush(color)
+        p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2), 6, 6)
+        p.end()
+
+
+class _Part(QtWidgets.QFrame):
+    """A part the person can click; its clicks go no further (they are not the window's)."""
+
+    def __init__(self, window: QtWidgets.QWidget, name: str) -> None:
+        super().__init__(window)
+        self.setObjectName(name)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
+        self.setAutoFillBackground(True)
+        self.setStyleSheet(
+            f"QFrame#{name} {{ background: palette(window); border: 2px solid {ACCENT};"
+            " border-radius: 8px; }"
+        )
+        self.hide()
+
+
+def _clear(row: QtWidgets.QLayout) -> None:
+    while row.count():
+        w = row.takeAt(0).widget()
+        if w is not None:
+            w.hide()
+            w.deleteLater()
+
+
+class Callout(_Part):
+    """What the agent says, beside what it points at, with the answers it offers."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window, "guide-callout")
+        self.answer: Callable[[str, str], None] | None = None
+        self.text = QtWidgets.QLabel()
+        self.text.setTextFormat(Qt.TextFormat.PlainText)  # an agent's words, never markup
+        self.text.setWordWrap(True)
+        self.said = QtWidgets.QLabel()
+        self.said.setTextFormat(Qt.TextFormat.PlainText)
+        self.said.setWordWrap(True)
+        self.said.setEnabled(False)  # greyed: it is over
+        self.reply = QtWidgets.QLineEdit()
+        self.reply.setPlaceholderText("Type an answer, then Enter")
+        self.reply.setObjectName("guide-reply")
+        self.reply.returnPressed.connect(self._replied)
+        self.buttons: dict[str, QtWidgets.QPushButton] = {}
+        self.row = QtWidgets.QHBoxLayout()
+        self.box = QtWidgets.QVBoxLayout(self)
+        self.box.setContentsMargins(12, 10, 12, 10)
+        self.box.addWidget(self.text)
+        self.box.addWidget(self.said)
+        self.box.addWidget(self.reply)
+        self.box.addLayout(self.row)
+
+    def say(
+        self,
+        text: str,
+        choices: Sequence[str],
+        reply: bool,
+        answer: Callable[[str, str], None] | None,
+    ) -> None:
+        self.answer = answer
+        self.text.setText(text)
+        self.said.hide()
+        self.reply.clear()
+        self.reply.setVisible(reply)
+        _clear(self.row)
+        self.buttons = {}
+        if choices:
+            self.row.addStretch(1)
+        for choice in choices:
+            b = QtWidgets.QPushButton(choice.replace("&", "&&"))
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.clicked.connect(lambda _=False, c=choice: self._answered("choice", c))
+            self.row.addWidget(b)
+            self.buttons[choice] = b
+        self._fit()
+
+    def settle(self, said: str) -> None:
+        """The question is answered: its controls go, the text stays until the next step."""
+        self.answer = None
+        self.reply.hide()
+        _clear(self.row)
+        self.buttons = {}
+        self.said.setText(f"You: {said}")
+        self.said.setVisible(bool(said))
+        self._fit()
+
+    def _fit(self) -> None:
+        em = self.fontMetrics().horizontalAdvance("M")
+        width = min(CALLOUT_WIDTH * em, self.parentWidget().width() - 2 * MARGIN)
+        sides = self.box.contentsMargins()
+        inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
+        longest = max(
+            (self.fontMetrics().horizontalAdvance(line) for line in self.text.text().split("\n")),
+            default=0,
+        )
+        for label in (self.text, self.said):  # a wrapped label needs its width to know its height
+            label.setFixedWidth(min(inner, longest + 4 if longest > 10 * em else 10 * em))
+            label.setFixedHeight(label.heightForWidth(label.width()))
+        self.box.activate()
+        self.resize(self.sizeHint())
+
+    def _answered(self, kind: str, value: str) -> None:
+        if self.answer is not None:
+            self.answer(kind, value)
+
+    def _replied(self) -> None:
+        if text := self.reply.text().strip():
+            self._answered("reply", text)
+
+
+class Marker(_Part):
+    """Says that an agent is driving, with the person's way to stop it and to let it go on."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window, "guide-marker")
+        self.label = QtWidgets.QLabel()
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.carry_on = QtWidgets.QPushButton("Carry on")
+        self.stop = QtWidgets.QPushButton("Stop")
+        row = QtWidgets.QHBoxLayout(self)
+        row.setContentsMargins(12, 4, 6, 4)
+        row.addWidget(self.label)
+        for b in (self.carry_on, self.stop):
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            row.addWidget(b)
+
+    def show_state(self, state: str, title: str) -> None:
+        paused = state == PAUSED
+        self.label.setText(
+            f"Paused while you use the window: {title}"
+            if paused
+            else f"An agent is driving: {title}"
+        )
+        self.carry_on.setVisible(paused)
+        self.layout().activate()
+        self.resize(self.sizeHint())
+        self.show()
+
+
+@dataclass
+class _Entry:
+    """A registered target: what it is, where it is, and how it is pressed."""
+
+    name: str
+    title: str
+    kind: str
+    safe: bool
+    widget: QtWidgets.QWidget
+    press: Callable[[], None] | None = None
+
+
+class GuideDisplay(QtCore.QObject):
+    """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
+
+    def __init__(self, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.window = window
+        self.glide_ms = GLIDE_MS
+        # what a press runs in (a host marks in its trail that an agent made the step)
+        self.pressing: Callable[[], AbstractContextManager] = nullcontext
+        self._entries: dict[str, _Entry] = {}
+        self._lists: dict[str, _Entry] = {}
+        self._graph = None
+        self.light = Light(window)
+        self.callout_box = Callout(window)
+        self.marker_bar = Marker(window)
+        self.pointer = Pointer(window)
+        self._at: str | None = None  # the target the pointer is at
+        self._beside: str | None = None  # the target the callout is beside
+        self._glide = QtCore.QVariantAnimation(self)
+        self._glide.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        self._glide.valueChanged.connect(self._glided)
+        self._glide.finished.connect(self._arrive)
+        self._from = QtCore.QPointF()
+        self._arrived: Callable[[], None] | None = None
+        self._follow = QtCore.QTimer(self)
+        self._follow.setInterval(FOLLOW_MS)
+        self._follow.timeout.connect(self._keep_up)
+        self._listening = False
+        window.installEventFilter(self)
+        self.guide = Guide(self)
+        self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
+        self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
+
+    # ---- what can be pointed at (the host registers it) --------------------------------------
+    def add(
+        self,
+        name: str,
+        title: str,
+        widget: QtWidgets.QWidget,
+        *,
+        safe: bool = False,
+        press: Callable[[], None] | None = None,
+        kind: str = "",
+    ) -> None:
+        """``widget`` as the target ``name``. ``safe``: pressing it only changes what is shown.
+        ``press``: how (default: a button is clicked; anything else cannot be pressed)."""
+        button = isinstance(widget, QtWidgets.QAbstractButton)
+        if press is None and button:
+            press = widget.click
+        kind = kind or ("button" if button else "area")
+        entry = _Entry(name, title, kind, safe and press is not None, widget, press)
+        self._entries[name] = entry
+
+    def add_list(
+        self, name: str, title: str, widget: QtWidgets.QListWidget, *, safe: bool = False
+    ) -> None:
+        """A list: the target ``name``, and each row ``<name>:<text>``. Pressing a row picks
+        it (``safe``: that only changes what is shown)."""
+        self.add(name, title, widget, kind="list")
+        self._lists[name] = _Entry(name, title, "row", safe, widget)
+
+    def add_nodes(self, graph) -> None:
+        """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it."""
+        self._graph = graph
+
+    def _row(self, name: str) -> tuple[_Entry, QtWidgets.QListWidgetItem] | None:
+        head, sep, text = name.partition(":")
+        entry = self._lists.get(head) if sep else None
+        if entry is None:
+            return None
+        rows = entry.widget
+        for i in range(rows.count()):
+            if rows.item(i).text() == text:
+                return entry, rows.item(i)
+        return None
+
+    def targets(self, within: str = "", limit: int = 100) -> list[Target]:
+        found: list[Target] = []
+        for name in self._entries:
+            if name.startswith(within) and (t := self.target(name)) is not None:
+                found.append(t)
+        for name, entry in self._lists.items():
+            if within.startswith(name):
+                rows = entry.widget
+                names = (f"{name}:{rows.item(i).text()}" for i in range(rows.count()))
+                found += self._some(names, within, limit - len(found))
+        if self._graph is not None and within.startswith("node"):
+            names = (f"node:{n}" for n in self._graph.graph.nodes)
+            found += self._some(names, within, limit - len(found))
+        elif self._graph is not None and not within:
+            n = len(self._graph.graph.nodes)
+            found.append(
+                Target("node:", "The shown nodes", "nodes", note=f"{n} nodes: within 'node:'")
+            )
+        return found[:limit]
+
+    def _some(self, names: Iterable[str], within: str, limit: int) -> list[Target]:
+        out: list[Target] = []
+        for name in names:
+            if len(out) >= limit:
+                break
+            if name.startswith(within) and (t := self.target(name)) is not None:
+                out.append(t)
+        return out
+
+    def target(self, name: str) -> Target | None:
+        if name.startswith("node:") and self._graph is not None:
+            node = self._graph.graph.nodes.get(name[5:])
+            if node is None:
+                return None
+            on = self._rect(name) is not None
+            note = "" if on else "outside the view: frame it first"
+            return Target(name, node.label, "node", True, on, note=note)
+        if (row := self._row(name)) is not None:
+            entry, item = row
+            on, note = self._on_screen(entry.widget)
+            usable = entry.widget.isEnabled()
+            return Target(name, item.text(), "row", entry.safe, on, usable, item.isSelected(), note)
+        entry = self._entries.get(name)
+        if entry is None:
+            return None
+        w = entry.widget
+        on, note = self._on_screen(w)
+        down = isinstance(w, QtWidgets.QAbstractButton) and w.isCheckable()
+        if name in self._lists:
+            note = note or f"{w.count()} rows: within '{name}:'"
+        return Target(
+            name,
+            entry.title,
+            entry.kind,
+            entry.safe,
+            on,
+            w.isEnabled(),
+            w.isChecked() if down else None,
+            note,
+        )
+
+    def _on_screen(self, w: QtWidgets.QWidget) -> tuple[bool, str]:
+        if w.window() is not self.window.window():
+            return False, "in a window of its own"
+        if not w.isVisible() or w.visibleRegion().isEmpty():
+            return False, "its panel is closed"
+        return True, ""
+
+    def _rect(self, name: str) -> QtCore.QRect | None:
+        """Where a target is now, in the window's coordinates (None: not on the screen)."""
+        if name.startswith("node:") and self._graph is not None:
+            port = self._graph.sync.node_graph.viewer().viewport()
+            rect = self._graph.node_rect(name[5:])
+            if rect is None or not self._on_screen(port)[0]:
+                return None
+            rect = rect.intersected(port.rect())
+            if rect.isEmpty():
+                return None
+            return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
+        if (row := self._row(name)) is not None:
+            entry, item = row
+            port = entry.widget.viewport()
+            rect = entry.widget.visualItemRect(item).intersected(port.rect())
+            if rect.isEmpty() or not self._on_screen(entry.widget)[0]:
+                return None
+            return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
+        entry = self._entries.get(name)
+        if entry is None or not self._on_screen(entry.widget)[0]:
+            return None
+        w = entry.widget
+        return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
+
+    @staticmethod
+    def _spot(rect: QtCore.QRect) -> QtCore.QPoint:
+        """Where in a target the pointer's tip goes: the middle of a button; toward the end of
+        a wide row, so its text stays readable; near the top of something tall."""
+        x = rect.left() + rect.width() * (0.5 if rect.width() < 160 else 0.75)
+        y = rect.center().y() if rect.height() < 90 else rect.top() + 45
+        return QtCore.QPoint(round(x), round(y))
+
+    # ---- graphkit_core.guide.Display -----------------------------------------------------
+    def move_to(self, name: str, arrived: Callable[[], None]) -> None:
+        self.halt()
+        self.callout_box.hide()  # what it said was about the last target
+        self._beside = None
+        if (row := self._row(name)) is not None:
+            row[0].widget.scrollToItem(row[1])
+        self._at, self._arrived = name, arrived
+        self.light.hide()
+        if not self.pointer.isVisible():
+            self.pointer.move_tip(self.window.rect().center())
+            self.pointer.show()
+        self.pointer.raise_()
+        self._from = QtCore.QPointF(self.pointer.tip())
+        self._follow.start()
+        if self.glide_ms <= 0 or not self.window.isVisible():
+            self._glided(1.0)
+            self._arrive()
+            return
+        self._glide.setDuration(self.glide_ms)
+        self._glide.setStartValue(0.0)
+        self._glide.setEndValue(1.0)
+        self._glide.start()
+
+    def halt(self) -> None:
+        self._arrived = None
+        self._glide.stop()
+
+    def _glided(self, share) -> None:
+        rect = self._rect(self._at) if self._at else None
+        if rect is None:
+            return
+        to = QtCore.QPointF(self._spot(rect))  # read again each step: the target may move
+        self.pointer.move_tip((self._from + (to - self._from) * float(share)).toPoint())
+
+    def _arrive(self) -> None:
+        arrived, self._arrived = self._arrived, None
+        if arrived is None:  # halted
+            return
+        self._keep_up()
+        arrived()
+
+    def press(self, name: str) -> None:
+        self.light.flash()
+        with self.pressing():
+            if name.startswith("node:") and self._graph is not None:
+                self._graph.select([name[5:]])
+            elif (row := self._row(name)) is not None:
+                flag = QtCore.QItemSelectionModel.SelectionFlag.ClearAndSelect
+                row[0].widget.setCurrentItem(row[1], flag)
+            else:
+                press = self._entries[name].press
+                if press is None:
+                    raise ValueError(f"{name} cannot be pressed")
+                press()
+
+    def callout(
+        self,
+        text: str,
+        at: str | None,
+        choices: Sequence[str],
+        reply: bool,
+        answer: Callable[[str, str], None] | None,
+    ) -> None:
+        self._beside = at
+        if at is None:
+            self._at = None
+            self.light.hide()
+            self.pointer.hide()
+        self.callout_box.say(text, choices, reply, answer)
+        self._place_callout()
+        self.callout_box.show()
+        self.callout_box.raise_()
+        self.pointer.raise_()
+        if choices or reply:
+            QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
+
+    def settle(self, said: str) -> None:
+        self.callout_box.settle(said)
+        self._place_callout()
+
+    def watch(self, name: str, pressed: Callable[[], None]) -> Callable[[], None]:
+        """``pressed()`` when the person presses the target (the agent cannot meanwhile)."""
+        if name.startswith("node:") and self._graph is not None:
+            signal = self._graph.selection_changed
+
+            def heard(ids) -> None:
+                if name[5:] in ids:
+                    pressed()
+        elif (row := self._row(name)) is not None:
+            signal, text = row[0].widget.itemClicked, row[1].text()
+
+            def heard(item) -> None:
+                if item.text() == text:
+                    pressed()
+        else:
+            entry = self._entries.get(name)
+            if entry is None or not isinstance(entry.widget, QtWidgets.QAbstractButton):
+                raise ValueError(f"{name} is not something the person can press")
+            signal = entry.widget.clicked
+
+            def heard(*_) -> None:
+                pressed()
+
+        signal.connect(heard)
+        return lambda: signal.disconnect(heard)
+
+    def marker(self, state: str, title: str) -> None:
+        self.marker_bar.show_state(state, title)
+        self._place_marker()
+        self.marker_bar.raise_()
+        self._listen(state not in (IDLE, STOPPED))
+
+    def after(self, seconds: float, call: Callable[[], None]) -> Callable[[], None]:
+        timer = QtCore.QTimer(self)
+        timer.setSingleShot(True)
+
+        def over() -> None:
+            timer.deleteLater()
+            call()
+
+        def cancel() -> None:
+            timer.stop()
+            timer.deleteLater()
+
+        timer.timeout.connect(over)
+        timer.start(round(seconds * 1000))
+        return cancel
+
+    def picture(self, max_side: int) -> bytes:
+        return png_bytes(self.window.grab().toImage(), max_side)
+
+    def clear(self) -> None:
+        self.halt()
+        self._follow.stop()
+        self._listen(False)
+        self._at = self._beside = None
+        for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
+            part.hide()
+
+    # ---- keeping up with the window --------------------------------------------------------
+    def _keep_up(self) -> None:
+        """The target may have moved (a pan, a resize, a scroll): the parts go with it."""
+        if self._at is None or self._arrived is not None:
+            return
+        rect = self._rect(self._at)
+        self.light.setVisible(rect is not None)
+        self.pointer.setVisible(rect is not None)
+        if rect is None:
+            return
+        if rect.adjusted(-5, -5, 5, 5) != self.light.geometry():
+            self.light.around(rect)
+            self.light.raise_()
+            self.callout_box.raise_()
+            self.pointer.move_tip(self._spot(rect))
+            self.pointer.raise_()
+            if self._beside is not None:
+                self._place_callout()
+
+    def _place_marker(self) -> None:
+        self.marker_bar.move((self.window.width() - self.marker_bar.width()) // 2, 4)
+
+    def _place_callout(self) -> None:
+        """Beside its target, on the first side with room; never over the target if it can be
+        helped. Without a target: in the middle of the window, below its centre."""
+        box, window = self.callout_box, self.window
+        w, h = box.width(), box.height()
+        room = window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        rect = self._rect(self._beside) if self._beside is not None else None
+        if rect is None:
+            if self._beside is None:
+                box.move((window.width() - w) // 2, round(window.height() * 0.62) - h // 2)
+            return
+        gap = MARGIN + 8
+        spot = self._spot(rect)
+        places = [
+            (rect.right() + gap, spot.y() - h // 3),
+            (rect.left() - gap - w, spot.y() - h // 3),
+            (spot.x() - w // 3, rect.bottom() + gap + 16),  # clear of the pointer's arrow
+            (spot.x() - w // 3, rect.top() - gap - h),
+        ]
+        marker = self.marker_bar.geometry() if self.marker_bar.isVisible() else QtCore.QRect()
+        for x, y in places:
+            # along the target's side it may slide to fit; toward the target it may not
+            x2 = min(max(x, room.left()), room.right() - w)
+            y2 = min(max(y, room.top()), room.bottom() - h)
+            at = QtCore.QRect(x2, y2, w, h)
+            if not at.intersects(rect) and not at.intersects(marker):
+                box.move(x2, y2)
+                return
+        box.move(room.right() - w, room.bottom() - h)  # a target as big as the window
+
+    # ---- the person's own clicks and keys ----------------------------------------------------
+    def _listen(self, on: bool) -> None:
+        if on == self._listening:
+            return
+        app = QtWidgets.QApplication.instance()
+        self._listening = on
+        if on:
+            app.installEventFilter(self)  # every window of the host, only while driving
+        else:
+            app.removeEventFilter(self)
+
+    def _own(self, obj: QtWidgets.QWidget) -> bool:
+        return any(p is obj or p.isAncestorOf(obj) for p in (self.callout_box, self.marker_bar))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        kind = event.type()
+        if obj is self.window and kind == QtCore.QEvent.Type.Resize:
+            self._place_marker()
+            if self.callout_box.isVisible():
+                self._place_callout()
+        elif (
+            self._listening
+            and kind in (QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.KeyPress)
+            and event.spontaneous()  # from the person, not made by the program
+            and isinstance(obj, QtWidgets.QWidget)
+            and not (kind == QtCore.QEvent.Type.KeyPress and event.key() in _MODIFIERS)
+            and not self._own(obj)
+        ):
+            self.guide.person_acted()
+        return False

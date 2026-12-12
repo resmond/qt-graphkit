@@ -42,6 +42,7 @@ from graphkit_core.sources import (
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
+from qt_graphkit.widgets.guide import png_bytes
 from qt_graphkit.widgets.overlays import (
     MARGIN,
     ActionRing,
@@ -583,18 +584,7 @@ class GraphWidget(QtWidgets.QWidget):
     def screenshot(self, max_side: int = 1280) -> bytes:
         """The graph view as the user sees it, as PNG bytes, scaled so its longer side is at
         most ``max_side`` pixels (for a model that looks at the view)."""
-        image = self.sync.node_graph.viewer().viewport().grab().toImage()
-        if max(image.width(), image.height()) > max_side:
-            image = image.scaled(
-                max_side,
-                max_side,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        buf = QtCore.QBuffer()
-        buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
-        image.save(buf, "PNG")
-        return bytes(buf.data())
+        return png_bytes(self.sync.node_graph.viewer().viewport().grab().toImage(), max_side)
 
     def _reread_texts(self, change) -> None:
         shown = set(self.sync.texts_shown())
