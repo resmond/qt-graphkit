@@ -537,3 +537,24 @@ def test_few_nodes_with_room_show_their_properties(widget, qtbot):
     widget.sync.detail = Detail(max_nodes=1)  # now too many for the policy: names again
     widget.sync.layout()
     assert not widget.sync._rolled_out and hub.graphkit_lines == ()
+
+
+def test_what_is_fitted_stays_beside_a_tall_card(qtbot):
+    w = GraphWidget()
+    qtbot.addWidget(w)
+    w.resize(1200, 800)
+    card = w.add_card("Panel", anchor="top-left", size=(0.3, 0.8), closable=True)
+    w.show()
+    qtbot.waitExposed(w)
+    for i in range(6):
+        w.graph.add_node(Node(f"n{i}", "Part", f"node {i}"))
+    assert w.card_sides() == (0, 0)
+    card.show()
+    card.place()
+    left, right = w.card_sides()
+    assert left > 300 and right == 0
+    for frame in (w.fit_all, lambda: w.frame(["n0"])):
+        frame()
+        assert w.node_rect("n0").left() >= left
+    card.resize(800, 700)
+    assert w.card_sides() == (0, 0)  # too little would be left: the card covers some

@@ -50,6 +50,7 @@ from qt_graphkit.widgets.overlays import (
     ButtonRow,
     FloatingCard,
     MessageBubble,
+    _port,
 )
 from qt_graphkit.widgets.property_panel import PropertyPanel
 
@@ -126,6 +127,7 @@ class GraphWidget(QtWidgets.QWidget):
         # after each change the view moves to fit what is shown, clear of the button row
         self.sync.auto_fit = True
         self.sync.fit_bottom = self.choices.reserved
+        self.sync.fit_sides = self.card_sides  # and clear of a tall panel over a side
         # actions around the selected node, from a host's provider (D30)
         self.actions = ActionRing(view, host=self)
         self.actions.locate = self.node_rect
@@ -465,6 +467,21 @@ class GraphWidget(QtWidgets.QWidget):
         item = scene.view
         view = self.sync.node_graph.viewer()
         return view.mapFromScene(item.sceneBoundingRect()).boundingRect()
+
+    def card_sides(self) -> tuple[int, int]:
+        """The width that tall cards cover at the view's left and right edge, so that what is
+        fitted stays beside them; nothing when they would leave it less than half the view."""
+        port = _port(self.status, self.sync.node_graph.viewer())
+        left = right = 0
+        for card in self.cards:
+            box = card.geometry().intersected(port)
+            if not card.isVisible() or box.height() < port.height() / 2:
+                continue
+            if box.left() - port.left() <= port.right() - box.right():
+                left = max(left, box.right() + 1 - port.left())
+            else:
+                right = max(right, port.right() + 1 - box.left())
+        return (left, right) if left + right <= port.width() / 2 else (0, 0)
 
     def _card_insets(self) -> None:
         column = self.panel_buttons

@@ -166,3 +166,11 @@ def test_picture_is_the_whole_window(window, display):
 def test_the_agent_ends_it(window, display):
     assert display.guide.finish()["state"] == IDLE
     assert not display.marker_bar.isVisible()
+
+
+def test_the_callout_is_as_tall_as_what_it_says(window, display, qtbot):
+    display.guide.ask("Which one? " * 20, "show", choices=["This", "That"], reply=True)
+    tall = display.callout_box.height()
+    qtbot.mouseClick(display.callout_box.buttons["This"], Qt.MouseButton.LeftButton)
+    result(display.guide.point("show", "Fine."))
+    assert tall > 100 and display.callout_box.height() < 60  # one line again

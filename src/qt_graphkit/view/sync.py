@@ -214,6 +214,7 @@ class ViewSync:
         # Fit the view to what is shown after each change, moving with the nodes.
         self.auto_fit = False
         self.fit_bottom: Callable[[], int] = lambda: 0  # px kept free at the bottom
+        self.fit_sides: Callable[[], tuple[int, int]] = lambda: (0, 0)  # px at left and right
         # Few nodes with room to spare show their properties (no perspective only).
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
@@ -985,8 +986,11 @@ class ViewSync:
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view; none given (or none shown): fit everything."""
         views = [self._scene[i].view for i in node_ids if i in self._scene]
+        rect = QtCore.QRectF()
+        for v in views:
+            rect = rect.united(v.sceneBoundingRect())
         if views:
-            self.node_graph.viewer().zoom_to_nodes(views)
+            self._view_at(*self._fit_target(rect))
         else:
             self.fit_all()
 
@@ -1000,10 +1004,12 @@ class ViewSync:
         return rect
 
     def _room(self, margin: int = FIT_MARGIN, bottom: int | None = None) -> tuple[int, int]:
-        """The viewport's width and height less the margins and the bottom strip."""
+        """The viewport's width and height less the margins, the bottom strip and the panels
+        over its sides."""
         port = self.node_graph.viewer().viewport().rect()
         bottom = self.fit_bottom() if bottom is None else bottom
-        return max(port.width() - 2 * margin, 1), max(port.height() - 2 * margin - bottom, 1)
+        width = port.width() - 2 * margin - sum(self.fit_sides())
+        return max(width, 1), max(port.height() - 2 * margin - bottom, 1)
 
     def _fit_target(
         self, rect: QtCore.QRectF, margin: int = FIT_MARGIN, bottom: int | None = None
@@ -1014,7 +1020,10 @@ class ViewSync:
         room_w, room_h = self._room(margin, bottom)
         scale = min(room_w / max(rect.width(), 1), room_h / max(rect.height(), 1), FIT_MAX_SCALE)
         top = rect.center().y() - (margin + room_h / 2) / scale  # the viewport's top edge
-        return scale, QtCore.QPointF(rect.center().x(), top + port.height() / scale / 2)
+        left = rect.center().x() - (self.fit_sides()[0] + margin + room_w / 2) / scale
+        return scale, QtCore.QPointF(
+            left + port.width() / scale / 2, top + port.height() / scale / 2
+        )
 
     def _view_at(self, scale: float, centre: QtCore.QPointF) -> None:
         """Show the scene at ``scale`` with ``centre`` at the viewport's centre."""

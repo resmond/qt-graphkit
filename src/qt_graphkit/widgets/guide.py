@@ -110,7 +110,6 @@ class Light(_Through):
         self.thick = False
 
     def around(self, rect: QtCore.QRect) -> None:
-        rect = rect.adjusted(-5, -5, 5, 5)
         if rect != self.geometry():
             self.setGeometry(rect)
 
@@ -129,7 +128,8 @@ class Light(_Through):
         color = QtGui.QColor(ACCENT)
         p.setPen(QtGui.QPen(color, 4 if self.thick else 2.5))
         color.setAlpha(110 if self.thick else 35)
-        p.setBrush(color)
+        if self.height() < 90:  # a tint on a button or a row; only the ring on a whole panel
+            p.setBrush(color)
         p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2), 6, 6)
         p.end()
 
@@ -223,12 +223,19 @@ class Callout(_Part):
         sides = self.box.contentsMargins()
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
         longest = max(
-            (self.fontMetrics().horizontalAdvance(line) for line in self.text.text().split("\n")),
+            (
+                self.fontMetrics().horizontalAdvance(line)
+                for label in (self.text, self.said)
+                for line in label.text().split("\n")
+            ),
             default=0,
         )
         for label in (self.text, self.said):  # a wrapped label needs its width to know its height
-            label.setFixedWidth(min(inner, longest + 4 if longest > 10 * em else 10 * em))
-            label.setFixedHeight(label.heightForWidth(label.width()))
+            label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
+            label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
+            label.setFixedHeight(max(label.heightForWidth(label.width()), 0))
+        self.row.invalidate()  # its buttons came or went: the old size is kept otherwise
+        self.box.invalidate()
         self.box.activate()
         self.resize(self.sizeHint())
 
@@ -608,9 +615,11 @@ class GuideDisplay(QtCore.QObject):
         self.pointer.setVisible(rect is not None)
         if rect is None:
             return
-        if rect.adjusted(-5, -5, 5, 5) != self.light.geometry():
-            self.light.around(rect)
+        ring = rect.adjusted(-5, -5, 5, 5).intersected(self.window.rect())
+        if ring != self.light.geometry():
+            self.light.around(ring)
             self.light.raise_()
+            self.marker_bar.raise_()
             self.callout_box.raise_()
             self.pointer.move_tip(self._spot(rect))
             self.pointer.raise_()
@@ -648,7 +657,11 @@ class GuideDisplay(QtCore.QObject):
             if not at.intersects(rect) and not at.intersects(marker):
                 box.move(x2, y2)
                 return
-        box.move(room.right() - w, room.bottom() - h)  # a target as big as the window
+        # a target as big as the window: inside it, under the pointer
+        box.move(
+            min(max(spot.x() - w // 2, room.left()), room.right() - w),
+            min(spot.y() + gap + 30, room.bottom() - h),
+        )
 
     # ---- the person's own clicks and keys ----------------------------------------------------
     def _listen(self, on: bool) -> None:
