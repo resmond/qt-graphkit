@@ -34,6 +34,9 @@ events simulated, no real mouse.
 | Which lines are selected | 2 | the text cursor's start and end blocks | tested |
 | Go to a place | 1 | `<a name="L1754">`, `scrollToAnchor("L1754")` | docs, tested: 0.2 ms |
 | Glide to a place | 2 | `QPropertyAnimation` on the scroll bar's `value` | tested |
+| Put a line at a chosen height in the view | 2 | `cursorRect` of the line's block gives its place exactly; scroll by the difference | tested |
+| Point at a line, or a word, and stay on it | 2 | a small widget over the viewport, transparent to the mouse, placed from `cursorRect` on every `valueChanged`; hide it when the line is out of view | tested, seen in a picture (word: its box only) |
+| Zoom | 2 | a larger size in the document's default font, then place the line again; not `zoomIn`, which loses the fixed-width font | tested, seen in a picture |
 | Shade whole lines without making the page again | 2 | `setExtraSelections` with `FullWidthSelection` and a cursor *without* a selection; each line a paragraph, not a table row (see the limits) | docs, tested, seen in a picture: 0.4 ms |
 | Move, resize or raise the window | 1 | ordinary widget calls; Wayland desktops do not let a program place its own top-level windows, so a panel inside the main window is safer | tested for a panel only |
 
@@ -58,6 +61,7 @@ events simulated, no real mouse.
   together) the whole line is shaded, the number stays clickable, and a note can be a paragraph of
   its own below. So: lines are paragraphs. Judge shading by a picture; the calls raise no error.
 - **Copying** takes the notes along with the code. Offer "Copy code", from the data and not the page.
+- **Room for a pointer.** Leave an empty margin left of the line numbers, or it covers them.
 - **Too many events.** Moving and scrolling fire constantly (a 400 ms glide gave 25). Wait until they
   settle before telling anyone.
 - **Our glide looks like their scroll.** Both fire the same signal: flag our own.
