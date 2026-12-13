@@ -1359,3 +1359,38 @@ in `qt_graphkit.widgets`.
 
 **Not yet.** Editing voices in the Settings dialog; a key for an http voice; sound that starts
 before the whole recording is there.
+
+## D43. Room for what is in focus: forms, bids and grants, a first step (experimental) — 2026-12-12
+
+**Context.** A code view opened far too small to read while the rest of the window kept its size.
+Each panel chose its own size, so one that mattered now could not get room from those that did not.
+[space.md](space.md) explores it.
+
+**Decision.** Its steps 1 and 2, behind a setting that is **off** until the person turns it on
+(*Make room for what is in focus*), and for three things only: the Lenses panel, the code window and
+the graph.
+1. **Forms, bids, one choice, grants.** Each panel offers a few forms with a least size, a wished
+   size and how useful it is. The best set that fits is chosen at once, and no panel answers back.
+2. **The focus is served first,** whatever the others are worth together. If its full form does not
+   fit, the answer that comes nearest to it wins.
+3. **Folded panels stand on a strip** at the left edge, as buttons with their names. One click
+   unfolds them. An agent is told that a panel is folded and which button shows it.
+4. **The graph is the ground.** It is never moved or zoomed for this; it gets what the others leave
+   free. Its full form is 800 by 480 pixels without a panel on it.
+5. **The focus is an act:** a click in a panel or on the graph, a panel opened, a strip pressed, the
+   guide's pointer arriving. A mouse passing over is none.
+6. **The person's hand wins.** A panel they move, resize or pin keeps its place until it is closed;
+   the others share the room beside it. So does a window with a comment that is being written.
+7. **Nothing moves** under a pressed mouse, nor for a moment after a key in a box for typing.
+8. **Back again.** When the panel in focus closes, or the setting goes off, the person's own
+   arrangement returns. What was granted is never saved as theirs.
+9. **The movement is short** (a sixth of a second) and has its own switch.
+10. **Apart from the setting,** the code window's first size now shows 100 characters by 30 lines at
+    the person's text size, where the window has the room, until the person gives it another.
+
+**Where it lives.** `graphkit_core.space` (rules, arithmetic and the plan, no UI),
+`qt_graphkit.widgets.room` (when, and applying it), and the host says what is open and how large.
+
+**Not yet.** The talk panel, the properties and the other panels stay where they are, also over the
+code. Lenses has no form between full and strip. More than one code window: the last one takes
+part, pinned ones stay.

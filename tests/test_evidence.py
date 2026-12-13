@@ -16,7 +16,7 @@ from PySide6.QtTest import QTest
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import EvidenceWindows, GuideDisplay
-from qt_graphkit.widgets.evidence import DWELL_MS, CodePage
+from qt_graphkit.widgets.evidence import DWELL_MS, CodePage, code_column
 from qt_graphkit.widgets.marks import text_of
 
 CODE = [f"    int value{n} = {n};  // 𝛼 line {n}" for n in range(1, 301)]
@@ -228,8 +228,8 @@ def test_the_pointer_stands_in_the_margin_beside_the_line(window, shown):
     assert d.light.isVisible() and d.light.height() <= rect.height() + 6
     # it stays on the line while the page scrolls, and hides with it
     bar = shown.page.verticalScrollBar()
-    bar.setValue(bar.value() + 40)
-    assert abs(room.mapFrom(window, d.pointer.tip()).y() - (tip.y() - 40)) <= 1
+    bar.setValue(bar.value() - 40)
+    assert abs(room.mapFrom(window, d.pointer.tip()).y() - (tip.y() + 40)) <= 1
     bar.setValue(0)
     assert not d.pointer.isVisible() and not d.light.isVisible()
 
@@ -446,6 +446,26 @@ def test_a_page_alone_never_follows_a_link_out_of_the_text(qtbot):
     assert [e.id for e in seen] == ["12"] and not page.openLinks()
 
 
+def test_the_first_size_shows_enough_code_where_the_window_allows_it(window):
+    window.ev.beside = lambda: QtCore.QRect(0, 30, 520, 900)
+    for size, zoom in (((1920, 1100), 1.0), ((2600, 1380), 1.4)):  # at the person's text size
+        window.resize(*size)
+        window.ev.restore(zoom=zoom)
+        for w in window.ev.windows:
+            w.set_zoom(zoom)
+        window.desk.show(exhibit())
+        w = window.ev.current()
+        assert w.page.columns() - code_column(w.exhibit) >= 100
+        row = w.page.line_rect(90).height()
+        assert w.page.viewport().height() >= 30 * row
+        assert window.rect().contains(w.geometry()) and w.x() > 520
+        w.close_button.click()
+    window.resize(700, 500)  # less where there is no room for it
+    window.desk.show(exhibit())
+    assert window.rect().contains(window.ev.current().geometry())
+    assert not window.ev._by_person  # its size is not taken for the person's
+
+
 def test_a_window_stands_beside_the_panel_until_the_person_places_it(window):
     panel = QtCore.QRect(0, 30, 420, 700)
     window.ev.beside = lambda: panel
@@ -454,7 +474,7 @@ def test_a_window_stands_beside_the_panel_until_the_person_places_it(window):
     window.desk.show(exhibit())
     w = window.ev.current()
     assert seen[0].number == 1 and not w.geometry().intersects(panel)
-    assert w.width() == 600  # no wider than it would be anywhere
+    assert 600 < w.width() < 780  # wide enough for 100 characters, and no wider
     w.close_button.click()
     panel = QtCore.QRect(800, 30, 400, 700)  # now on the right
     window.desk.show(exhibit())

@@ -307,6 +307,13 @@ Voices of the person's own (D42), which serve all three stages:
   2026-12-12*
 - [ ] Choose a voice from what was noted (`preferences.jsonl`), once there is enough of it.
 
+Room for what is in focus (D43, [space.md](space.md)):
+
+- [x] The rules in the core, with the three window sizes as tests. *Done 2026-12-12*
+- [x] Lenses, the code window and the graph, behind a setting that is off. *Done 2026-12-12*
+- [ ] Use it for real, then decide: on by default, or not
+- [ ] The talk panel, the properties and the other panels; a form of Lenses without the answer
+
 ### Speech to text, in three stages (Listening, D40)
 
 1. **Short term: no recogniser in the app.**

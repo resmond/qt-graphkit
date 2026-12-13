@@ -138,6 +138,11 @@ When a new term is agreed, add it here.
 | **pace** | How fast every voice speaks: 1 is its own speed. Applied when playing, so it never makes a new recording. | rate, speed (in the app) | D42 |
 | **recording** | A sound file a voice made of one spoken text, kept to be played again. | clip, cache entry | D42 |
 | **remote voice** | A voice that the text leaves this computer (or network) for. It is given only text written to be spoken. | cloud voice | D42 |
+| **form** (of a panel) | One way a panel can show itself: full, part, map, strip or hidden. | state, mode | D43 |
+| **bid** | What a panel asks for in one form: the least size that works, the size it would like, how useful it is. | claim (that is under review) | D43 |
+| **grant** | The place and size a panel gets for a while, instead of its own. | allocation | D43 |
+| **interest** | How much a panel matters now: most for the focus, less for what is tied to it. | priority, weight | D43 |
+| **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |

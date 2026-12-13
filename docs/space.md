@@ -1,7 +1,8 @@
 # Space: who gets how much of the window, and when
 
 An exploration, written 2026-12-12 after a code view opened far too small to read while the rest of
-the window kept its size. Nothing here is decided. The words are proposals.
+the window kept its size. **Steps 1 and 2 of the order below are built (D43)**, behind a setting that
+is off; the rest is not decided.
 
 ## The problem
 
@@ -82,12 +83,27 @@ window (the tree, the ties, the forms) are data, so a host can bring its own.
 
 ## Order proposed
 
-1. The core function with the two lessons built in, and the table above as its tests.
-2. Lenses, code and graph only, switched on by a setting.
+1. The core function with the two lessons built in, and the table above as its tests. *Done
+   2026-12-12: `graphkit_core.space`*
+2. Lenses, code and graph only, switched on by a setting. *Done 2026-12-12, to be tried*
 3. The other panels; then the nodes' own forms by the same steps.
+
+## What step 2 does at the three sizes
+
+In the app, with Lenses and the code window open, at the default panel text (140 %). Characters and
+lines are what the code page shows.
+
+| Window | Code in focus | Graph in focus |
+|---|---|---|
+| 3440 x 1380 | 120 by 54; Lenses full, the graph beside them | all full; the code 100 by 54 |
+| 1920 x 1000 | 120 by 35; Lenses full, the graph covered | Lenses full, the code a strip |
+| 1280 x 700 | 99 by 19, all the room there is; Lenses a strip | Lenses and the code strips |
+
+On the small window the code's own controls take the height that 25 lines would need at that text size.
 
 ## Open questions
 
 1. One arrangement for all work, or a saved one per activity (browsing, guided review)?
-2. Does the graph stay the ground under floating panels, or become a panel among others?
+2. Does the graph stay the ground under floating panels, or become a panel among others? *(Step 2
+   keeps it the ground, with a size it must have free when it has the focus.)*
 3. Two monitors: one budget each, with a panel sent across?

@@ -15,7 +15,8 @@ does not reach them, and they are drawn in the application's colours.
   inside the view when the view is resized. ``set_opacity`` below 1 lets the graph show through.
   Other panels use it too: ``anchor`` names the corner it keeps to, ``size`` its first size as
   fractions of the view, ``add_controls`` puts the panel's own controls in its title row, and
-  ``closable`` adds a close button (``closed``).
+  ``closable`` adds a close button (``closed``). ``grant`` gives it another place for a while
+  (``room``), and its own again afterwards; ``by_hand`` says that the person placed it.
 - ``ButtonColumn``: medium buttons down the view's top right edge, each on its own (not a
   toolbar), that show and hide panels; a host greys out one that cannot be used now.
 - ``ButtonRow``: text buttons along the bottom edge, centred, one of them checked: choices a
@@ -123,6 +124,7 @@ class _TitleBar(QtWidgets.QWidget):
         super().__init__(card)
         self.card = card
         self._grab: QtCore.QPoint | None = None
+        self._dragged = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
@@ -135,10 +137,15 @@ class _TitleBar(QtWidgets.QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._grab is not None:
+            self.card.keep_grant()
+            self._dragged = True
             self.card.move_to(event.globalPosition().toPoint() - self._grab, moved=True)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._grab = None
+        if self._dragged:
+            self._dragged = False
+            self.card.by_hand.emit()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
 
@@ -149,6 +156,7 @@ class FloatingCard(QtWidgets.QFrame):
     dock_requested = Signal()
     closed = Signal()  # the close button (``closable``)
     share_changed = Signal(float, float)  # the person resized it: its shares of the view
+    by_hand = Signal()  # the person moved or resized it, and let go
 
     def __init__(
         self,
@@ -219,6 +227,8 @@ class FloatingCard(QtWidgets.QFrame):
         self.moved = False  # the person moved it: it no longer keeps to its corner
         self._sized = size is None  # else its size follows the view's until the person resizes it
         self.opacity = 1.0
+        self._granted: QtCore.QRect | None = None  # a place for a while, instead of its own
+        self._own = QtCore.QRect()  # where it was before that
         self.resize(320, 260)
         view.installEventFilter(self)
         self.hide()
@@ -247,6 +257,9 @@ class FloatingCard(QtWidgets.QFrame):
 
     def place(self, height: int | None = None) -> None:
         """In its corner (until moved), ``height`` tall if given, inside the view."""
+        if self._granted is not None:
+            self.setGeometry(self._granted)
+            return
         port = _port(self, self.view)
         if not self._sized and port.width() > 1:
             w, h = self.size_share or (0, 0)
@@ -271,13 +284,38 @@ class FloatingCard(QtWidgets.QFrame):
         self._sized = False
         self.place()
 
+    def grant(self, rect: QtCore.QRect | None) -> None:
+        """Another place for a while, in the parent's coordinates; None: its own again."""
+        if rect is not None:
+            if self._granted is None:
+                self._own = self.geometry()
+            self._granted = QtCore.QRect(rect)
+            self.setGeometry(rect)
+            self.raise_()
+        elif self._granted is not None:
+            self._granted = None
+            self.setGeometry(self._own)
+            self.place()
+
+    def keep_grant(self) -> None:
+        """The person takes it from where it is now: that is its own place and size."""
+        if self._granted is not None:
+            self._granted = None
+            at, port = self.pos(), _port(self, self.view)
+            self.set_share(
+                self.width() / max(port.width(), 1), self.height() / max(port.height(), 1)
+            )
+            self.move_to(at)
+
     def _resized(self) -> None:
         """The person let go of the grip: that share of the view, from now on."""
+        self.keep_grant()
         port = _port(self, self.view)
         if port.width() > 1 and port.height() > 1:
             share = (self.width() / port.width(), self.height() / port.height())
             self.set_share(*share)
             self.share_changed.emit(*self.size_share)
+            self.by_hand.emit()
 
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
         port = _port(self, self.view)

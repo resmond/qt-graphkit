@@ -39,7 +39,7 @@ from typing import Protocol
 from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.talk import STOP_READING
 
-from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
@@ -498,12 +498,16 @@ class _Entry:
 class GuideDisplay(QtCore.QObject):
     """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
 
+    pointed = Signal(object)  # the pointer arrived at something in this widget
+
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.window = window
         self.glide_ms = GLIDE_MS
         # what a press runs in (a host marks in its trail that an agent made the step)
         self.pressing: Callable[[], AbstractContextManager] = nullcontext
+        # the target that shows a folded panel again ("": ``widget`` is in none; ``widgets.room``)
+        self.folded: Callable[[QtWidgets.QWidget], str] = lambda widget: ""
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         self._graph = None
@@ -554,6 +558,10 @@ class GuideDisplay(QtCore.QObject):
         kind = kind or ("button" if button else "area")
         entry = _Entry(name, title, kind, safe and press is not None, widget, press)
         self._entries[name] = entry
+
+    def remove(self, name: str) -> None:
+        """``name`` is no target any more."""
+        self._entries.pop(name, None)
 
     def add_list(
         self, name: str, title: str, widget: QtWidgets.QListWidget, *, safe: bool = False
@@ -695,6 +703,8 @@ class GuideDisplay(QtCore.QObject):
     def _on_screen(self, w: QtWidgets.QWidget) -> tuple[bool, str]:
         if w.window() is not self.window.window():
             return False, "in a window of its own"
+        if not w.isVisible() and (strip := self.folded(w)):
+            return False, f"its panel is folded: press {strip} first"
         if not w.isVisible() or w.visibleRegion().isEmpty():
             return False, "its panel is closed"
         return True, ""
@@ -789,6 +799,19 @@ class GuideDisplay(QtCore.QObject):
             return
         self._keep_up()
         arrived()
+        if self._at is not None and (widget := self._widget(self._at)) is not None:
+            self.pointed.emit(widget)
+
+    def _widget(self, name: str) -> QtWidgets.QWidget | None:
+        """The widget a target is in."""
+        if (pages := self._pages(name)) is not None:
+            return pages.widget(name)
+        if (row := self._row(name)) is not None:
+            return row[0].widget
+        if name.startswith("node:") and self._graph is not None:
+            return self._graph.sync.node_graph.viewer()
+        entry = self._entries.get(name)
+        return entry.widget if entry is not None else None
 
     def press(self, name: str) -> None:
         name = self._meant(name)

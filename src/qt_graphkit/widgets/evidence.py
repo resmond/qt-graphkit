@@ -52,6 +52,7 @@ AT = 0.4  # of the page's height: where a line that is gone to stands
 DWELL_MS = 600  # the mouse has to stay on a line this long to rest there
 ZOOM = (0.6, 3.0)
 GAP = 12  # pixels between a window and what it stands beside
+FIRST = (100, 30)  # characters and lines it should show at first, where the window allows it
 PLACE = (0.02, 0.12, 0.5, 0.68)  # x, y, width, height at first, as shares of the window
 FOUND = ("#ffb454", "#8a5a00")  # the word found now, on a light and a dark page
 CLICKED = ("#e4e7eb", "#34373f")
@@ -943,6 +944,9 @@ class EvidenceWindow(FloatingCard):
     # ---- the window itself -----------------------------------------------------------------------
     def place(self, height: int | None = None) -> None:
         """At its share of the host window's room, and as large as its share of it."""
+        if self._granted is not None:
+            self.setGeometry(self._granted)
+            return
         room = self.parentWidget().rect()
         if not self._sized and room.width() > 1:
             w, h = self.size_share or PLACE[2:]
@@ -962,6 +966,24 @@ class EvidenceWindow(FloatingCard):
         )
         if moved:
             self.placed.emit()
+
+    def size_for(self, columns: int, lines: int) -> QtCore.QSize:
+        """The window's size that shows so much code at its text size, beside the line numbers.
+        What is around the code is as it is now, so ask once the window has been laid out."""
+        ex, page = self.exhibit, self.page
+        metrics = QtGui.QFontMetricsF(page.document().defaultFont())
+        rect = page.line_rect(ex.origin.first) if ex is not None else None
+        high = rect.height() if rect is not None else metrics.lineSpacing()
+        margin = code_column(ex) if ex is not None else 8
+        edge = 2 * page.document().documentMargin()
+        wide = (columns + margin) * metrics.horizontalAdvance("0") + edge
+        around = self.size() - page.viewport().size()
+        bar = page.horizontalScrollBar().sizeHint().height()
+        if page.horizontalScrollBar().isVisible():
+            bar = 0  # it is in what is around
+        return QtCore.QSize(
+            round(wide) + around.width() + 1, round(lines * high + edge) + around.height() + bar
+        )
 
     def set_geometry_share(self, x: float, y: float, width: float, height: float) -> None:
         self.at = (x, y)
@@ -1019,6 +1041,8 @@ class EvidenceWindows(QtCore.QObject):
     line_clicked = Signal(int, int)  # exhibit, line
     shown = Signal(object)  # an exhibit, now in front of the person
     remembered = Signal(object)  # the place, size and zoom the person gave a window
+    gone = Signal(int)  # an exhibit's window was closed
+    pinned = Signal(object)  # the person pinned this window
     moved = Signal()  # a page scrolled: what is drawn over a line goes with it
 
     prefix = PREFIX
@@ -1054,7 +1078,8 @@ class EvidenceWindows(QtCore.QObject):
         if was and was != exhibit.number:
             self.desk.closed(was)
             w.cancel_comment()
-        if w.isHidden() and not self._by_person:
+        first = w.isHidden() and not was and not self._by_person  # (a folded one has its place)
+        if first:
             self._stand_beside(w)
         w.show_exhibit(exhibit, place)
         w.show()
@@ -1062,6 +1087,9 @@ class EvidenceWindows(QtCore.QObject):
         if not was or was != exhibit.number:
             # the page has its size only now: the place again
             QtWidgets.QApplication.sendPostedEvents(w, QtCore.QEvent.Type.LayoutRequest)
+            if first:  # what is around the code is known now
+                self._stand_beside(w, w.size_for(*FIRST))
+                QtWidgets.QApplication.sendPostedEvents(w, QtCore.QEvent.Type.LayoutRequest)
             w.show_exhibit(exhibit, place) if place is not None else w.page.view_changed.emit()
         if self.display is not None:
             self.display.raise_parts()
@@ -1073,7 +1101,7 @@ class EvidenceWindows(QtCore.QObject):
 
     def look(self, number: int) -> Look:
         w = self._of(number)
-        return w.look() if w is not None else Look()
+        return w.look() if w is not None and not w.isHidden() else Look()  # folded: not in view
 
     def close(self, number: int) -> None:
         if (w := self._of(number)) is not None:
@@ -1101,21 +1129,32 @@ class EvidenceWindows(QtCore.QObject):
         w.show_sharing()
         w.placed.connect(lambda: self._placed(w))
         w.share_changed.connect(lambda *_: self._placed(w))
+        w.pin.toggled.connect(lambda on: self.pinned.emit(w) if on else None)
         self.windows.append(w)
         return w
 
-    def _stand_beside(self, w: EvidenceWindow) -> None:
-        """On the wider side of ``beside``, when there is room for a window there."""
+    def _stand_beside(self, w: EvidenceWindow, useful: QtCore.QSize | None = None) -> None:
+        """On the wider side of ``beside``, when there is room for a window there. ``useful``: the
+        size that shows enough code; it gets that, as far as there is room."""
         rect, room = self.beside(), self.window.rect()
-        if rect is None or any(not o.isHidden() for o in self.windows):
-            return
-        left, right = rect.left() - 2 * GAP, room.right() - rect.right() - 2 * GAP
-        width = min(round(room.width() * PLACE[2]), max(left, right))
-        if width < w.minimumWidth():
+        wish, high = round(room.width() * PLACE[2]), PLACE[3]
+        if useful is not None:
+            wish = max(wish, useful.width())
+            most = (room.height() - 2 * GAP) / max(room.height(), 1)
+            high = max(high, min(useful.height() / max(room.height(), 1), most))
+        alone = rect is None or any(o is not w and not o.isHidden() for o in self.windows)
+        left = right = 0
+        if not alone:
+            left, right = rect.left() - 2 * GAP, room.right() - rect.right() - 2 * GAP
+        width = min(wish, max(left, right))
+        if alone or width < w.minimumWidth():
+            if useful is not None:
+                width = min(wish, room.width() - 2 * GAP)
+                w.set_geometry_share(*w.at, width / room.width(), high)
             return
         x = rect.right() + GAP if right >= left else rect.left() - GAP - width
         free = max(room.width() - width, 1)
-        w.set_geometry_share(x / free, PLACE[1], width / room.width(), PLACE[3])
+        w.set_geometry_share(x / free, PLACE[1], width / room.width(), high)
 
     def _placed(self, w: EvidenceWindow) -> None:
         self._by_person = True
@@ -1139,11 +1178,12 @@ class EvidenceWindows(QtCore.QObject):
         self.desk.closed(number)
 
     def _hide(self, w: EvidenceWindow) -> None:
+        number, w.number = w.number, 0
         w.hide()
-        w.number = 0
         w.page.stop()
         w.pin.setChecked(False)
         w.cancel_comment()
+        self.gone.emit(number)
 
     def share(self, on: bool) -> None:
         self.sharing = bool(on)
@@ -1181,13 +1221,17 @@ class EvidenceWindows(QtCore.QObject):
                 w.show_marks()
 
     # ---- places for the guided display (GuideDisplay.add_places) ---------------------------------
-    def _meant(self, name: str) -> tuple[EvidenceWindow, Exhibit, Lines] | None:
+    def _meant(
+        self, name: str, folded: bool = False
+    ) -> tuple[EvidenceWindow, Exhibit, Lines] | None:
+        """The window, exhibit and lines ``name`` stands for; ``folded``: also when that window is
+        folded away now (``widgets.room``)."""
         try:
             ex, place = self.desk.resolve(name)
         except (ExhibitError, PlaceError):
             return None
         w = self._of(ex.number)
-        return (w, ex, place) if w is not None and not w.isHidden() else None
+        return (w, ex, place) if w is not None and (folded or not w.isHidden()) else None
 
     def targets(self, limit: int) -> list[Target]:
         """Some places worth pointing at: what is shaded, what is commented on, the function."""
@@ -1209,7 +1253,7 @@ class EvidenceWindows(QtCore.QObject):
         return Target(PREFIX, f"Places in exhibit {ex.number}, {ex.title}", "places", note=note)
 
     def target(self, name: str) -> Target | None:
-        found = self._meant(name)
+        found = self._meant(name, folded=True)
         if found is None:
             return None
         w, ex, place = found
@@ -1218,7 +1262,7 @@ class EvidenceWindows(QtCore.QObject):
         return Target(name, self.desk.title(ex, place), kind, visible=True, away=away)
 
     def widget(self, name: str) -> QtWidgets.QWidget | None:
-        found = self._meant(name)
+        found = self._meant(name, folded=True)
         return found[0].page if found else None
 
     def rect(self, name: str, clamp: bool = False) -> QtCore.QRect | None:
