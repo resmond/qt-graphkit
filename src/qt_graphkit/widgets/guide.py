@@ -44,7 +44,7 @@ from graphkit_core.talk import STOP_READING
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.marks import MarkLayer
-from qt_graphkit.widgets.overlays import window_room
+from qt_graphkit.widgets.overlays import FloatingCard, window_room
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
@@ -118,6 +118,7 @@ class Places(Protocol):
     def tip(self, name: str, rect: QtCore.QRect) -> QtCore.QPoint: ...
     def frame(self, name: str) -> QtCore.QRect | None: ...  # the page's panel
     def stand(self) -> tuple[list[QtCore.QRect], list[QtCore.QRect]]: ...  # panels, their buttons
+    def page_rect(self, name: str) -> QtCore.QRect | None: ...  # the part of it that scrolls
     def keep_clear(self, name: str) -> list[QtCore.QRect]: ...  # what no callout should cover
     def bring(self, name: str, ms: int) -> None: ...  # scroll there
     def halt(self) -> None: ...
@@ -1225,6 +1226,27 @@ class GuideDisplay(QtCore.QObject):
         ]
         buttons.append(self._talk_rect())
         words = self._words()
+        page = pages.page_rect(name) if pages is not None else None
+        if page is not None:  # a place on a page: in that page, before it lies over another panel
+            target = rect.intersected(clear[0]) if clear else rect
+            for other in clear[1:]:
+                if rect.contains(other.center()):
+                    target = target.united(other)
+            arrow = QtCore.QRect(spot.x() - 34, spot.y() - 16, 44, 40)
+            firm = [marker, *buttons, *clear, arrow]
+            panels = [p.geometry() for p in window.findChildren(FloatingCard) if self._drawn(p)]
+            docks = window.findChildren(QtWidgets.QDockWidget)
+            docks = [d.geometry() for d in docks if d.isVisible()]
+            if self._stand([(beside, [*firm, *panels, *docks, *words])], room, rect, marker):
+                return
+            at = self._by_place(room.intersected(page), target, firm, words)
+            if at is None:  # a small page: then over another marked line, never over this one
+                at = self._by_place(
+                    room.intersected(page), target, [marker, *buttons, arrow], [*words, *clear]
+                )
+            if at is not None:
+                box.move(at)
+                return
         tries = [(beside, [*buttons, frame, *clear, *words])] if frame is not None else []
         tries.append((places, [*buttons, *clear, *words]))
         if self._stand(tries, room, rect, marker):
@@ -1242,6 +1264,38 @@ class GuideDisplay(QtCore.QObject):
         if self._stand([*tries, (places, [*buttons, *clear]), (places, clear)], room, rect, marker):
             return
         box.move(self._least_cover(box.size(), room, spot, rect, clear, [*buttons, marker]))
+
+    def _by_place(self, room, target, firm, words) -> QtCore.QPoint | None:
+        """Near a place on a page, within ``room``: over nothing of ``firm``, and over words only
+        when no free part is near. Right of the place is as good as below it."""
+        box = self.callout_box
+        w, h, gap = box.width(), box.height(), MARGIN + 4
+        firm = [r for r in (*firm, target) if not r.isEmpty()]
+        words = [r for r in words if r.intersects(room)]
+        xs = {target.left() + 60, room.left(), room.right() - w}
+        ys = {target.center().y() - h // 2, target.top(), room.top(), room.bottom() - h}
+        for r in (*firm, *words):
+            xs |= {r.right() + gap, r.left() - gap - w}
+            ys |= {r.top() - gap - h, r.bottom() + gap}
+        near = target.center().y()
+        spots = []
+        for x in (x for x in xs if room.left() <= x <= room.right() - w):
+            aside = max(x - target.right(), target.left() - x - w, 0)
+            for y in (y for y in ys if room.top() <= y <= room.bottom() - h):
+                above = max(y - target.bottom(), target.top() - y - h, 0)
+                spots.append((aside + above + abs(y + h // 2 - near) * 0.2, x, y))
+        best = None
+        for cost, x, y in sorted(spots):  # the nearest first: most are never looked at
+            if best is not None and cost >= best[0]:
+                break
+            at = QtCore.QRect(x, y, w, h)
+            if any(at.intersects(r) for r in firm):
+                continue
+            over = sum(o.width() * o.height() for r in words if (o := at & r).isValid())
+            cost += 300 + over / 150 if over else 0
+            if best is None or cost < best[0]:
+                best = cost, at.topLeft()
+        return best[1] if best else None
 
     def _stand(self, tries, room, rect, marker) -> bool:
         """The callout at the first place of ``tries`` (places, what to avoid) that is free."""

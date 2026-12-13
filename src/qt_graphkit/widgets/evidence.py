@@ -16,7 +16,7 @@ into them (``GuideDisplay.add_places``): a place is a target, ``code:lines=1758`
 
 from __future__ import annotations
 
-from collections.abc import Callable, Container, Iterator
+from collections.abc import Callable, Container, Iterator, Sequence
 from dataclasses import replace
 
 from graphkit_core.exhibit import (
@@ -192,6 +192,16 @@ class CodePage(QtWidgets.QTextBrowser):
             return None
         r = self.cursorRect(QtGui.QTextCursor(block))
         return QtCore.QRect(0, r.top(), self.viewport().width(), r.height())
+
+    def said_rect(self, n: int) -> QtCore.QRect | None:
+        """A line's row as far as it says something: its numbers, its code."""
+        rect = self.line_rect(n)
+        if rect is None:
+            return None
+        end = QtGui.QTextCursor(self._blocks[n])
+        end.movePosition(QtGui.QTextCursor.MoveOperation.EndOfBlock)
+        rect.setRight(min(self.cursorRect(end).right() + 4, rect.right()))
+        return rect
 
     def place_rect(self, place: Lines) -> QtCore.QRect | None:
         """A place's lines, or its word, on the page."""
@@ -1374,21 +1384,30 @@ class EvidenceWindows(QtCore.QObject):
         return frames, buttons
 
     def keep_clear(self, name: str) -> list[QtCore.QRect]:
-        """The lines in view that no callout should cover: the place, what is shaded, what the
-        person clicked."""
+        """The lines in view that no callout should cover, each as far as its words go: the place
+        (these first), what is shaded, what the person clicked."""
         found = self._meant(name)
         if found is None:
             return []
         w, ex, place = found
-        port = w.page.viewport()
         wanted = [place, *(s.place for s in ex.shades), *([w.clicked] if w.clicked else [])]
-        out = []
-        for p in wanted:
-            rect = w.page.place_rect(replace(p, text=""))
+        return self._said(w.page, [n for p in wanted for n in range(p.first, p.last + 1)])
+
+    def _said(self, page: CodePage, rows: Sequence[int]) -> list[QtCore.QRect]:
+        port, out = page.viewport(), []
+        for n in dict.fromkeys(rows):
+            rect = page.said_rect(n)
             rect = rect.intersected(port.rect()) if rect is not None else QtCore.QRect()
             if not rect.isEmpty():
                 out.append(QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size()))
         return out
+
+    def page_rect(self, name: str) -> QtCore.QRect | None:
+        """The part of the window that scrolls, where the code is."""
+        if (found := self._meant(name)) is None:
+            return None
+        port = found[0].page.viewport()
+        return QtCore.QRect(port.mapTo(self.window, QtCore.QPoint(0, 0)), port.size())
 
     def bring(self, name: str, ms: int) -> None:
         """Scroll to the place, as our own movement."""

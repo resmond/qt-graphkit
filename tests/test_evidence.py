@@ -18,6 +18,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import EvidenceWindows, GuideDisplay
 from qt_graphkit.widgets.evidence import DWELL_MS, CodePage, code_column
 from qt_graphkit.widgets.marks import text_of
+from qt_graphkit.widgets.overlays import FloatingCard
 
 CODE = [f"    int value{n} = {n};  // 𝛼 line {n}" for n in range(1, 301)]
 CODE[99] = "void Demo::count(Thing<int>& things) { touched += 1; }"
@@ -300,7 +301,7 @@ def box(window):
 
 def in_window(window, shown, n):
     port = shown.page.viewport()
-    rect = shown.page.line_rect(n)
+    rect = shown.page.said_rect(n)
     return QtCore.QRect(port.mapTo(window, rect.topLeft()), rect.size())
 
 
@@ -537,3 +538,21 @@ def test_a_talk_panel_placed_by_hand_stays(qtbot, window):
     window.ev.current().setGeometry(300, 60, 890, 730)
     qtbot.wait(250)
     assert panel.pos() == at and panel.geometry().intersects(window.ev.current().geometry())
+
+
+@pytest.mark.parametrize("lines", [1, 3, 6])
+def test_a_callout_about_code_lies_over_code_before_another_panel(window, shown, lines):
+    """UI 28: the panel beside the code has words; the callout is about a line of the code."""
+    window.resize(900, 600)
+    panel = FloatingCard("The panel", window, window)
+    words = QtWidgets.QTextBrowser()
+    words.setPlainText("words to be read\n" * 4)
+    panel.set_content(words)
+    panel.setGeometry(0, 0, 330, 600)
+    panel.show()
+    window.display.add_text(words)
+    shown.set_geometry_share(0.37, 0, 0.63, 1.0)
+    guide(window).point("code:lines=104", "Some words that fill a line of it. " * lines)
+    at = box(window)
+    assert not at.intersects(panel.geometry()) and window.rect().contains(at)
+    assert not at.intersects(in_window(window, shown, 104))
