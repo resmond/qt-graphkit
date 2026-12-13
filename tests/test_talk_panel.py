@@ -278,6 +278,24 @@ def test_the_part_under_speaking_folds_away_and_sets_how_it_speaks(window):
     assert panel.height() == folded and seen == [True, False]
 
 
+def test_the_switch_of_the_spoken_answers_and_the_offers_hint(window, monkeypatch):
+    panel, talk, guide = window.panel, window.talk, window.display.guide
+    box = window.display.callout_box
+    monkeypatch.setattr(type(talk), "listens", property(lambda t: True))
+    assert not panel.answers.isChecked() and not window.display.target("talk.answers").safe
+    guide.start("A look")
+    assert not box.aloud.isVisible()
+    click(window, panel.answers)
+    assert talk.triggers["answer"].on and panel.answers.isChecked()
+    assert box.aloud.isVisible() and box.rect().contains(box.aloud.geometry())
+    click(window, box.buttons["Start"])
+    assert not box.aloud.isVisible()
+    guide.ask("Seen?")
+    assert not box.aloud.isVisible()  # only an offer says so
+    click(window, panel.answers)
+    assert not talk.triggers["answer"].on
+
+
 def test_a_pace_kept_from_before_is_not_changed_by_being_shown(window):
     window.talk.set_pace(0.835)
     assert window.talk.speaker.pace == 0.835 and window.panel.pace.value() in (83, 84)

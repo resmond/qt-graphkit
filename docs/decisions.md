@@ -1671,7 +1671,7 @@ ordinary word.
 4. **Off at first.** The switch and the word (one to three words) are beside Listening in the talk panel, are the
    person's alone, and are remembered.
 5. **A small table** (`graphkit_core.talk.triggers`) has each trigger's phrase, what it does and its switch. Answers to
-   a question's choices and menu items may join it later. **A verdict never will.**
+   the callout on the screen joined it (D54); menu items may, later. **A verdict never will.**
 6. **The log says** whether Go was pressed or spoken.
 
 **Seen so far.** With made-up voices, four of five were understood saying "go"; one was heard as "goals". "Send it" was
@@ -1710,3 +1710,30 @@ Measured without a sound card, whose own delay would add to the lead.
 
 **Where it lives.** `graphkit_core.cues` (what, and when to begin), `graphkit_core.talk.timing` (when a word is said),
 `qt_graphkit.widgets.cues` (the drawing), `ViewSync.bring`.
+
+## D54. Spoken answers: the callout on the screen answered by voice (provisional) — 2026-12-13
+
+**Context.** At "would like to show you: ..." it is natural to say "yes", but only the Start button counted.
+
+**Decision.** The second kind in the triggers table (D52), with a switch of its own beside Trigger word.
+1. **Off at first, remembered, the person's alone.** Only words from the microphone count: never a tool's, never typed
+   ones.
+2. **What counts.** At an offer "yes", "yes please", "start" and "okay" accept; "no", "not now" and "no thanks"
+   decline. At a question with choices, exactly the words of one of them, so "next" where Next is offered, and "yes"
+   only if there is such a choice. "More" while the rest can be read aloud. Two choices that sound the same are for the
+   hand.
+3. **A whole stretch between two pauses,** and no trigger word after it. The words do not stay in the line; anything
+   else does, as before. While the line holds earlier words it is dictation, and nothing is answered.
+4. **A stretch that began before the callout appeared does not answer it.** It was meant for what was there before.
+5. **Never a verdict,** whatever its button is called. Nothing is answered while a verdict, or a press in a review, is
+   waited for; a choice called like a verdict (Approve, Right, ...) is for the hand; and at a review's last step only
+   Next can be said. An answer presses a callout's button and nothing else in the window.
+6. **It is said back:** the line shows "Yes: Start" for a while. An offer's callout says that it can be answered so,
+   while the switch is on and the microphone is open.
+
+The rules are `graphkit_core.spoken_answers`. While the app itself speaks it hears nothing, so an answer waits for the
+end of the sentence, or for the button.
+
+**Seen so far.** With made-up voices and a real recogniser, 45 of 50 answers were understood ("okay" came as "low K",
+"no" as "now"). The other five answered nothing, and none was taken for another answer. A misheard word stays in the
+line, so the line has to be emptied before the answer is said again. "Approve" and "Right" answered nothing.

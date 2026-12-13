@@ -9,7 +9,8 @@ Under Speaking, a part that folds away (``show_how``) says how it speaks (D42): 
 voice; the summary or all of a callout; whether questions are read; and, when the settings have
 voices, which speaks first, the last line in another voice, and which of the two was better.
 
-Under Listening, the trigger word (D52): its switch, and the word in a field.
+Under Listening, the trigger word (D52): its switch, and the word in a field; beside it, whether the
+callout on the screen may be answered by voice (D54).
 
 It is dragged by anything that is not a button, and keeps its place as a share of the room it has
 (``share``), so it stays inside the window, and in its corner, when the window is resized. Until the
@@ -38,7 +39,7 @@ from graphkit_core.talk import (
     WORKING,
     Talk,
 )
-from graphkit_core.talk.triggers import LONGEST, SEND
+from graphkit_core.talk.triggers import ANSWER, LONGEST, SEND
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.overlays import window_room
@@ -178,6 +179,13 @@ class TalkPanel(QtWidgets.QFrame):
         row.setSpacing(6)
         row.addWidget(self.trigger)
         row.addWidget(self.word)
+        self.answers = self._choice(
+            "Spoken answers",
+            "Answer the callout on the screen by saying yes, no, one of its choices, next or more. "
+            "A verdict is always given by hand",
+        )
+        self.answers.clicked.connect(lambda on: self.talk.set_trigger(ANSWER, on=on))
+        row.addWidget(self.answers)
         row.addStretch(1)
         grid.addLayout(row, 4, 1, 1, 6)
         self.how = self._how()
@@ -364,6 +372,7 @@ class TalkPanel(QtWidgets.QFrame):
                 self.because.setVisible(bool(self.because.text()))
         trigger = self.talk.triggers[SEND]
         self._look(self.trigger, trigger.on, "on")
+        self._look(self.answers, self.talk.triggers[ANSWER].on, "on")
         if not self.word.hasFocus():  # else the person may be typing
             self.word.setText(trigger.phrase)
         self._show_how_now()
@@ -403,7 +412,7 @@ class TalkPanel(QtWidgets.QFrame):
         how = (
             *(self.pace_text, *self.how_labels, *self.details.values(), self.questions),
             *(self.fold, self.pin, self.voice, self.again, self.prefer, self.because),
-            *(self.trigger, self.word),
+            *(self.trigger, self.word, self.answers),
         )
         for part in (
             *(*self.buttons.values(), *self.activities.values(), *self.statuses.values()),
@@ -421,7 +430,8 @@ class TalkPanel(QtWidgets.QFrame):
             label.setFixedWidth(width)
             label.setFixedHeight(label.heightForWidth(width))
         self.word.setFixedWidth(9 * em)
-        for b in (*self.details.values(), self.questions, self.trigger):  # the chosen one is bold
+        # the chosen one is bold
+        for b in (*self.details.values(), self.questions, self.trigger, self.answers):
             b.setMinimumWidth(QtGui.QFontMetrics(bold).horizontalAdvance(b.text()) + 26)
         self.how.layout().invalidate()
         self.how.layout().activate()
@@ -510,6 +520,7 @@ def add_targets(panel: TalkPanel, add: Callable) -> None:
         add(f"talk.{name}.{choice}", title, button)
     add("talk.trigger", "Whether the trigger word sends the line", panel.trigger)
     add("talk.trigger.word", "The trigger word", panel.word)
+    add("talk.answers", "Whether the callout may be answered by voice", panel.answers)
     add("talk.pin", "Keeps the panel open", panel.pin)
     add("talk.how", "Speaking: shows or hides its pace, detail and voice", panel.fold)
     add("talk.pace", "How fast it speaks", panel.pace, kind="slider")

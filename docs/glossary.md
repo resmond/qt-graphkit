@@ -158,6 +158,7 @@ When a new term is agreed, add it here.
 | **settled** (of a word heard) | It does not change any more by itself: two looks at the sound agree, or its stretch has ended. Provisional. | final, committed | D51 |
 | **stretch** | What is said between two pauses. Provisional. | utterance, segment | D51 |
 | **trigger word** | A word that does something when it is said by itself, between two pauses or as a last sentence of its own: it sends the line. Provisional. | wake word (that starts the listening), command | D52 |
+| **spoken answer** | A callout's button said instead of pressed: yes, no, a choice, next, more. Never a verdict. Provisional. | voice command, trigger word (that sends the line) | D54 |
 | **Selecting** | The person's plain clicks mark things instead of working them. | pick mode; selection (a node's) | D40 |
 | **off, on, once** | The choices for each of the three. **Once**: one callout, one remark or one click, then off. | single, one-shot | D40 |
 | **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |

@@ -40,6 +40,7 @@ from typing import Protocol
 from graphkit_core.cues import Cue
 from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.space import Rect, clear_place
+from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -380,6 +381,10 @@ class Callout(_Part):
         self.reply.setPlaceholderText("Type an answer, then Enter")
         self.reply.setObjectName("guide-reply")
         self.reply.returnPressed.connect(self._replied)
+        self.aloud = QtWidgets.QLabel()  # what may be said instead of a button (D54)
+        self.aloud.setTextFormat(Qt.TextFormat.PlainText)
+        self.aloud.setForegroundRole(QtGui.QPalette.ColorRole.PlaceholderText)  # only a hint
+        self.aloud.hide()
         self.buttons: dict[str, QtWidgets.QPushButton] = {}
         self.row = QtWidgets.QHBoxLayout()
         self.box = QtWidgets.QVBoxLayout(self)
@@ -390,6 +395,7 @@ class Callout(_Part):
         last.addWidget(self.more)
         last.addLayout(self.row, 1)
         self.box.addLayout(last)
+        self.box.addWidget(self.aloud, 0, Qt.AlignmentFlag.AlignRight)
         self.last = last
 
     def say(
@@ -434,6 +440,15 @@ class Callout(_Part):
         self._fit()
         return True
 
+    def offer_aloud(self, hint: str) -> bool:
+        """What the person may say instead; whether that changed."""
+        if hint == self.aloud.text():
+            return False
+        self.aloud.setText(hint)
+        self.aloud.setVisible(bool(hint))
+        self._fit()
+        return True
+
     def settle(self, said: str) -> None:
         """The question is answered: its controls go, the text stays until the next step. With
         nothing ``said`` (a press, a verdict) it all goes: what it spoke about is done."""
@@ -450,7 +465,7 @@ class Callout(_Part):
     def _fit(self) -> None:
         self.ensurePolished()
         # given to each part: a new button else starts with the desktop's size for buttons
-        for part in (self.text, self.question, self.said, self.reply, self.more):
+        for part in (self.text, self.question, self.said, self.reply, self.more, self.aloud):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
@@ -622,6 +637,7 @@ class GuideDisplay(QtCore.QObject):
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self._space = False  # the key is down, and went to the rest of a callout
         self.callout_box.more.clicked.connect(lambda: self.guide.talk.more())
+        self.answers = SpokenAnswers(self.guide)  # a host gives it to its line (D54)
         self.guide.talk.watch(self._offer_more)
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
@@ -1069,7 +1085,8 @@ class GuideDisplay(QtCore.QObject):
             self.callout_box.answer("reply", text)
 
     def _offer_more(self) -> None:
-        if self.callout_box.offer_more(self.guide.talk.more_now()):
+        more = self.callout_box.offer_more(self.guide.talk.more_now())
+        if self.callout_box.offer_aloud(self.answers.hint) or more:
             self._place_callout()
 
     def settle(self, said: str) -> None:
@@ -1221,6 +1238,8 @@ class GuideDisplay(QtCore.QObject):
             if self._beside is None:
                 y = round(window.height() * 0.62) - h // 2
                 at = QtCore.QRect((window.width() - w) // 2, y, w, h)
+                if at.bottom() > room.bottom():  # the line to speak into is there
+                    at.moveTop(max(room.bottom() - h, room.top()))
                 panel = self._talk_rect()
                 if at.intersects(panel):  # above it, or else below it
                     above = panel.top() - MARGIN - h
