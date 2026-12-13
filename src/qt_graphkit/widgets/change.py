@@ -42,6 +42,10 @@ class ChangePage(CodePage):
     dark = False
     clicked: Lines | None = None
 
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tags: dict[int, QtCore.QRectF] = {}  # where each mark's word was drawn last
+
     def column(self) -> int:
         return change_column(self.exhibit) if self.exhibit is not None else 16
 
@@ -103,13 +107,19 @@ class ChangePage(CodePage):
         end.movePosition(QtGui.QTextCursor.MoveOperation.EndOfBlock)
         at = self.cursorRect(end).right() + 18
         at += sum(metrics.horizontalAdvance(w) + 20 for w in before)
-        at = min(at, room - width - 6 - sum(metrics.horizontalAdvance(w) + 20 for w in before))
+        word = mark.word
+        if at + width > room:  # never over the code: after its end, for who scrolls there, or
+            if self.horizontalScrollBar().value() == 0:  # short, before the line's numbers
+                word = word[0] + word.rpartition(" ")[2]
+                width = metrics.horizontalAdvance(word) + 8
+                at = 2 + 2 * (BAR + 2) + len(before) * (width + 2)
         box = QtCore.QRectF(at, first.top() + 1, width, first.height() - 2)
+        self.tags[i] = box
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(colour)
         p.drawRoundedRect(box, box.height() / 2, box.height() / 2)
         p.setPen(QtGui.QColor(look(self.dark).page.back))
-        p.drawText(box, Qt.AlignmentFlag.AlignCenter, mark.word)
+        p.drawText(box, Qt.AlignmentFlag.AlignCenter, word)
         p.setBrush(Qt.BrushStyle.NoBrush)
 
 

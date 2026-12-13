@@ -529,6 +529,28 @@ class Marker(_Part):
         self.show()
 
 
+def text_rects(page: QtWidgets.QTextEdit) -> list[QtCore.QRect]:
+    """Where a page has words, in its viewport: each paragraph in view, as wide as it is."""
+    port, out = page.viewport().rect(), []
+    lay = page.document().documentLayout()
+    shift = QtCore.QPointF(page.horizontalScrollBar().value(), page.verticalScrollBar().value())
+    block = page.cursorForPosition(QtCore.QPoint(0, 0)).block()
+    while block.isValid():
+        at = lay.blockBoundingRect(block).translated(-shift)
+        if at.top() > port.bottom():
+            break
+        lines = block.layout()
+        wide = max(
+            (lines.lineAt(i).naturalTextRect().right() for i in range(lines.lineCount())), default=0
+        )
+        if block.text().strip() and block.isVisible():
+            rect = QtCore.QRect(int(at.left()), int(at.top()), int(wide) + 4, int(at.height()) + 1)
+            if not (rect := rect.intersected(port)).isEmpty():
+                out.append(rect)
+        block = block.next()
+    return out
+
+
 @dataclass
 class _Entry:
     """A registered target: what it is, where it is, and how it is pressed."""
@@ -589,6 +611,7 @@ class GuideDisplay(QtCore.QObject):
         self._aside.setSingleShot(True)
         self._aside.setInterval(SETTLE_MS)
         self._aside.timeout.connect(self._step_aside)
+        self._texts: list[QtWidgets.QTextEdit] = []
         self._clear: list[tuple[QtWidgets.QWidget, QtWidgets.QWidget]] = []
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
@@ -655,6 +678,47 @@ class GuideDisplay(QtCore.QObject):
         self._clear.append((frame, keep))
         for widget in (frame, keep):
             widget.installEventFilter(self._stirs)
+
+    def add_text(self, page: QtWidgets.QTextEdit) -> None:
+        """A page of words that no callout should cover while there is room elsewhere."""
+        self._texts.append(page)
+
+    def _words(self) -> list[QtCore.QRect]:
+        """Where there is something to read, in the window."""
+        out = []
+        pages = [w.page for places in self._places for w in getattr(places, "windows", ())]
+        for page in (*self._texts, *pages):
+            if self._drawn(page):
+                port = page.viewport()
+                by = port.mapTo(self.window, QtCore.QPoint(0, 0))
+                out += [r.translated(by) for r in text_rects(page)]
+        for name in self._lists:
+            if (r := self._rect(name)) is not None:
+                out.append(r)
+        return out
+
+    def _free_spot(self, size, room, spot, taken) -> QtCore.QPoint | None:
+        """The nearest place to ``spot`` for a box of ``size`` that covers none of ``taken``."""
+        w, h = size.width(), size.height()
+        far = 900
+        near = [r for r in taken if abs(r.center().y() - spot.y()) < far + r.height()]
+        xs, ys = {spot.x() - w // 2, room.left(), room.right() - w}, {spot.y() - h // 3}
+        for r in near:
+            xs |= {r.left() - MARGIN - w, r.right() + MARGIN}
+            ys |= {r.top() - MARGIN - h, r.bottom() + MARGIN}
+        xs = [x for x in xs if room.left() <= x <= room.right() - w]
+        ys = [y for y in ys if room.top() <= y <= room.bottom() - h]
+
+        def off(x: int, y: int) -> int:
+            return abs(x + w // 2 - spot.x()) + abs(y + h // 2 - spot.y())
+
+        for x, y in sorted(((x, y) for x in xs for y in ys), key=lambda at: off(*at)):
+            if off(x, y) > far:
+                break
+            at = QtCore.QRect(x, y, w, h)
+            if not any(at.intersects(r) for r in near):
+                return at.topLeft()
+        return None
 
     def _pages(self, name: str) -> Places | None:
         return next((p for p in self._places if name.startswith(p.prefix)), None)
@@ -1135,8 +1199,25 @@ class GuideDisplay(QtCore.QObject):
             if e.kind == "button" and (r := self._rect(e.name)) is not None
         ]
         buttons.append(self._talk_rect())
+        words = self._words()
+        tries = [(beside, [*buttons, frame, *clear, *words])] if frame is not None else []
+        tries.append((places, [*buttons, *clear, *words]))
+        if self._stand(tries, room, rect, marker):
+            return
+        ring = rect.adjusted(-gap, -gap, gap, gap) if rect.height() < 90 else rect
+        at = self._free_spot(box.size(), room, spot, [ring, marker, *buttons, *clear, *words])
+        if at is not None:
+            box.move(at)
+            return
         tries = [(beside, [*buttons, frame, *clear])] if frame is not None else []
-        tries += [(places, [*buttons, *clear]), (places, clear)]
+        if self._stand([*tries, (places, [*buttons, *clear]), (places, clear)], room, rect, marker):
+            return
+        box.move(self._least_cover(box.size(), room, spot, rect, clear, [*buttons, marker]))
+
+    def _stand(self, tries, room, rect, marker) -> bool:
+        """The callout at the first place of ``tries`` (places, what to avoid) that is free."""
+        box = self.callout_box
+        w, h = box.width(), box.height()
         for some, avoid in tries:  # rather not over the other buttons either
             for x, y in some:
                 # along the target's side it may slide to fit; toward the target it may not
@@ -1145,8 +1226,8 @@ class GuideDisplay(QtCore.QObject):
                 at = QtCore.QRect(x2, y2, w, h)
                 if not any(at.intersects(r) for r in (rect, marker, *avoid)):
                     box.move(x2, y2)
-                    return
-        box.move(self._least_cover(box.size(), room, spot, rect, clear, [*buttons, marker]))
+                    return True
+        return False
 
     def _least_cover(self, size, room, spot, rect, clear, others) -> QtCore.QPoint:
         """Where a box of ``size`` covers the least: first of the target, then of the lines to
