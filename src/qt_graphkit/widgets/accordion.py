@@ -73,8 +73,7 @@ class TitleLine(QtWidgets.QAbstractButton):
             x += wide + GAP
         facts = [(f, plain.horizontalAdvance(f)) for f in self.title.facts]
         room = width - x - sum(w + GAP for _, w in facts) - 6
-        mode = Qt.TextElideMode
-        cut = mode.ElideRight if self.title.sentence else mode.ElideLeft
+        cut = Qt.TextElideMode.ElideLeft
         name = strong.elidedText(self.title.name, cut, max(room, 0))
         wide = strong.horizontalAdvance(name)
         if name:

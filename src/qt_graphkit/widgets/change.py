@@ -85,6 +85,22 @@ class ChangePage(CodePage):
             self._draw_mark(p, i, mark)
         p.end()
 
+    def _code_ends(self, n: int) -> int:
+        end = QtGui.QTextCursor(self._blocks[n])
+        end.movePosition(QtGui.QTextCursor.MoveOperation.EndOfBlock)
+        return self.cursorRect(end).right()
+
+    def said_rect(self, n: int) -> QtCore.QRect | None:
+        """With the words of the marks that stand after its code."""
+        rect = super().said_rect(n)
+        words = [m.word for m in self.exhibit.marks if m.rows[0] == n] if self.exhibit else []
+        if rect is not None and words:
+            metrics = QtGui.QFontMetrics(self.viewport().font())
+            wide = 18 + sum(metrics.horizontalAdvance(w) + 20 for w in words)
+            if self._code_ends(n) + wide <= self.viewport().width():
+                rect.setRight(self._code_ends(n) + wide)
+        return rect
+
     def _draw_mark(self, p: QtGui.QPainter, i: int, mark) -> None:
         colour = QtGui.QColor(MARKS[mark.role][self.dark])
         rects = [r for n in mark.rows if (r := self.line_rect(n)) is not None]
@@ -102,10 +118,7 @@ class ChangePage(CodePage):
         before = [m.word for m in self.exhibit.marks[:i] if m.rows[0] == mark.rows[0]]
         metrics, room = p.fontMetrics(), self.viewport().width()
         width = metrics.horizontalAdvance(mark.word) + 14
-        block = self._blocks[next(n for n in mark.rows if self.line_rect(n) is not None)]
-        end = QtGui.QTextCursor(block)
-        end.movePosition(QtGui.QTextCursor.MoveOperation.EndOfBlock)
-        at = self.cursorRect(end).right() + 18
+        at = self._code_ends(next(n for n in mark.rows if self.line_rect(n) is not None)) + 18
         at += sum(metrics.horizontalAdvance(w) + 20 for w in before)
         word = mark.word
         if at + width > room:  # never over the code: after its end, for who scrolls there, or
@@ -129,7 +142,8 @@ class ChangeWindow(EvidenceWindow):
 
     def __init__(self, host: ChangeWindows) -> None:
         super().__init__(host)
-        for part in (self.pin, self.rest, self.sign):  # there is one change, and no agent asks
+        # there is one change, no agent asks, and the head says where it comes from
+        for part in (self.pin, self.rest, self.sign, self.origin):
             part.hide()
         self.find_text.setPlaceholderText("Find in this change")
         self.files = QtWidgets.QToolButton()
@@ -165,12 +179,11 @@ class ChangeWindow(EvidenceWindow):
             self.say("")
             self.back.hide()
         c = exhibit.change
-        self.title.setText(exhibit.title)
-        self.title.setToolTip(exhibit.title)
+        # what it is called stands in the host's line of stages; here, how much and from where
         self.files.setText(f"{len(c.files)} file{'' if len(c.files) == 1 else 's'}")
         where = f", {exhibit.origin.project}" if exhibit.origin.project else ""
-        self.origin.setText(f"{c.size}. From {c.base[:10]} to {c.head[:10]}{where}.")
-        self.origin.setToolTip(f"Fingerprint of this change: {c.fingerprint}")
+        self.title.setText(f"{c.size}. From {c.base[:10]} to {c.head[:10]}{where}")
+        self.title.setToolTip(f"{exhibit.title}\nFingerprint of this change: {c.fingerprint}")
         self.editor.setEnabled(bool(self.host.find_editor()))
         self.editor.setToolTip("Opens the working copy, which may be another version")
         self.refresh()
@@ -324,12 +337,7 @@ class ChangeWindows(EvidenceWindows):
         out = super().keep_clear(name)
         found = self._meant(name)
         if found is not None:
-            page, port = found[0].page, found[0].page.viewport()
-            for n in [n for m in found[1].marks for n in m.rows]:
-                rect = page.line_rect(n)
-                rect = rect.intersected(port.rect()) if rect is not None else QtCore.QRect()
-                if not rect.isEmpty():
-                    out.append(QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size()))
+            out += self._said(found[0].page, [n for m in found[1].marks for n in m.rows])
         return out
 
     def facts(self, name: str) -> dict:

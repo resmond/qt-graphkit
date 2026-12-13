@@ -87,7 +87,8 @@ def test_removed_and_added_lines_with_signs_and_both_numbers(shown):
     text = shown.page.toPlainText().replace("\xa0", " ")
     assert re.search(r"^ *50 +- +int value50 = 50;$", text, re.M)
     assert re.search(r"^ *50 +\+ +int value50 = 51; // <b>more</b>$", text, re.M)
-    assert shown.title.text() == "Say more" and shown.files.text() == "2 files"
+    assert shown.title.text().startswith("2 files changed, +2 −1. From ")  # its name is elsewhere
+    assert "Say more" in shown.title.toolTip() and shown.files.text() == "2 files"
     assert colour_at(shown, "a.cpp;old=50") != colour_at(shown, "a.cpp;new=50")
     assert colour_at(shown, "a.cpp;new=50") != colour_at(shown, "a.cpp;new=49")
 
