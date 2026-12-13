@@ -40,6 +40,7 @@ class Crumbs(QtWidgets.QWidget):
     """The line of stages. ``chosen(number)``: the person wants that one."""
 
     chosen = Signal(int)
+    drawn = Signal()  # there are other buttons now
     LONGEST = (64, 48, 36, 28, 20, 14)  # characters of a title: the first that fits
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
@@ -57,13 +58,15 @@ class Crumbs(QtWidgets.QWidget):
         self.pieces = QtWidgets.QHBoxLayout(self.line)
         self.pieces.setContentsMargins(0, 0, 0, 0)
         self.pieces.setSpacing(2)
-        self.tools = QtWidgets.QHBoxLayout()
+        self.tool_box = QtWidgets.QWidget()
+        self.tools = QtWidgets.QHBoxLayout(self.tool_box)
+        self.tools.setContentsMargins(0, 0, 0, 0)
         self.tools.setSpacing(4)
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(8, 2, 8, 2)
         row.addWidget(self.line)
         row.addStretch(1)
-        row.addLayout(self.tools)
+        row.addWidget(self.tool_box)
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed)
         self.setStyleSheet(
             "QToolButton#stage-piece { border: none; border-radius: 4px; padding: 2px 6px;"
@@ -149,9 +152,11 @@ class Crumbs(QtWidgets.QWidget):
             self.rest.show()
         for i in range(self.pieces.count()):
             w = self.pieces.itemAt(i).widget()  # its width counts now, not at the next event
+            w.setFont(self.font())
             if w is not self.rest and self.line.isVisible():
                 w.show()
         self.pieces.invalidate()
+        self.drawn.emit()
 
     def _press(self, number: int) -> None:
         # the press may draw the line again, which drops the button that was pressed

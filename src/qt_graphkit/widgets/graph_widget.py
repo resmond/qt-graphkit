@@ -433,8 +433,11 @@ class GraphWidget(QtWidgets.QWidget):
         view = self.sync.node_graph.viewer()
         port = view.viewport().rect().adjusted(2, 2, -2, -2)  # fitInView leaves that free
         wide, high = port.width() / scale, port.height() / scale
-        at = (middle.x() - wide / 2, middle.y() - high / 2)
-        view.set_scene_rect([*at, wide, high])
+        x, y = middle.x() - wide / 2, middle.y() - high / 2
+        for _ in range(2):  # the second time by what whole pixels made of the first
+            view.set_scene_rect([x, y, wide, high])
+            got = view.mapToScene(view.viewport().rect()).boundingRect().center()
+            x, y = x + middle.x() - got.x(), y + middle.y() - got.y()
 
     def off_stage(self, widget: QtWidgets.QWidget) -> bool:
         """Whether ``widget`` is the graph, or something that left with it."""

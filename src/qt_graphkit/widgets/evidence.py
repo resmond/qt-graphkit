@@ -1142,9 +1142,12 @@ class EvidenceWindows(QtCore.QObject):
                 self.display.raise_parts()
 
     def stand_again(self) -> None:
-        """The room changed (a line came at the window's top), the window's size did not."""
+        """The room changed (a line came at the window's top, the graph left its stage), the
+        window's size did not."""
         for w in self.windows:
-            if w.isVisible():
+            if w.isVisible() and w.number:
+                if not self._by_person and w._granted is None:
+                    self._stand_beside(w, w.size_for(*w.first_size))
                 w.place()
 
     def changed(self, number: int) -> None:

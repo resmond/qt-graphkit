@@ -1045,6 +1045,14 @@ class GuideDisplay(QtCore.QObject):
             if self._beside is not None:
                 self._place_callout()
 
+    def room_changed(self) -> None:
+        """A line came or went at the window's top, or other things are in view."""
+        self._place_marker()
+        self._step_aside()
+        self._keep_up()
+        if self.callout_box.isVisible():
+            self._place_callout()
+
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
         parts = (self.light, self.talk_panel, self.marker_bar, self.callout_box, self.pointer)
