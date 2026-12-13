@@ -22,7 +22,9 @@ right, so it covers no code.
 The parts are small child widgets of the window, so they cover its docks and cards alike. The
 pointer and the light let every click through. ``talk_panel`` (``widgets.talk``, D40) has the
 person's choices for Speaking, Listening and Selecting; a host shows it, and gives
-``guide.talk`` a voice. What is in another window (a detached panel, a
+``guide.talk`` a voice. While the open callout has a rest to be spoken (D42), its More button and
+the **Space** key read it or stop it. The key then presses no button and does not pause the guide;
+in a box for typing it stays a space. What is in another window (a detached panel, a
 dialog) cannot be pointed at.
 """
 
@@ -35,6 +37,7 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.marks import MarkLayer
@@ -57,6 +60,24 @@ _MODIFIERS = (
     Qt.Key.Key_CapsLock,
     Qt.Key.Key_Print,
 )
+
+
+def typed_into(w: QtWidgets.QWidget) -> bool:
+    """Whether keys typed at ``w`` are text: a box for typing, or a text being edited in a view."""
+    if isinstance(w, QtWidgets.QLineEdit | QtWidgets.QTextEdit | QtWidgets.QPlainTextEdit):
+        return not w.isReadOnly()
+    if isinstance(w, QtWidgets.QComboBox):
+        return w.isEditable()
+    if isinstance(w, QtWidgets.QGraphicsView) and w.scene() is not None:
+        item = w.scene().focusItem()
+        if isinstance(item, QtWidgets.QGraphicsProxyWidget):
+            inner = item.widget().focusWidget() if item.widget() is not None else None
+            return inner is not None and typed_into(inner)
+        editable = Qt.TextInteractionFlag.TextEditable
+        return isinstance(item, QtWidgets.QGraphicsTextItem) and bool(
+            item.textInteractionFlags() & editable
+        )
+    return isinstance(w, QtWidgets.QAbstractSpinBox)
 
 
 def png_bytes(image: QtGui.QImage, max_side: int) -> bytes:
@@ -291,7 +312,8 @@ def _breakable(doc: QtGui.QTextDocument) -> None:
 
 
 class Callout(_Part):
-    """What the agent says (Markdown), beside what it points at, with the answers it offers."""
+    """What the agent says (Markdown), beside what it points at, with the question it asks and the
+    answers it offers. ``more`` reads the rest aloud, while there is one (``offer_more``)."""
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window, "guide-callout")
@@ -301,6 +323,18 @@ class Callout(_Part):
         self.text.setTextFormat(Qt.TextFormat.RichText)  # only what ``markdown_html`` lets through
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.text.setWordWrap(True)
+        self.line = QtWidgets.QFrame()
+        self.line.setObjectName("guide-line")
+        self.line.setFixedHeight(1)
+        self.line.setStyleSheet("QFrame#guide-line { background: palette(mid); border: none; }")
+        self.question = QtWidgets.QLabel()  # apart from what explains it
+        self.question.setTextFormat(Qt.TextFormat.RichText)
+        self.question.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.question.setWordWrap(True)
+        self.asked = ""  # the question as the agent wrote it
+        self.more = QtWidgets.QPushButton()
+        self.more.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.more.hide()
         self.said = QtWidgets.QLabel()
         self.said.setTextFormat(Qt.TextFormat.PlainText)
         self.said.setWordWrap(True)
@@ -313,10 +347,13 @@ class Callout(_Part):
         self.row = QtWidgets.QHBoxLayout()
         self.box = QtWidgets.QVBoxLayout(self)
         self.box.setContentsMargins(12, 10, 12, 10)
-        self.box.addWidget(self.text)
-        self.box.addWidget(self.said)
-        self.box.addWidget(self.reply)
-        self.box.addLayout(self.row)
+        for part in (self.text, self.line, self.question, self.said, self.reply):
+            self.box.addWidget(part)
+        last = QtWidgets.QHBoxLayout()
+        last.addWidget(self.more)
+        last.addLayout(self.row, 1)
+        self.box.addLayout(last)
+        self.last = last
 
     def say(
         self,
@@ -324,9 +361,13 @@ class Callout(_Part):
         choices: Sequence[str],
         reply: bool,
         answer: Callable[[str, str], None] | None,
+        question: str = "",
     ) -> None:
         self.answer = answer
-        self.markdown = text
+        self.markdown, self.asked = text, question
+        self.text.setVisible(bool(text))
+        self.question.setVisible(bool(question))
+        self.line.setVisible(bool(text and question))
         self.said.clear()
         self.said.hide()
         self.reply.clear()
@@ -343,6 +384,17 @@ class Callout(_Part):
             self.buttons[choice] = b
         self._fit()
 
+    def offer_more(self, now: str) -> bool:
+        """The rest can be read aloud, or stopped (``Talk.more_now``); whether that changed."""
+        words = "" if not now else "Stop (Space)" if now == STOP_READING else "More (Space)"
+        if words == self.more.text() and bool(words) == self.more.isVisibleTo(self):
+            return False
+        self.more.setText(words)
+        self.more.setToolTip("" if now == STOP_READING else "Read the rest aloud")
+        self.more.setVisible(bool(words))
+        self._fit()
+        return True
+
     def settle(self, said: str) -> None:
         """The question is answered: its controls go, the text stays until the next step."""
         self.answer = None
@@ -356,13 +408,20 @@ class Callout(_Part):
     def _fit(self) -> None:
         self.ensurePolished()
         # given to each part: a new button else starts with the desktop's size for buttons
-        for part in (self.text, self.said, self.reply, *self.buttons.values()):
+        for part in (self.text, self.question, self.said, self.reply, self.more):
+            part.setFont(self.font())
+        for part in self.buttons.values():
             part.setFont(self.font())
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
+        bold = QtGui.QFont(self.font())
+        bold.setBold(True)
+        html, wide = markdown_html(self.asked, bold)
+        self.question.setText(html)
+        longest = max(longest, wide)
         em = self.fontMetrics().horizontalAdvance("M")
         # code is easier to read on one line: the callout is wider for a long piece of it
-        pieces = re.findall(r"`([^`\n]+)`", self.markdown)
+        pieces = re.findall(r"`([^`\n]+)`", f"{self.markdown}\n{self.asked}")
         code = max((self.fontMetrics().horizontalAdvance(p) for p in pieces), default=0) * 1.2
         widest = min(max(CALLOUT_WIDTH * em, round(code) + 7 * em), CALLOUT_WIDEST * em)
         width = min(widest, self.parentWidget().width() - 2 * MARGIN)
@@ -370,10 +429,15 @@ class Callout(_Part):
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
         said = self.fontMetrics().horizontalAdvance(self.said.text())
         longest = max(longest, said)
-        for label in (self.text, self.said):  # a wrapped label needs its width to know its height
+        for label in (
+            self.text,
+            self.question,
+            self.said,
+        ):  # a wrapped label needs its width to know its height
             label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
             label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
             label.setFixedHeight(max(label.heightForWidth(label.width()), 0))
+        self.last.invalidate()
         self.row.invalidate()  # its buttons came or went: the old size is kept otherwise
         self.box.invalidate()
         self.box.activate()
@@ -465,6 +529,9 @@ class GuideDisplay(QtCore.QObject):
         self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
+        self._space = False  # the key is down, and went to the rest of a callout
+        self.callout_box.more.clicked.connect(lambda: self.guide.talk.more())
+        self.guide.talk.watch(self._offer_more)
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
 
@@ -745,19 +812,25 @@ class GuideDisplay(QtCore.QObject):
         choices: Sequence[str],
         reply: bool,
         answer: Callable[[str, str], None] | None,
+        question: str = "",
     ) -> None:
         self._beside = at
         if at is None:
             self._at = None
             self.light.hide()
             self.pointer.hide()
-        self.callout_box.say(text, choices, reply, answer)
+        self._listen(True)  # for Space, also before the person let the guide start
+        self.callout_box.say(text, choices, reply, answer, question)
         self._place_callout()
         self.callout_box.show()
         self.callout_box.raise_()
         self.pointer.raise_()
         if choices or reply:
             QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
+
+    def _offer_more(self) -> None:
+        if self.callout_box.offer_more(self.guide.talk.more_now()):
+            self._place_callout()
 
     def settle(self, said: str) -> None:
         self.callout_box.settle(said)
@@ -961,9 +1034,36 @@ class GuideDisplay(QtCore.QObject):
         return self.callout_box, self.marker_bar, self.talk_panel
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
-        return any(p is obj or p.isAncestorOf(obj) for p in self._own_parts()) or any(
-            places.own(obj) for places in self._places
+        parts, above = self._own_parts(), obj
+        while above is not None:  # also a menu of theirs, which is a window of its own
+            if above in parts:
+                return True
+            above = above.parentWidget()
+        return any(places.own(obj) for places in self._places)
+
+    def _takes_space(self, obj: QtWidgets.QWidget) -> bool:
+        """Whether a Space typed at ``obj`` is for the rest of the callout: not in a box for
+        typing, nor in a window or menu of its own."""
+        return (
+            self.callout_box.isVisible()
+            and obj.window() is self.window.window()
+            and not typed_into(obj)
+            and bool(self.guide.talk.more_now())
         )
+
+    def _space_key(self, obj: QtWidgets.QWidget, event: QtGui.QKeyEvent) -> bool:
+        """Space for the rest of a callout: pressed and let go it reaches nothing else."""
+        if event.type() == QtCore.QEvent.Type.KeyRelease:
+            if self._space and not event.isAutoRepeat():
+                self._space = False
+                return True
+            return self._space
+        if self._space and event.isAutoRepeat():
+            return True
+        self._space = event.modifiers() == Qt.KeyboardModifier.NoModifier and self._takes_space(obj)
+        if self._space:
+            self.guide.talk.more()
+        return self._space
 
     def own_part_at(self, pos: QtCore.QPoint) -> QtWidgets.QWidget | None:
         return next(
@@ -979,6 +1079,14 @@ class GuideDisplay(QtCore.QObject):
         elif obj is self.window and kind == QtCore.QEvent.Type.ChildAdded:
             # a panel docked again goes to the top of the window's children
             QtCore.QTimer.singleShot(0, self, self.raise_parts)
+        elif (
+            self._listening
+            and kind in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.KeyRelease)
+            and event.key() == Qt.Key.Key_Space
+            and isinstance(obj, QtWidgets.QWidget)
+            and self._space_key(obj, event)
+        ):
+            return True
         elif (
             self._listening
             and kind in (QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.KeyPress)

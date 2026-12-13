@@ -289,12 +289,23 @@ Independent of the next plan: either can stop at any stage.
      wording works.
 3. **Final target: a library of recordings in the app's resources**, matched to narrative written
    in advance.
-   - [ ] Nothing is generated twice unless it changed: the key is the spoken text, the voice and
-     the voice's settings.
+   - [x] Nothing is generated twice unless it changed: the key is the spoken text, the voice and
+     the voice's settings. *Done 2026-12-12 (D42), in the person's own library*
    - [ ] Details that change, such as counts and names, stay out of the recorded lines. They are
      on the screen.
-   - [ ] The voice for text that is unique (an agent's own words) is a separate choice, undecided.
+   - [x] The voice for text that is unique (an agent's own words) is the person's choice. *Done
+     2026-12-12 (D42)*
    - [ ] Check each voice's licence before any recording made with it is shipped.
+
+Voices of the person's own (D42), which serve all three stages:
+
+- [x] Voices as data in the settings, a command or a server each, in a stated order. *Done
+  2026-12-12*
+- [x] Recordings kept and reused; characters counted, with a limit for each month. *Done 2026-12-12*
+- [x] A summary and the rest, with Space and **More**; a question shown apart. *Done 2026-12-12*
+- [x] One pace for every voice; the last line again in another voice, and which was better. *Done
+  2026-12-12*
+- [ ] Choose a voice from what was noted (`preferences.jsonl`), once there is enough of it.
 
 ### Speech to text, in three stages (Listening, D40)
 

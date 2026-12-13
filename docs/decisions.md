@@ -1309,3 +1309,53 @@ A host says where the files are, who is writing and where comments are kept.
 **Not yet.** The kinds besides code; suggesting or making changes; comments as a list across files or
 as an export; sharing them; earlier verdicts whose note may apply to another claim (deliberately not
 guessed); checking now and then a claim that nobody doubts.
+
+## D42. Voices of the person's own, recordings made once, and two tiers (experimental) — 2026-12-12
+
+**Context.** Speaking (D40) had one voice, this computer's own. It is free and always there, and not
+pleasant to listen to for long. The owner wants to try better voices, one from a service that costs
+money and one that runs on their own hardware, without the app knowing either of them, and without
+paying twice for the same words. They also found whole callouts too long to hear.
+
+**Decision.**
+1. **Voices are data.** The settings hold any number, each with a name that is shown, of two
+   generic kinds: a **command** (text in, sound file out) and an **http** server that speaks the
+   usual `/v1/audio/speech`. The app names no service and keeps no key: a service that needs one is
+   reached by a command, which keeps it to itself.
+2. **Nothing is made twice.** A recording is kept by the spoken text, the voice's name and the
+   voice's own settings. The pace is not part of that.
+3. **Nothing paid is lost.** The app never deletes a recording by itself. Past a stated size it
+   warns, plays what free voices make without keeping it, and still keeps what was paid for. Only
+   the person can delete, and only recordings that cost nothing.
+4. **What is sent is counted first,** per voice and month, and shown in Settings. A voice can have a
+   limit for the month; past it nothing more is sent. If the count cannot be written, a voice that
+   costs money is not asked.
+5. **A stated order.** When a voice is missing, over its limit, too slow or fails, the next one says
+   the same line, and the Speaking row says which voice speaks and why. This computer's own is
+   always the last. A slow voice's recording is still kept for the next time. A voice the person
+   picks goes first, and those after it in the order follow, never those before it.
+6. **A remote voice gets only what an agent wrote to be spoken** (`spoken`, `spoken_more`). Text
+   made from a callout, a question, a comment or code never goes out; the next voice says it. A
+   voice counts as remote unless the settings say it is not. The check is where the request is made.
+7. **Made ahead, played here.** The recording is made while the pointer is on its way. It is played
+   by a program that is on this computer, without a shell, and stops at once.
+8. **One pace for all,** a slider in the talk panel, applied when playing, without changing the
+   pitch. It takes the place of the speed in Settings and starts from its value.
+9. **Two tiers.** An agent writes a summary (one sentence) and the rest. **Summary** reads the
+   first; **Space**, or **More** in the callout, reads the rest, and again stops it. **All** reads
+   both. Space is an ordinary space in a box for typing; otherwise, while there is a rest, it
+   presses no button and does not pause the guide. A voice that costs money makes the rest only when
+   it is asked for.
+10. **A question stands apart** from what explains it (`question`), and is not read unless the
+    person turns that on: it is for the eyes, beside its answers.
+11. **Comparing.** *Say it again as* repeats the last line in another voice, and one click notes
+    which was better: the line's key, both voices, the choice, the time. On this computer only.
+12. **A settings file can be shared by two versions.** A key that this version does not know changes
+    nothing and is kept.
+
+**Where it lives.** `graphkit_core.talk`: `voices` (the settings), `making`, `recordings`, `players`,
+`speaker` (who says a line, and what may be sent), `controls` (the tiers). The panel and Space are
+in `qt_graphkit.widgets`.
+
+**Not yet.** Editing voices in the Settings dialog; a key for an http voice; sound that starts
+before the whole recording is there.
