@@ -6,6 +6,7 @@ from graphkit_core.model import Node
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GraphWidget, GuideDisplay
+from qt_graphkit.widgets.guide import text_rects
 from qt_graphkit.widgets.marks import text_of
 
 
@@ -289,3 +290,26 @@ def test_the_talk_panel_stands_clear_of_where_the_person_answers(window, display
     qtbot.waitUntil(lambda: not panel.geometry().intersects(frame.geometry()))
     frame.hide()
     qtbot.waitUntil(lambda: panel.geometry() == home)
+
+
+def test_a_callout_covers_no_words_while_there_is_room(window, display):
+    page = QtWidgets.QTextBrowser(window)
+    page.setPlainText("\n".join(["a fairly long line of words to be read here"] * 12))
+    page.setGeometry(10, 120, window.width() - 20, window.height() - 130)
+    page.show()
+    display.add_text(page)
+    title = QtWidgets.QLabel("The title of the page", window)
+    title.setGeometry(150, 80, 180, 28)
+    title.show()
+    above = QtWidgets.QPushButton("Next", window)
+    above.setGeometry(40, 80, 80, 28)
+    above.show()
+    display.add("next", "Next", above, safe=True)
+    display.move_to("next", lambda: None)
+    display.callout("Press it.", "next", (), False, None)
+    words = [
+        r.translated(page.viewport().mapTo(window, QtCore.QPoint(0, 0))) for r in text_rects(page)
+    ]
+    box = display.callout_box.geometry()
+    assert len(words) == 12 and words[0].width() < page.width()
+    assert not any(box.intersects(r) for r in [*words, above.geometry(), title.geometry()])

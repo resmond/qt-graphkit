@@ -695,6 +695,25 @@ class GuideDisplay(QtCore.QObject):
         for name in self._lists:
             if (r := self._rect(name)) is not None:
                 out.append(r)
+        out += self._labels()
+        return out
+
+    def _labels(self) -> list[QtCore.QRect]:
+        """Titles, other labels and fields to write in, each as wide as its words."""
+        out, mine = [], (self.callout_box, self.marker_bar)
+        kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit)
+        for part in (p for kind in kinds for p in self.window.findChildren(kind)):
+            if part.window() is not self.window or not self._drawn(part):
+                continue
+            if any(m.isAncestorOf(part) for m in mine):
+                continue
+            size = part.size()
+            if isinstance(part, QtWidgets.QLabel):
+                if not part.text().strip():
+                    continue
+                if not part.wordWrap() and part.alignment() & Qt.AlignmentFlag.AlignLeft:
+                    size = size.boundedTo(QtCore.QSize(part.sizeHint().width(), size.height()))
+            out.append(QtCore.QRect(part.mapTo(self.window, QtCore.QPoint(0, 0)), size))
         return out
 
     def _free_spot(self, size, room, spot, taken) -> QtCore.QPoint | None:
@@ -1153,7 +1172,13 @@ class GuideDisplay(QtCore.QObject):
                 right = sign.mapTo(window, QtCore.QPoint(0, 0)).x() - MARGIN
             if window_room(window).top() > menu.geometry().bottom() + 1:
                 x = right
-        bar.move(max(min(x, right - bar.width()), 0), 4)
+        x = max(min(x, right - bar.width()), 0)
+        at, top = QtCore.QRect(x, 4, bar.width(), bar.height()), window_room(window).top()
+        for e in self._entries.values():  # off the buttons in the line of stages
+            r = self._rect(e.name) if e.kind == "button" else None
+            if r is not None and r.top() < top and r.intersects(at) and r.left() > at.width():
+                at.moveRight(r.left() - MARGIN)
+        bar.move(at.topLeft())
 
     def _place_callout(self) -> None:
         """Beside its target, on the first side with room; never over the target if it can be
@@ -1205,7 +1230,11 @@ class GuideDisplay(QtCore.QObject):
         if self._stand(tries, room, rect, marker):
             return
         ring = rect.adjusted(-gap, -gap, gap, gap) if rect.height() < 90 else rect
-        at = self._free_spot(box.size(), room, spot, [ring, marker, *buttons, *clear, *words])
+        taken = [ring, marker, *buttons, *clear, *words]
+        at = None
+        if frame is not None:  # in the window it speaks of, before a neighbour
+            at = self._free_spot(box.size(), room.intersected(frame), spot, taken)
+        at = at or self._free_spot(box.size(), room, spot, taken)
         if at is not None:
             box.move(at)
             return

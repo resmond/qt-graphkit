@@ -11,7 +11,7 @@ from graphkit_core.exhibit.change_page import COLOUR_BLIND, STANDARD, look
 from graphkit_core.guide import DRIVING
 from graphkit_core.node_text import Git
 
-from qt_graphkit._qt import Qt, QtCore, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import ChangeWindows, GuideDisplay
 
 ADA = Author("Ada")
@@ -161,3 +161,21 @@ def test_open_editor_and_copy_say_why_not(shown):
 def test_closing_it_takes_its_places_away(window, shown):
     window.desk.close(shown.number)
     assert window.ev.targets(10) == [] and window.ev.summary() is None
+
+
+def test_a_marks_word_never_stands_on_the_code(window, shown, change):
+    marks = places_of([("evidence", "Evidence 2", "a.cpp;new=50")], shown.exhibit)
+    for width, short in ((1200, False), (420, True)):
+        shown.resize(width, 700)
+        shown.desk.mark(marks)
+        shown.page.go(rows(shown, "a.cpp;new=50"))
+        QtWidgets.QApplication.processEvents()
+        shown.page.viewport().grab()
+        tag, line = shown.page.tags[0], rows(shown, "a.cpp;new=50").first
+        block = shown.page._blocks[line]
+        text = QtGui.QTextCursor(block)
+        first = shown.page.cursorRect(text).left()
+        text.movePosition(QtGui.QTextCursor.MoveOperation.EndOfBlock)
+        end = shown.page.cursorRect(text).right()
+        assert tag.width() < 45 if short else tag.left() > end
+        assert (tag.right() < first + 60) if short else tag.right() < shown.page.viewport().width()
