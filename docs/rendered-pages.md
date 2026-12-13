@@ -29,11 +29,12 @@ events simulated, no real mouse.
 | Tooltip on a link | 1 | the `title` attribute | tested |
 | Which line is the pointer over, link or not | 2 | `-qt-user-state: 1603` on the line's paragraph, mouse tracking, `cursorForPosition(p).block().userState()` | tested |
 | Pointer left the page | 2 | `leaveEvent` | tested |
-| Pointer *rests* on a line | 2 | a timer restarted by each change of line | not tested |
+| Pointer *rests* on a line | 2 | a timer restarted by each change of line; `mouseMoveEvent` needs mouse tracking | tested, in use |
 | They scrolled; which lines are in view | 2 | the scroll bar's `valueChanged`, then the line at the top and bottom edge | tested |
 | Which lines are selected | 2 | the text cursor's start and end blocks | tested |
 | Go to a place | 1 | `<a name="L1754">`, `scrollToAnchor("L1754")` | docs, tested: 0.2 ms |
-| Glide to a place | 2 | `QPropertyAnimation` on the scroll bar's `value` | tested |
+| Glide to a place | 2 | an animation from 0 to 1 that works out the end again at each step, as the page may change on the way | tested, in use |
+| Was that scroll theirs or ours? | 2 | wheel, press and key events on the page and its scroll bars are theirs; the scroll bar's `valueChanged` cannot tell | tested, in use |
 | Put a line at a chosen height in the view | 2 | `cursorRect` of the line's block gives its place exactly; scroll by the difference | tested |
 | Point at a line, or a word, and stay on it | 2 | a small widget over the viewport, transparent to the mouse, placed from `cursorRect` on every `valueChanged`; hide it when the line is out of view | tested, seen in a picture (word: its box only) |
 | Zoom | 2 | a larger size in the document's default font, then place the line again; not `zoomIn`, which loses the fixed-width font | tested, seen in a picture |
@@ -53,18 +54,33 @@ events simulated, no real mouse.
 
 ## Limits to design around
 
-- **Length.** Making a 4,142-line coloured page with line numbers took about a second; 300 lines
-  43 to 62 ms; one function about 3 ms (about 30 ms the first time). Show a part, load more when
-  asked.
+- **Length.** Making a 4,142-line coloured page with line numbers took about a second. In the
+  evidence window, from a 4,142-line file: a function of 110 lines 9 to 13 ms, 300 lines 16 to
+  25 ms, and the first one 150 ms with making the window and colouring the file. Show a part, load
+  more when asked. Colour the whole file once, though, or a comment that opened above the part is
+  missed.
 - **Shading in a table fails silently.** With each code line a table row, full-width shading drew
   nothing, and a selected range shaded only the text. With each line a paragraph (number and code
   together) the whole line is shaded, the number stays clickable, and a note can be a paragraph of
   its own below. So: lines are paragraphs. Judge shading by a picture; the calls raise no error.
 - **Copying** takes the notes along with the code. Offer "Copy code", from the data and not the page.
 - **Room for a pointer.** Leave an empty margin left of the line numbers, or it covers them.
+- **A page that does not wrap does not wrap anything.** Code should run on to the right, but then a
+  note does too: break a note's lines when making the page, for the width there is, and again after
+  a resize or a zoom.
+- **Making the page again loses things**: the selection, the scroll place, and any kept text blocks
+  (using an old one gives "Position out of range"). Forget the blocks before `setHtml`, and put
+  the line at the top and the selection back after it.
+- **Copying again:** Ctrl+C on a selection is `createMimeDataFromSelection`; make it from the data
+  too. Positions in the page count UTF-16 units, not characters.
+- **A long word is cut off in a label.** A `QLabel` breaks only between words, so a long piece of
+  code in a callout ran past its edge. Put zero-width breaks after punctuation, and take them out
+  again when the text is read back.
+- **Nothing in a file may act.** Escape every character, and show control characters and changes
+  of reading direction as a mark: they can make a line look like another one.
 - **Too many events.** Moving and scrolling fire constantly (a 400 ms glide gave 25). Wait until they
   settle before telling anyone.
-- **Our glide looks like their scroll.** Both fire the same signal: flag our own.
+- **Our glide looks like their scroll.** Both fire the same signal: go by the person's own events.
 - **Privacy.** Where a person looks is about them. Tell an agent only what it asks for or what is in
   view now, keep no log of it, and show when it is on.
 

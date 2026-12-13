@@ -1,8 +1,30 @@
 # Exhibits: view, point and comment, without changing the thing
 
-An exploration for the near term, written 2026-12-12. The name and the first use (the code view) are
-being built; everything else here is a proposal to try, not a decision. What each widget can do is
-in `rendered-pages.md`; decisions are in `decisions.md`.
+An exploration for the near term, written 2026-12-12. The first use, code with comments and guided
+review, is built (decision D41; the name *exhibit* is a working name). Everything else here is a
+proposal to try, not a decision. What each widget can do is in `rendered-pages.md`; decisions are in
+`decisions.md`.
+
+## What is built, and what it taught
+
+| Part | Built as |
+|---|---|
+| Code | `graphkit_core.exhibit`, drawn by `qt_graphkit.widgets.evidence` |
+| Places | `lines=1757-1759` and `lines=1758;text=word`. The word is the first one like it on the line |
+| Verbs | `exhibit_show`, `_look`, `_read`, `_shade`, `_comments`, `_comment`, `_close`. `describe` became part of `show` and `look`; `point` is the guide's own (`guide_point` with `code:lines=1758`), so there is one pointer and one set of rules for it |
+| What comes back | asked for with `exhibit_look`, not sent: an agent that asks gets the state as of now |
+| Comments | as below, one file of events for each commented file; moved or detached, never guessed |
+| Modes | *Comment* only, for every exhibit. The others wait for an editor |
+| Guided review | in qt-graphkit-app's Lenses panel: claim, code, doubt, verdict |
+
+- **Numbers help in conversation.** An exhibit keeps its number while the app runs, also when it is closed and
+  shown again, so "exhibit 2" does not change its meaning.
+- **The claim has to stay in view.** At first the code window opened over the panel with the claim.
+  Until the person places it, it now stands beside that panel.
+- **The last claim's code must go** when the next claim is picked, unless it is pinned or a comment
+  is being written there. Otherwise one claim is read beside another's code.
+- **An answer that says "nothing" needs no evidence line.** Counting that as missing evidence would
+  have raised doubt about right answers.
 
 ## The strategy
 
@@ -29,7 +51,7 @@ and go there were run on PySide6 6.11.3, hidden, with simulated events.
 
 | Kind | Widget | Smallest things to point at | State |
 |---|---|---|---|
-| Code, configuration, log | rendered page | line, range of lines, word | tested; first to be built |
+| Code, configuration, log | rendered page | line, range of lines, word | built (code) |
 | Grid (table, spreadsheet, query result) | `QTableView` | cell, row, column, rectangle | tested: 100,000 rows shown in 17 ms, go to a cell in 3 ms |
 | Picture (PNG, screenshot) | `QGraphicsView` | pixel, rectangle | tested |
 | Vector drawing (SVG) | `QSvgRenderer` in a `QGraphicsView` | an element by its `id`, rectangle | id to place tested; click to id needs our own search through the boxes |
@@ -148,12 +170,13 @@ A comment is saved, belongs to a place, and is not a *mark* (a temporary number 
 1. Does one set of verbs hold for a second, quite different kind? Try the grid next: no new verbs allowed.
 2. Can a small local model use the verbs without help? Count its mistakes.
 3. Do comments find their line again across real revisions of a file? Measure on a file's history.
+   (Tested so far on small made-up changes only.)
 4. Is MCP Apps a shorter way to VS Code than our own web view?
 5. Which kind is worth an editor first?
 
 ## Order proposed
 
-1. Code, with comments and guided review (being built).
+1. Code, with comments and guided review (built; to be used for real next).
 2. Grid, to test the grammar. Query results are there already.
 3. Picture and vector drawing: window pictures with marks are the first use.
 4. Linked exhibits. Then the editor, for the kind that asks for it most.

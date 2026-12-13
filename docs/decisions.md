@@ -1261,3 +1261,51 @@ text is shown as written, and pictures and links become their words, so nothing 
 **Not yet.** A recogniser (which one is undecided); Selecting in windows of their own (a detached
 panel, a dialog). The plans for both directions are in `plan.md` ("Text to speech", "Speech to
 text"), and thoughts on where voice makes sense in `voice-notes.md`.
+
+## D41. Exhibits: code in a window, pointed at, commented on and reviewed in steps (experimental) — 2026-12-12
+
+**Context.** Reviewing a model's answer in the Lenses panel (D26) needs the code it is about, at the
+revision it was judged at. An agent's guided display (D39) could point at buttons and nodes, but not
+at a line of code. And other models' answers to the same question were there, unused, next to the
+one being reviewed.
+
+**Decision.** *Exhibit* is a working name; the strategy and the kinds to come are in `exhibits.md`.
+
+1. **Exhibit first.** Something shown to look at, point at and comment on, never changed through it.
+   An editor is for when changing the thing is the purpose. Only the kind *code* is built.
+2. **A floating window, not an editor.** Qt's own page widget, at level 2 of `rendered-pages.md`. It
+   shows the function with some lines around it, at most 400 lines at once. **Open in VS Code**
+   opens the working copy, and says when that differs from what is shown.
+3. **The origin line is always there:** file, lines, the revision shown, and whether the graph's
+   revision has the same lines, has them elsewhere, or differs.
+4. **One grammar for places** (`lines=1757-1759`, `lines=1758;text=word`), used by shades, comments,
+   marks, the agent's tools and the guide's pointer (`code:lines=1758`).
+5. **One pointer.** The guide's pointer goes into the window. It stands in an empty margin beside
+   the line; a word gets a ring. A scroll, press or key of the person's ends a glide where it is,
+   and **Back to line N** appears. Only what they do counts as theirs: the events of their
+   mouse and keyboard, never the scroll bar's value.
+6. **What the person looks at is asked for, not sent.** One tool tells the lines in view, the
+   clicked line and the selection as of now. Where the mouse rests is shared only after the person
+   turns it on, with a sign, and it is off again at the next start. Nothing is logged.
+7. **Comments are kept apart from the code**, as files in the host's own data folder. Each keeps
+   the text it is about. When the file changed, a comment moves only to the same text near the old
+   place, and says so; otherwise it is *detached* and shows what it was about. An agent may
+   comment and answer under its own name. Only a person resolves, edits or drops.
+8. **Guided review:** claim, code, doubt, verdict. The doubt opens once the code has been on the
+   screen, so that agreement among models does not stop someone from looking.
+9. **Doubt is stated reasons, never a score.** Who answers differently, on which field, with what
+   value; evidence that is missing or outside the function. The model's own confidence is not used:
+   on real runs it was "high" for wrong answers. Agreement is called what it is: not proof.
+10. **Who counts as another opinion** is read from the records' provenance, not from folder names.
+    One a model, as several prompts of one model are not independent; all static analyses together
+    are one. The person can untick any.
+11. **Verdicts stay the person's.** Nothing in the review steps gives or suggests one, and an agent
+    cannot press them, nor *Show doubt*.
+
+**Where it lives.** `graphkit_core.exhibit` (model, places, page, comments, desk, tools) and
+`graphkit_core.lens` (`doubt`, `steps`, `exhibits`); the window is `qt_graphkit.widgets.evidence`.
+A host says where the files are, who is writing and where comments are kept.
+
+**Not yet.** The kinds besides code; suggesting or making changes; comments as a list across files or
+as an export; sharing them; earlier verdicts whose note may apply to another claim (deliberately not
+guessed); checking now and then a claim that nobody doubts.
