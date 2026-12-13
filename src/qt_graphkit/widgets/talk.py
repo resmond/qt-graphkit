@@ -9,6 +9,8 @@ Under Speaking, a part that folds away (``show_how``) says how it speaks (D42): 
 voice; the summary or all of a callout; whether questions are read; and, when the settings have
 voices, which speaks first, the last line in another voice, and which of the two was better.
 
+Under Listening, the trigger word (D52): its switch, and the word in a field.
+
 It is dragged by anything that is not a button, and keeps its place as a share of the room it has
 (``share``), so it stays inside the window, and in its corner, when the window is resized. Until the
 person has dragged it (``by_hand``) it may step aside for what it would cover (``aside``). Its own
@@ -36,6 +38,7 @@ from graphkit_core.talk import (
     WORKING,
     Talk,
 )
+from graphkit_core.talk.triggers import LONGEST, SEND
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.overlays import window_room
@@ -133,8 +136,9 @@ class TalkPanel(QtWidgets.QFrame):
         self.names: dict[str, QtWidgets.QLabel] = {}
         self.activities: dict[str, QtWidgets.QLabel] = {}
         self.statuses: dict[str, QtWidgets.QLabel] = {}
-        for i, name in enumerate(ROWS):
-            y = i if name == SPEAKING else i + 2  # below it: why another voice, and how it speaks
+        for name in ROWS:
+            # below Speaking: why another voice, and how it speaks; below Listening: its trigger
+            y = {SPEAKING: 0, LISTENING: 3, SELECTING: 5}[name]
             title = self.names[name] = self._label(TITLES[name])
             grid.addWidget(title, y, 0)
             for x, choice in enumerate(CHOICES):
@@ -159,7 +163,23 @@ class TalkPanel(QtWidgets.QFrame):
         self.pin = self._small("Pin", "Keep it open; else it rests as one line while you are away")
         self.pin.setCheckable(True)
         self.pin.hide()  # only where it recedes (``receding``)
-        grid.addWidget(self.pin, len(ROWS) + 1, 6)
+        grid.addWidget(self.pin, 5, 6)
+        self.trigger = self._choice(
+            "Trigger word", "Said by itself, after a pause, this word sends the line as Go does"
+        )
+        self.trigger.clicked.connect(lambda on: self.talk.set_trigger(SEND, on=on))
+        self.word = QtWidgets.QLineEdit()
+        self.word.setObjectName("talk-word")
+        self.word.setAccessibleName("The trigger word")
+        self.word.setMaxLength(LONGEST)
+        self.word.setCursor(Qt.CursorShape.IBeamCursor)
+        self.word.editingFinished.connect(self._worded)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(self.trigger)
+        row.addWidget(self.word)
+        row.addStretch(1)
+        grid.addLayout(row, 4, 1, 1, 6)
         self.how = self._how()
         self.how.hide()
         grid.addWidget(self.how, 2, 0, 1, 7)
@@ -290,6 +310,12 @@ class TalkPanel(QtWidgets.QFrame):
                 act.setChecked(name == speaker.first)
             act.triggered.connect(lambda _=False, n=name: chosen(n))
 
+    def _worded(self) -> None:
+        """One that will not do (empty, a whole sentence) gives way to the last."""
+        if self.word.text() != self.talk.triggers[SEND].phrase:
+            self.talk.set_trigger(SEND, phrase=self.word.text())
+        self.word.setText(self.talk.triggers[SEND].phrase)
+
     def _preferred(self) -> None:
         liked = self.talk.prefer()
         self.prefer.setText(f"Noted: {liked}" if liked else "Could not be noted")
@@ -336,6 +362,10 @@ class TalkPanel(QtWidgets.QFrame):
             if row.name == SPEAKING:
                 self.because.setText("" if row.why else row.because)
                 self.because.setVisible(bool(self.because.text()))
+        trigger = self.talk.triggers[SEND]
+        self._look(self.trigger, trigger.on, "on")
+        if not self.word.hasFocus():  # else the person may be typing
+            self.word.setText(trigger.phrase)
         self._show_how_now()
         self._fit()
 
@@ -373,6 +403,7 @@ class TalkPanel(QtWidgets.QFrame):
         how = (
             *(self.pace_text, *self.how_labels, *self.details.values(), self.questions),
             *(self.fold, self.pin, self.voice, self.again, self.prefer, self.because),
+            *(self.trigger, self.word),
         )
         for part in (
             *(*self.buttons.values(), *self.activities.values(), *self.statuses.values()),
@@ -389,7 +420,8 @@ class TalkPanel(QtWidgets.QFrame):
             label.setMinimumSize(0, 0)
             label.setFixedWidth(width)
             label.setFixedHeight(label.heightForWidth(width))
-        for b in (*self.details.values(), self.questions):  # the chosen one is bold
+        self.word.setFixedWidth(9 * em)
+        for b in (*self.details.values(), self.questions, self.trigger):  # the chosen one is bold
             b.setMinimumWidth(QtGui.QFontMetrics(bold).horizontalAdvance(b.text()) + 26)
         self.how.layout().invalidate()
         self.how.layout().activate()
@@ -476,6 +508,8 @@ def add_targets(panel: TalkPanel, add: Callable) -> None:
     for (name, choice), button in panel.buttons.items():
         title = f"{TITLES[name]}: {'one time' if choice == ONCE else choice}"
         add(f"talk.{name}.{choice}", title, button)
+    add("talk.trigger", "Whether the trigger word sends the line", panel.trigger)
+    add("talk.trigger.word", "The trigger word", panel.word)
     add("talk.pin", "Keeps the panel open", panel.pin)
     add("talk.how", "Speaking: shows or hides its pace, detail and voice", panel.fold)
     add("talk.pace", "How fast it speaks", panel.pace, kind="slider")

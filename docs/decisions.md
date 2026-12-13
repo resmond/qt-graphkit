@@ -1653,3 +1653,23 @@ middle of a sentence. So nothing heard should act before the person has seen it.
 
 **Not yet.** Other readings of a word, names the recogniser should know, spoken commands, a choice of microphone in the
 app, a line over other programs; the app's own chat as the one who listens.
+
+## D52. A trigger word: sending by voice alone (provisional) — 2026-12-13
+
+**Context.** Go (D51) needs a hand. Someone who speaks wants to send the line by speaking, but "go" is also an
+ordinary word.
+
+**Decision.**
+1. **A trigger counts only when it is said by itself:** a whole stretch between two pauses, capitals and punctuation
+   ignored. "Go back to the evidence" sends nothing. The word is never part of what is sent.
+2. **It does what pressing Go does,** and goes to the same place. With an empty line it does nothing.
+3. **What the person has just changed by hand is not sent by voice.** The line says so; Go is pressed, or more is said
+   first.
+4. **Off at first.** The switch and the word (one to three words) are beside Listening in the talk panel, are the
+   person's alone, and are remembered.
+5. **A small table** (`graphkit_core.talk.triggers`) has each trigger's phrase, what it does and its switch. Answers to
+   a question's choices and menu items may join it later. **A verdict never will.**
+6. **The log says** whether Go was pressed or spoken.
+
+**Seen so far.** With made-up voices, four of five were understood saying "go"; one was heard as "goals". "Send it" was
+understood from all five. A real voice decides.

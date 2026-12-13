@@ -157,6 +157,7 @@ When a new term is agreed, add it here.
 | **capture window** | The line low in the window where what the person said waits for Go. Provisional. | dictation box, input box | D51 |
 | **settled** (of a word heard) | It does not change any more by itself: two looks at the sound agree, or its stretch has ended. Provisional. | final, committed | D51 |
 | **stretch** | What is said between two pauses. Provisional. | utterance, segment | D51 |
+| **trigger word** | A word that does something when it is said by itself, between two pauses: it sends the line. Provisional. | wake word (that starts the listening), command | D52 |
 | **Selecting** | The person's plain clicks mark things instead of working them. | pick mode; selection (a node's) | D40 |
 | **off, on, once** | The choices for each of the three. **Once**: one callout, one remark or one click, then off. | single, one-shot | D40 |
 | **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |
