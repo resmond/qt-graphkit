@@ -1428,3 +1428,44 @@ mentioned only afterwards.
 
 **Not yet.** Verdicts of other collections; more exact kinds of function than the name tells; a check
 that a verdict and the earlier ones on similar claims go together.
+
+## D45. Judging a proposed change: two orders, one diff, the person's verdict (provisional strategy) — 2026-12-12
+
+**Context.** The guided review (D41, D44) judges a *finding*: is this claim right? A *proposed change*
+asks something else: should this be made? It needs the change itself on the screen, as people know it
+from review pages, and the reasons beside it. People differ in what they want to see first.
+
+**Decision.** A provisional strategy, to be judged by using it. The screens say so too.
+1. **Two kinds of subject.** A proposed change has *Approve*, *Request changes* and *Comment*, the last
+   two with a note. A finding keeps the Lenses review of D44; moving it to these steps is for later.
+2. **Two orders.** *Change first*: Change, Reason, Evidence, Doubt, Verdict. *Reasons first*: Reason,
+   Evidence, Change, Doubt, Verdict. Doubt comes just before the verdict in both. The person chooses; it
+   is remembered, and it can be changed at any step without losing the place.
+3. **Nothing blocks.** First, Previous, Next, Final, and every step's name. Final says which steps were not
+   seen. The order and the steps seen are saved with the verdict.
+4. **An introduction first:** what is judged, how large and where, and what the verdict does. It is a
+   recommendation; nothing is merged.
+5. **Red and green mean removed and added, and nothing else.** Evidence and doubt are a bar in the margin
+   (whole, broken) and a word. Signs and words always say what a colour says. A setting
+   (`change_colours`) has orange and blue instead.
+6. **One column,** as on the usual review pages: file headers with a *Viewed* box, hunk headers, both line
+   numbers, the changed words stronger, links for more lines. Comments stand under their line, on its side.
+7. **No opinion in the first look.** Evidence is marked in the diff from its step on, doubt from its own.
+8. **The subject is a file** in a folder the source names (`changes`). Its text is data: no HTML, links or
+   pictures of its are used. Verdicts are lines in files beside it, with the fingerprint of the diff
+   they are about.
+9. **Only the person's press writes a verdict.** An agent may choose the order, go through the steps and point
+   at any line (`change:src/a.h;new=49`). It can wait for the verdict (`guide_ask` with `until_verdict`);
+   then there is no button for it, and the callout goes when the verdict is given.
+10. **Room for the code.** The property panel stays away while code or a change is on the screen. The talk
+    panel also steps aside for the place where the verdict is given.
+
+**Play-pen.** With the setting `play_pen` the window says that it is only for trying things out, and every
+verdict and log line says `play_pen: true`.
+
+**Where it lives.** `graphkit_core.review` (files, steps, pages, verdicts), `graphkit_core.exhibit.change*`
+(git's diff as an exhibit, its page, its places and comments), `qt_graphkit.widgets.change` (drawing), the
+Review panel in the host.
+
+**Not yet.** Side by side; findings in these steps; an agent's own verbs to read a diff and comment on it
+(it points, and reads the commits by itself); more than one change on the screen.

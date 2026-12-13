@@ -117,6 +117,11 @@ When a new term is agreed, add it here.
 | **rule** (of a claim) | The instructions the model was given, which its claim is judged by. Shown only when the text's hash matches the record. | prompt (on the page), guideline | D44 |
 | **similar claim** | A claim of the same collection on the same kind of function with the same kind of answer, by stated facts. Not the same case. | duplicate, related | D44 |
 | **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | D41, exhibits.md |
+| **subject** | What a review is about: a proposed change or a finding. Provisional. | item | D45 |
+| **proposed change** | A subject: two commits and the reasons for going from one to the other. The question is whether it should be made. Provisional. | patch, pull request (for this) | D45 |
+| **finding** | A subject: something stated about what is there (a claim about a function). The question is whether it is right. Provisional. | result | D45 |
+| **change first**, **reasons first** | The two orders of a review's steps: Change, Reason, Evidence, Doubt, Verdict; or Reason, Evidence, Change, Doubt, Verdict. Provisional. | | D45 |
+| **play-pen** | A copy of the app for trying things out: it says so, and so does all it writes. | sandbox | D45 |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |

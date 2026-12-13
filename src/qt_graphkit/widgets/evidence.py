@@ -36,6 +36,7 @@ from graphkit_core.exhibit.desk import NAMES, PREFIX, origin_words, shade_words
 from graphkit_core.exhibit.page import (
     MARGIN,
     SHADES,
+    Colours,
     code_column,
     code_page,
     colours,
@@ -106,6 +107,14 @@ class CodePage(QtWidgets.QTextBrowser):
             bar.installEventFilter(self)
             bar.valueChanged.connect(lambda _: self.view_changed.emit())
 
+    # ---- what a kind of exhibit says about its page ------------------------------------------
+    def column(self) -> int:
+        """How many characters stand before the code on every line."""
+        return code_column(self.exhibit) if self.exhibit is not None else 8
+
+    def colours_of(self, dark: bool) -> Colours:
+        return colours(dark)
+
     # ---- the page --------------------------------------------------------------------------
     def set_page(self, exhibit: Exhibit, html: str, dark: bool) -> None:
         """Show ``html``; what was at the top stays there if it is still on the page."""
@@ -113,7 +122,7 @@ class CodePage(QtWidgets.QTextBrowser):
         if self.exhibit is None or self.exhibit.number != exhibit.number:
             chosen = []  # another exhibit: what was selected is gone
         self.exhibit = exhibit
-        c = colours(dark)
+        c = self.colours_of(dark)
         looks = self.palette()
         looks.setColor(QtGui.QPalette.ColorRole.Base, QtGui.QColor(c.back))
         looks.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor(c.text))
@@ -217,7 +226,7 @@ class CodePage(QtWidgets.QTextBrowser):
         if block is None or self.exhibit is None:
             return None
         code = self.exhibit.content[n - 1]
-        at = block.position() + code_column(self.exhibit)
+        at = block.position() + self.column()
         cursor = QtGui.QTextCursor(block)
         cursor.setPosition(at + _units(code[:start]))
         cursor.setPosition(at + _units(code[:end]), QtGui.QTextCursor.MoveMode.KeepAnchor)
@@ -258,7 +267,7 @@ class CodePage(QtWidgets.QTextBrowser):
             return
         first, last = cursor.selectionStart(), cursor.selectionEnd()
         for n, block in self._blocks.items():
-            at = block.position() + code_column(self.exhibit)
+            at = block.position() + self.column()
             if first > block.position() + block.length() - 1 or last <= block.position():
                 continue
             raw = self.exhibit.content[n - 1].encode("utf-16-le", "replace")
@@ -447,6 +456,8 @@ class EvidenceWindow(FloatingCard):
     """One exhibit's window. ``EvidenceWindows`` makes them."""
 
     placed = Signal()  # the person moved, resized or zoomed it
+    page_class = CodePage
+    first_size = FIRST  # characters and lines
 
     def __init__(self, host: EvidenceWindows) -> None:
         super().__init__("", host.window, host.window, closable=True)
@@ -517,7 +528,7 @@ class EvidenceWindow(FloatingCard):
         self.sign.setStyleSheet("font-weight: bold;")
         self.sign.hide()
 
-        self.page = CodePage()
+        self.page = self.page_class()
         self.page.event_clicked.connect(self._event)
         self.page.person_moved.connect(self._person_moved)
         self.page.view_changed.connect(self._view_changed)
@@ -644,7 +655,7 @@ class EvidenceWindow(FloatingCard):
         if ex is None:
             return
         notes, elsewhere = self.desk.notes(self.number, self.every)
-        self._room = self.page.columns() - code_column(ex)
+        self._room = self._note_room()
         self.page.set_page(ex, code_page(ex, self.dark, notes, self._room), self.dark)
         self._shade()
         self.old.setVisible(bool(elsewhere) or self.every)
@@ -661,6 +672,10 @@ class EvidenceWindow(FloatingCard):
             said.append(f"{mark} <b>{role.capitalize()}</b>: {places}")
         self.legend.setText("<br/>".join(said))
         self.legend.setVisible(bool(said))
+
+    def _note_room(self) -> int:
+        """Characters there are for a note."""
+        return self.page.columns() - code_column(self.exhibit)
 
     def _shade(self) -> None:
         self.page.shade(self.dark, self.clicked, self._hits[:2000], self._hit)
@@ -695,7 +710,7 @@ class EvidenceWindow(FloatingCard):
             rect is not None and 0 <= rect.center().y() <= room.height()
         )
         if place is not None:
-            self.back.setText(f"Back to line {place.first}")
+            self.back.setText(f"Back to {self.exhibit.words(line(place.first))}")
             self.back.adjustSize()
             spot = self.page.viewport().geometry()
             self.back.move(
@@ -758,7 +773,11 @@ class EvidenceWindow(FloatingCard):
     def _about_changed(self) -> None:
         place = self.about()
         self.comment.setEnabled(place is not None)
-        words = line(place.first).words if place and place.text else place.words if place else ""
+        ex = self.exhibit
+        if ex is None or place is None:
+            words = ""
+        else:
+            words = ex.words(line(place.first) if place.text else place)
         self.comment.setText(f"Comment on {words}..." if place else "Comment...")
         self.comment.setToolTip(
             "Saved apart from the code, on this computer"
@@ -807,7 +826,7 @@ class EvidenceWindow(FloatingCard):
         kind, about = what
         text, title = "", ""
         if kind == "new":
-            title = f"Comment on {self.exhibit.check(parse_place(about)).words}"
+            title = f"Comment on {self.exhibit.words(self.exhibit.check(parse_place(about)))}"
         else:
             found = next(p.comment for p in self.desk.placed(self.number) if p.comment.id == about)
             if kind == "edit":
@@ -858,7 +877,7 @@ class EvidenceWindow(FloatingCard):
         self.from_mark.setVisible(bool(marks))
         if marks:
             number, place = marks[-1]
-            self.from_mark.setText(f"#{number}: comment on {place.words}...")
+            self.from_mark.setText(f"#{number}: comment on {self.exhibit.words(place)}...")
 
     def _comment_mark(self) -> None:
         if marks := self.host.marks_on(self.number):
@@ -927,7 +946,7 @@ class EvidenceWindow(FloatingCard):
         """Whole lines from the file itself, not from the page."""
         place = self.about() or self.exhibit.origin.lines
         QtWidgets.QApplication.clipboard().setText(self.exhibit.code(place) + "\n")
-        self.say(f"Copied {replace(place, text='').words}.")
+        self.say(f"Copied {self.exhibit.words(replace(place, text=''))}.")
 
     def open_editor(self) -> None:
         place = self.about() or self.exhibit.origin.lines
@@ -974,7 +993,7 @@ class EvidenceWindow(FloatingCard):
         metrics = QtGui.QFontMetricsF(page.document().defaultFont())
         rect = page.line_rect(ex.origin.first) if ex is not None else None
         high = rect.height() if rect is not None else metrics.lineSpacing()
-        margin = code_column(ex) if ex is not None else 8
+        margin = self.page.column()
         edge = 2 * page.document().documentMargin()
         wide = (columns + margin) * metrics.horizontalAdvance("0") + edge
         around = self.size() - page.viewport().size()
@@ -1008,7 +1027,7 @@ class EvidenceWindow(FloatingCard):
     def _notes_fit(self) -> None:
         """The notes' lines are broken for the page's width: again when that changed."""
         ex = self.exhibit
-        if ex is not None and self.page.columns() - code_column(ex) != self._room:
+        if ex is not None and self._note_room() != self._room:
             if self.desk.notes(self.number, self.every)[0]:
                 self.refresh()
 
@@ -1048,6 +1067,7 @@ class EvidenceWindows(QtCore.QObject):
 
     prefix = PREFIX
     title = "Places in the code shown"
+    window_class = EvidenceWindow
 
     def __init__(
         self,
@@ -1089,7 +1109,7 @@ class EvidenceWindows(QtCore.QObject):
             # the page has its size only now: the place again
             QtWidgets.QApplication.sendPostedEvents(w, QtCore.QEvent.Type.LayoutRequest)
             if first:  # what is around the code is known now
-                self._stand_beside(w, w.size_for(*FIRST))
+                self._stand_beside(w, w.size_for(*w.first_size))
                 QtWidgets.QApplication.sendPostedEvents(w, QtCore.QEvent.Type.LayoutRequest)
             w.show_exhibit(exhibit, place) if place is not None else w.page.view_changed.emit()
         if self.display is not None:
@@ -1120,7 +1140,7 @@ class EvidenceWindows(QtCore.QObject):
         return self._of(self.desk.current)
 
     def _make(self) -> EvidenceWindow:
-        w = EvidenceWindow(self)
+        w = self.window_class(self)
         if self.text_font is not None:
             w.setFont(self.text_font)
         x, y, width, height = self.kept["share"]
@@ -1358,7 +1378,7 @@ class EvidenceWindows(QtCore.QObject):
         return {
             "text": ex.code(place),
             "exhibit": ex.number,
-            "place": str(place),
+            "place": ex.write(place),
             "file": ex.origin.file,
             "revision": ex.origin.revision,
         }

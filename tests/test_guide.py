@@ -256,3 +256,36 @@ def test_a_double_click_answers_one_question_only(window, display, qtbot):
     assert len(asked) == 1
     qtbot.mouseClick(second, Qt.MouseButton.LeftButton)
     assert len(asked) == 2
+
+
+def test_a_callout_that_waited_for_a_press_goes_with_the_press(window, display, qtbot):
+    later = display.guide.ask("Accept it if you agree.", "accept", until_pressed=True)
+    assert display.callout_box.isVisible()
+    qtbot.mouseClick(window.accept, Qt.MouseButton.LeftButton)
+    assert result(later) == ({"pressed": "accept"}, False)
+    for part in (display.callout_box, display.light, display.pointer):
+        assert not part.isVisible()
+    assert result(display.guide.point("show", "And here."))[0] == {"at": "show"}  # it goes on
+    assert display.callout_box.isVisible() and display.pointer.isVisible()
+
+
+def test_waiting_for_a_verdict_has_no_button(window, display):
+    later = display.guide.ask("Judge it when you are ready.", "accept", until_verdict=True)
+    assert not display.callout_box.buttons and result(later) is None
+    display.guide.verdict_given({"verdict": "approved", "subject": "x", "note": ""})
+    assert result(later)[0]["verdict"] == "approved" and not display.callout_box.isVisible()
+
+
+def test_the_talk_panel_stands_clear_of_where_the_person_answers(window, display, qtbot):
+    panel = display.talk_panel
+    panel.show()
+    panel.place()
+    home = panel.geometry()
+    frame = QtWidgets.QFrame(window)
+    keep = QtWidgets.QPushButton("Approve", frame)
+    display.stand_clear(frame, keep)
+    frame.setGeometry(home)
+    frame.show()
+    qtbot.waitUntil(lambda: not panel.geometry().intersects(frame.geometry()))
+    frame.hide()
+    qtbot.waitUntil(lambda: panel.geometry() == home)

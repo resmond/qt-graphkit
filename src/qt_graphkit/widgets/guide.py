@@ -317,6 +317,20 @@ def _breakable(doc: QtGui.QTextDocument) -> None:
         cursor.insertText(BREAK)
 
 
+class _Stirs(QtCore.QObject):
+    """Says when a widget came, went, moved or has another size."""
+
+    def __init__(self, parent: QtCore.QObject, say: Callable[[], None]) -> None:
+        super().__init__(parent)
+        self.say = say
+
+    def eventFilter(self, _obj, event) -> bool:  # noqa: N802 - Qt override
+        types = QtCore.QEvent.Type
+        if event.type() in (types.Move, types.Resize, types.Show, types.Hide):
+            self.say()
+        return False
+
+
 class Callout(_Part):
     """What the agent says (Markdown), beside what it points at, with the question it asks and the
     answers it offers. ``more`` reads the rest aloud, while there is one (``offer_more``). A choice
@@ -410,7 +424,8 @@ class Callout(_Part):
         return True
 
     def settle(self, said: str) -> None:
-        """The question is answered: its controls go, the text stays until the next step."""
+        """The question is answered: its controls go, the text stays until the next step. With
+        nothing ``said`` (a press, a verdict) it all goes: what it spoke about is done."""
         self.answer = None
         self.reply.hide()
         _clear(self.row)
@@ -418,6 +433,8 @@ class Callout(_Part):
         self.said.setText(f"You: {said}")
         self.said.setVisible(bool(said))
         self._fit()
+        if not said:
+            self.hide()
 
     def _fit(self) -> None:
         self.ensurePolished()
@@ -557,6 +574,8 @@ class GuideDisplay(QtCore.QObject):
         self._aside.setSingleShot(True)
         self._aside.setInterval(SETTLE_MS)
         self._aside.timeout.connect(self._step_aside)
+        self._clear: list[tuple[QtWidgets.QWidget, QtWidgets.QWidget]] = []
+        self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self._space = False  # the key is down, and went to the rest of a callout
@@ -607,6 +626,13 @@ class GuideDisplay(QtCore.QObject):
         places.display = self
         places.moved.connect(self._keep_up)
         places.stands.connect(self._aside.start)
+
+    def stand_clear(self, frame: QtWidgets.QWidget, keep: QtWidgets.QWidget) -> None:
+        """The talk panel covers nothing of ``frame`` if it can, and never ``keep`` in it (where
+        the person answers) while there is any other place."""
+        self._clear.append((frame, keep))
+        for widget in (frame, keep):
+            widget.installEventFilter(self._stirs)
 
     def _pages(self, name: str) -> Places | None:
         return next((p for p in self._places if name.startswith(p.prefix)), None)
@@ -884,7 +910,12 @@ class GuideDisplay(QtCore.QObject):
 
     def settle(self, said: str) -> None:
         self.callout_box.settle(said)
-        self._place_callout()
+        if said:
+            self._place_callout()
+            return
+        self._at = self._beside = None  # it is done: nothing points at it any more
+        self.light.hide()
+        self.pointer.hide()
 
     def watch(self, name: str, pressed: Callable[[], None]) -> Callable[[], None]:
         """``pressed()`` when the person presses the target (the agent cannot meanwhile)."""
@@ -1091,6 +1122,11 @@ class GuideDisplay(QtCore.QObject):
             panels, buttons = places.stand()
             frames += map(plain, panels)
             keep += map(plain, buttons)
+        for pair in self._clear:
+            for widget, some in zip(pair, (frames, keep), strict=True):
+                if widget.isVisible() and widget.window() is self.window.window():
+                    at = widget.mapTo(self.window, QtCore.QPoint(0, 0))
+                    some.append(plain(QtCore.QRect(at, widget.size())))
         if not frames:
             return home.topLeft()
         others = [

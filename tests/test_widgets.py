@@ -558,3 +558,21 @@ def test_what_is_fitted_stays_beside_a_tall_card(qtbot):
         assert w.node_rect("n0").left() >= left
     card.resize(1000, 700)
     assert w.card_sides() == (0, 0)  # too little would be left: the card covers some
+
+
+@pytest.mark.parametrize("mode", ["docked", "floating"])
+def test_the_property_panel_is_held_back_and_comes_again(widget, qtbot, mode):
+    widget.resize(900, 600)
+    widget.show()
+    widget.set_properties_mode(mode)
+    widget.load(["hub"], depth=0)
+    widget.select(["hub"])
+    part = widget.properties_box if mode == "docked" else widget.properties_card
+    assert part.isVisible()
+    widget.hold_properties(True)
+    assert not part.isVisible()
+    widget.select([])
+    widget.select(["hub"])
+    assert not part.isVisible()  # a selection does not bring it while something needs the room
+    widget.hold_properties(False)
+    assert part.isVisible()

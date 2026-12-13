@@ -120,6 +120,7 @@ class GraphWidget(QtWidgets.QWidget):
         # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
         self.status = MessageBubble(view, "no source", host=self)
         self.properties_mode = "docked"
+        self._held = False
         # buttons down the top right edge that show a host's panels (D28)
         self.panel_buttons = ButtonColumn(view, host=self)
         # choices along the bottom edge that a host offers (a journey's guesses; D29)
@@ -412,13 +413,18 @@ class GraphWidget(QtWidgets.QWidget):
             self.properties_box.hide()
         else:
             self._box_layout.addWidget(self.properties, 1)
-            self.properties_box.show()
             self.properties_card.hide()
         changed = mode != self.properties_mode
         self.properties_mode = mode
         self._fit_card()
         if changed:
             self.properties_mode_changed.emit(mode)
+
+    def hold_properties(self, on: bool) -> None:
+        """Keep the property panel away while something else needs its room (code, a change);
+        afterwards it is as the selection and the mode say."""
+        self._held = on
+        self._fit_card()
 
     def add_card(self, title: str, **options) -> FloatingCard:
         """A card over the view (``FloatingCard`` options: anchor, size, dock_icon, dock_tip,
@@ -495,9 +501,10 @@ class GraphWidget(QtWidgets.QWidget):
 
     def _fit_card(self) -> None:
         card = self.properties_card
+        self.properties_box.setVisible(self.properties_mode == "docked" and not self._held)
         if self.properties_mode != "floating":
             return
-        if self.properties.node is None:
+        if self.properties.node is None or self._held:
             card.hide()
             return
         table = self.properties

@@ -15,6 +15,7 @@ proposal to try, not a decision. What each widget can do is in `rendered-pages.m
 | What comes back | asked for with `exhibit_look`, not sent: an agent that asks gets the state as of now |
 | Comments | as below, one file of events for each commented file; moved or detached, never guessed |
 | Modes | *Comment* only, for every exhibit. The others wait for an editor |
+| Proposed change | `graphkit_core.exhibit.change*` and `graphkit_core.review`, drawn by `qt_graphkit.widgets.change`; judged in qt-graphkit-app's Review panel (D45, provisional) |
 | Guided review | in qt-graphkit-app's Lenses panel: claim and its rule, code, doubt with similar earlier verdicts, verdict |
 
 - **Numbers help in conversation.** An exhibit keeps its number while the app runs, also when it is closed and
@@ -28,6 +29,13 @@ proposal to try, not a decision. What each widget can do is in `rendered-pages.m
 - **A claim needs its rule, and the person their own memory.** The first real review accepted a kind
   of claim that had been rejected twice. The rule is now on the page, and verdicts on similar
   claims come before the decision, not after it (D44).
+- **A change is code too.** A diff is drawn as one flat list of rows, so clicking, commenting, finding
+  and pointing work as they do for code. People see a file, a side and a line, never a row (D45).
+- **One colour, one meaning.** Red and green mean removed and added. Evidence and doubt are a bar in
+  the margin and a word, so that they can stand on a changed line; what the person clicked is
+  outlined. Even the code's own colours avoid red and green there.
+- **The change is first seen with nobody's opinion in it.** Evidence and doubt are marked from their own
+  steps on.
 - **An answer that says "nothing" needs no evidence line.** Counting that as missing evidence would
   have raised doubt about right answers.
 
@@ -62,7 +70,7 @@ and go there were run on PySide6 6.11.3, hidden, with simulated events.
 | Vector drawing (SVG) | `QSvgRenderer` in a `QGraphicsView` | an element by its `id`, rectangle | id to place tested; click to id needs our own search through the boxes |
 | Graph | the graph view we have | node, edge | exists: the guide already points at nodes |
 | Document (work item, note, rendered Markdown) | rendered page | heading, paragraph, quoted text | as code |
-| Comparison (before and after) | two rendered pages scrolled together | line on either side | not tried |
+| Comparison (before and after) | rendered page, one column | line on either side, word, file | built for a proposed change (provisional); side by side not tried |
 | PDF | `QtPdf`, in PySide6-Addons | page, rectangle | not tried; a larger install |
 | 3D model | the host's own (FreeCAD) | face, edge, vertex | not tried; the host must do it |
 | Sound, recorded voice, a trail | a time line | a moment, a span | not tried |
@@ -80,6 +88,7 @@ A place is an exhibit and an address in it. Use what standards say where they fi
 | `cell=4,1-6,2`, `row=5-7`, `col=2` | cells, counted from 1 | RFC 7111 |
 | `xywh=160,120,320,240` | a rectangle in pixels | W3C Media Fragments |
 | `id=pocket` | a named element of a drawing | SVG |
+| `src/a.h;new=49`, `src/a.h;old=49-50` | lines of a file after and before a change; the path alone is the file | ours |
 | `node=...` | a node of a graph | ours |
 
 ### What an agent (or a script) can do
