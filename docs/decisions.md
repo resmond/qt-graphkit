@@ -1258,7 +1258,7 @@ text is shown as written, and pictures and links become their words, so nothing 
 `graphkit_core.talk`; the panel is `qt_graphkit.widgets.talk`; Selecting is in
 `qt_graphkit.widgets.marks`.
 
-**Not yet.** A recogniser (which one is undecided); Selecting in windows of their own (a detached
+**Not yet.** A recogniser (which one is undecided; a first one: D51); Selecting in windows of their own (a detached
 panel, a dialog). The plans for both directions are in `plan.md` ("Text to speech", "Speech to
 text"), and thoughts on where voice makes sense in `voice-notes.md`.
 
@@ -1617,3 +1617,31 @@ ways to learn for one and the same act.
 
 **Not yet.** The presenter's window (D49) shows no finding. Every finding starts at its introduction, which may be
 one press too many when judging a long list: to be seen in use.
+
+## D51. The capture window: the person's words wait in a line for Go (provisional) — 2026-12-13
+
+**Context.** Listening (D40) had its rules and no recogniser. Speech is heard wrong now and then, and people stop in the
+middle of a sentence. So nothing heard should act before the person has seen it.
+
+**Decision.** A first, simple version, to be changed by using it.
+1. **One line low in the window,** half as wide as it (480 to 900 px), with microphone and discard on the left and
+   Go on the right. It is there while the app listens or the line holds words. The guide's callouts stand above it; it
+   stands above the talk panel while that is open.
+2. **The words appear while one speaks.** A word is settled when two looks in a row at the same sound agree on it,
+   or after a pause. The others are fainter. The last word of a look is held back, as it may be cut in half.
+3. **It is an ordinary text field.** What the person edits is never overwritten; words heard later come at the end.
+   Enter is Go, Escape discards and asks nothing.
+4. **Nothing leaves the line without Go.** A pause only settles words. Go waits for what was already said, for three
+   seconds at most, then answers the guide's question if that expects words, and else copies the line.
+5. **The recogniser is a command and a server:** a recorder that writes plain sound, and a server with the Wyoming
+   protocol, which gets the stretch so far again and again. Stretches are cut at pauses by loudness; silence is not sent,
+   because a recogniser invents words in it.
+6. **The app does not hear itself:** nothing is heard while it speaks, and it does not speak while the person does
+   (D40).
+7. **Each Go is logged** on this computer: what was heard, what was sent, when. Text only; no sound is kept.
+8. **The buttons are the person's.** An agent can point at them and press none.
+
+**Where it lives.** `graphkit_core.talk` (`hearing`, `capture`), `qt_graphkit.widgets.capture`.
+
+**Not yet.** Other readings of a word, names the recogniser should know, spoken commands, a choice of microphone in the
+app, a line over other programs.

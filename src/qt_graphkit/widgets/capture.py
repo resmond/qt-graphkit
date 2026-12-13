@@ -14,7 +14,7 @@ from graphkit_core.talk.capture import EMPTY, Capture
 from graphkit_core.talk.controls import LISTENING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.overlays import window_room
+from qt_graphkit.widgets.overlays import CAPTURE, window_room
 
 MARGIN = 12  # px above the status bar
 SHARE, NARROWEST, WIDEST = 0.5, 480, 900  # of the window's width; px
@@ -160,12 +160,15 @@ class _Field(QtWidgets.QTextEdit):
 
 
 class CaptureBar(QtWidgets.QFrame):
+    stood = Signal()  # it came, went or has another place
+
     def __init__(self, window: QtWidgets.QWidget, capture: Capture) -> None:
         super().__init__(window)
         self.capture = capture
         self._mine = False  # the change of the field is not the person's
         self._look: tuple = ()
-        self.setObjectName("capture")
+        self._under: QtWidgets.QWidget | None = None
+        self.setObjectName(CAPTURE)
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.setAutoFillBackground(True)
         self.microphone = self._button("The microphone, on or off")
@@ -241,6 +244,7 @@ class CaptureBar(QtWidgets.QFrame):
                 self.place()
                 self.raise_()
                 self.field.show_end()
+            self.stood.emit()
 
     def _restyle(self) -> None:
         pal = self.palette()
@@ -297,18 +301,36 @@ class CaptureBar(QtWidgets.QFrame):
             QtCore.QTimer.singleShot(0, self, self.refresh)  # not while Qt applies it
 
     # ---- where it is ---------------------------------------------------------------------------
+    def stand_above(self, panel: QtWidgets.QWidget) -> None:
+        """While ``panel`` is where this would stand (the open talk panel), stand above it."""
+        self._under = panel
+        panel.installEventFilter(self)
+
     def place(self) -> None:
         room = window_room(self.parentWidget())
         wide = min(max(round(room.width() * SHARE), NARROWEST), WIDEST, room.width() - 2 * MARGIN)
         self.layout().activate()
-        self.resize(wide, self.sizeHint().height())
-        self.move(
-            room.left() + (room.width() - wide) // 2, room.bottom() + 1 - MARGIN - self.height()
-        )
+        high = self.sizeHint().height()
+        left = room.left() + (room.width() - wide) // 2
+        at = QtCore.QRect(left, room.bottom() + 1 - MARGIN - high, wide, high)
+        under = self._under
+        if under is not None and under.isVisible() and under.geometry().intersects(at):
+            at.moveBottom(max(under.y() - MARGIN, room.top() + high))
+        if at != self.geometry():
+            self.setGeometry(at)
+            if self.isVisible():
+                self.stood.emit()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         if obj is self.parentWidget() and event.type() == QtCore.QEvent.Type.Resize:
             QtCore.QTimer.singleShot(0, self, self.place)  # once the status bar has moved
+        elif obj is self._under and event.type() in (
+            QtCore.QEvent.Type.Show,
+            QtCore.QEvent.Type.Hide,
+            QtCore.QEvent.Type.Move,
+            QtCore.QEvent.Type.Resize,
+        ):
+            QtCore.QTimer.singleShot(0, self, self.place)
         return False
 
 

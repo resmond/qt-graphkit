@@ -154,6 +154,9 @@ When a new term is agreed, add it here.
 | **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |
 | **Speaking** | The app reads an agent's callouts aloud. From the app's side, as are the next two. | TTS, reading mode | D40 |
 | **Listening** | The app hears the person. Chosen is not hearing: what it does now is its activity. | recording, voice input | D40 |
+| **capture window** | The line low in the window where what the person said waits for Go. Provisional. | dictation box, input box | D51 |
+| **settled** (of a word heard) | It does not change any more by itself: two looks at the sound agree, or its stretch has ended. Provisional. | final, committed | D51 |
+| **stretch** | What is said between two pauses. Provisional. | utterance, segment | D51 |
 | **Selecting** | The person's plain clicks mark things instead of working them. | pick mode; selection (a node's) | D40 |
 | **off, on, once** | The choices for each of the three. **Once**: one callout, one remark or one click, then off. | single, one-shot | D40 |
 | **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |

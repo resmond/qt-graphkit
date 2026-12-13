@@ -32,6 +32,7 @@ from collections.abc import Callable
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
+CAPTURE = "capture"  # the capture window's object name
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
 MESSAGE_WIDTH = 0.6  # of the view's width, at most
@@ -52,6 +53,15 @@ def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
         for bar in window.findChildren(QtWidgets.QStatusBar, "", find):
             if bar.isVisibleTo(window) and bar.y() > rect.top():
                 rect.setBottom(min(rect.bottom(), bar.y() - 1))
+    return rect
+
+
+def room_above(window: QtWidgets.QWidget) -> QtCore.QRect:
+    """``window_room`` without the strip of the capture window, while that is there (D51)."""
+    rect = window_room(window)
+    bar = window.findChild(QtWidgets.QFrame, CAPTURE, Qt.FindChildOption.FindDirectChildrenOnly)
+    if bar is not None and bar.isVisible():
+        rect.setBottom(min(rect.bottom(), bar.y() - 1))
     return rect
 
 

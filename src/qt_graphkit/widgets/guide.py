@@ -44,7 +44,7 @@ from graphkit_core.talk import STOP_READING
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.marks import MarkLayer
-from qt_graphkit.widgets.overlays import FloatingCard, window_room
+from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
@@ -1198,7 +1198,7 @@ class GuideDisplay(QtCore.QObject):
         helped. Without a target: in the middle of the window, below its centre."""
         box, window = self.callout_box, self.window
         w, h = box.width(), box.height()
-        room = window_room(window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        room = room_above(window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         rect = self._rect(self._beside) if self._beside is not None else None
         if rect is None:
             if self._beside is None:
@@ -1394,7 +1394,7 @@ class GuideDisplay(QtCore.QObject):
             and not self.talk_panel.isAncestorOf(e.widget)
             and (r := self._rect(e.name)) is not None
         ]
-        room = plain(window_room(self.window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN))
+        room = plain(room_above(self.window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN))
         at = clear_place(room, plain(home), keep, frames, others)
         return QtCore.QPoint(at.x, at.y)
 
