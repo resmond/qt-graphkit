@@ -444,3 +444,22 @@ def test_a_page_alone_never_follows_a_link_out_of_the_text(qtbot):
     page.anchorClicked.emit(QtCore.QUrl("https://example.org/"))
     page.anchorClicked.emit(QtCore.QUrl("ev:line:12"))
     assert [e.id for e in seen] == ["12"] and not page.openLinks()
+
+
+def test_a_window_stands_beside_the_panel_until_the_person_places_it(window):
+    panel = QtCore.QRect(0, 30, 420, 700)
+    window.ev.beside = lambda: panel
+    seen = []
+    window.ev.shown.connect(seen.append)
+    window.desk.show(exhibit())
+    w = window.ev.current()
+    assert seen[0].number == 1 and not w.geometry().intersects(panel)
+    assert w.width() == 600  # no wider than it would be anywhere
+    w.close_button.click()
+    panel = QtCore.QRect(800, 30, 400, 700)  # now on the right
+    window.desk.show(exhibit())
+    assert not w.geometry().intersects(panel) and w.x() >= 0
+    w.close_button.click()
+    w.move_to(QtCore.QPoint(300, 40), moved=True)  # the person's place wins
+    window.desk.show(exhibit())
+    assert w.geometry().intersects(panel) and abs(w.x() - 300) < 3

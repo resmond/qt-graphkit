@@ -51,6 +51,7 @@ from qt_graphkit.widgets.overlays import FloatingCard
 AT = 0.4  # of the page's height: where a line that is gone to stands
 DWELL_MS = 600  # the mouse has to stay on a line this long to rest there
 ZOOM = (0.6, 3.0)
+GAP = 12  # pixels between a window and what it stands beside
 PLACE = (0.02, 0.12, 0.5, 0.68)  # x, y, width, height at first, as shares of the window
 FOUND = ("#ffb454", "#8a5a00")  # the word found now, on a light and a dark page
 CLICKED = ("#e4e7eb", "#34373f")
@@ -1016,6 +1017,7 @@ class EvidenceWindows(QtCore.QObject):
     """The desk's windows over a host's main window, and its places for the guided display."""
 
     line_clicked = Signal(int, int)  # exhibit, line
+    shown = Signal(object)  # an exhibit, now in front of the person
     remembered = Signal(object)  # the place, size and zoom the person gave a window
     moved = Signal()  # a page scrolled: what is drawn over a line goes with it
 
@@ -1037,6 +1039,10 @@ class EvidenceWindows(QtCore.QObject):
         self.windows: list[EvidenceWindow] = []
         self.sharing = False  # where the mouse rests: the person's switch, off at every start
         self.kept = {"share": PLACE, "zoom": 1.0}
+        # what a window stands beside until the person has placed one (in the host window), so
+        # that the code does not cover the panel it was opened from
+        self.beside: Callable[[], QtCore.QRect | None] = lambda: None
+        self._by_person = False
         self.display = None  # the GuideDisplay, once it knows these places
         self.text_font: QtGui.QFont | None = None
         desk.windows = self
@@ -1048,6 +1054,8 @@ class EvidenceWindows(QtCore.QObject):
         if was and was != exhibit.number:
             self.desk.closed(was)
             w.cancel_comment()
+        if w.isHidden() and not self._by_person:
+            self._stand_beside(w)
         w.show_exhibit(exhibit, place)
         w.show()
         w.raise_()
@@ -1057,6 +1065,7 @@ class EvidenceWindows(QtCore.QObject):
             w.show_exhibit(exhibit, place) if place is not None else w.page.view_changed.emit()
         if self.display is not None:
             self.display.raise_parts()
+        self.shown.emit(exhibit)
 
     def changed(self, number: int) -> None:
         if (w := self._of(number)) is not None:
@@ -1095,14 +1104,28 @@ class EvidenceWindows(QtCore.QObject):
         self.windows.append(w)
         return w
 
+    def _stand_beside(self, w: EvidenceWindow) -> None:
+        """On the wider side of ``beside``, when there is room for a window there."""
+        rect, room = self.beside(), self.window.rect()
+        if rect is None or any(not o.isHidden() for o in self.windows):
+            return
+        left, right = rect.left() - 2 * GAP, room.right() - rect.right() - 2 * GAP
+        width = min(round(room.width() * PLACE[2]), max(left, right))
+        if width < w.minimumWidth():
+            return
+        x = rect.right() + GAP if right >= left else rect.left() - GAP - width
+        free = max(room.width() - width, 1)
+        w.set_geometry_share(x / free, PLACE[1], width / room.width(), PLACE[3])
+
     def _placed(self, w: EvidenceWindow) -> None:
+        self._by_person = True
         self.kept = {"share": (*w.at, *(w.size_share or PLACE[2:])), "zoom": w.zoom}
         self.remembered.emit(dict(self.kept))
 
     def restore(self, share=None, zoom=None) -> None:
         """The place, size and zoom of the next window, as ``remembered`` gave them."""
         if share is not None:
-            self.kept["share"] = tuple(share)
+            self.kept["share"], self._by_person = tuple(share), True
         if zoom is not None:
             self.kept["zoom"] = zoom
 
