@@ -1,7 +1,9 @@
 """Embeddable widgets: ``GraphWidget`` (scene, property panel, status) and ``PropertyPanel``, a
-``BackstageWindow`` (D32), and ``GuideDisplay`` (guided display: an agent points and explains)."""
+``BackstageWindow`` (D32), ``EvidenceWindows`` (code to look at, point at and comment on, D41) and
+``GuideDisplay`` (guided display: an agent points and explains)."""
 
 from qt_graphkit.widgets.backstage import BackstageWindow
+from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.property_panel import PropertyPanel
@@ -11,6 +13,8 @@ __all__ = [
     "PropertyPanel",
     "BackstageWindow",
     "GuideDisplay",
+    "EvidenceWindow",
+    "EvidenceWindows",
     "describe_expansion",
     "describe_load",
 ]

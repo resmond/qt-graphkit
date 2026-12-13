@@ -37,9 +37,10 @@ MESSAGE_WIDTH = 0.6  # of the view's width, at most
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
-def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QAbstractScrollArea) -> QtCore.QRect:
-    """The view's viewport, in the overlay's parent's coordinates."""
-    vp = view.viewport()
+def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QWidget) -> QtCore.QRect:
+    """The view's viewport (all of a view that has none), in the overlay's parent's
+    coordinates."""
+    vp = view.viewport() if isinstance(view, QtWidgets.QAbstractScrollArea) else view
     parent = overlay.parentWidget()
     if parent is vp or parent is None:
         origin = QtCore.QPoint(0, 0)

@@ -301,6 +301,9 @@ class MarkLayer(QtCore.QObject):
         w = self.window.childAt(pos) or self.window
         if whole:
             return self._around(w)
+        for places in self.display._places:
+            if (name := places.at(w, w.mapFrom(self.window, pos))) is not None:
+                return name
         graph = self.display._graph
         if graph is not None and w is graph.sync.node_graph.viewer().viewport():
             at = w.mapFrom(self.window, pos)
@@ -386,10 +389,13 @@ class MarkLayer(QtCore.QObject):
             if t is None:
                 return out | {"gone": True}
             out["kind"] = t.kind
+            pages = self.display._pages(name)
+            if pages is not None:
+                out |= pages.facts(name)
             entry = self.display._entries.get(name) or self.display._lists.get(name.split(":")[0])
             if t.kind == "row":
                 out["text"] = t.title
-            w = entry.widget if entry is not None else None
+            w = pages.widget(name) if pages else entry.widget if entry is not None else None
         rect = self.display._rect(name)
         if rect is None:
             out["visible"] = False
@@ -423,6 +429,8 @@ class MarkLayer(QtCore.QObject):
         else:
             self._follow.stop()
         self._place()
+        for places in self.display._places:
+            places.marks_changed()
 
     def _place(self) -> None:
         for m in self.marks:
@@ -464,7 +472,8 @@ def text_of(w: QtWidgets.QWidget) -> str:
         return w.toPlainText()
     if isinstance(w, QtWidgets.QLabel):
         if w.textFormat() == Qt.TextFormat.RichText:
-            return QtGui.QTextDocumentFragment.fromHtml(w.text()).toPlainText()
+            plain = QtGui.QTextDocumentFragment.fromHtml(w.text()).toPlainText()
+            return plain.replace("\u200b", "")  # where a callout's long words may break
         return w.text()
     return ""
 

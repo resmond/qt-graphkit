@@ -11,9 +11,13 @@ registers what can be pointed at:
     display.add_list("lenses.members", "Members", pane.members, safe=True)
     display.add_nodes(graph_widget)
 
+    display.add_places(evidence_windows)                            # lines of the code shown
+
 ``safe`` says that pressing it only changes what is shown; left out, only the person may press.
 A list's rows are targets too (``lenses.members:<row>``), and so are the shown nodes
-(``node:<id>``).
+(``node:<id>``), and the places of a host's pages (``code:lines=1758``; ``Places``), which the
+guide scrolls to by itself. At such a place the pointer stands in the page's margin and points
+right, so it covers no code.
 
 The parts are small child widgets of the window, so they cover its docks and cards alike. The
 pointer and the light let every click through. ``talk_panel`` (``widgets.talk``, D40) has the
@@ -24,9 +28,11 @@ dialog) cannot be pointed at.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
 
@@ -39,6 +45,9 @@ MARGIN = 10  # px between the guide's parts, and to the window's edge
 GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
+CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
+LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
+BREAK = "\u200b"  # takes no room; a line may break there
 _MODIFIERS = (
     Qt.Key.Key_Control,
     Qt.Key.Key_Shift,
@@ -65,6 +74,30 @@ def png_bytes(image: QtGui.QImage, max_side: int) -> bytes:
     return bytes(buf.data())
 
 
+class Places(Protocol):
+    """Places on a host's pages, as targets: names that begin with ``prefix`` (a page of code's
+    lines: ``widgets.evidence``). Rectangles are in the window's coordinates."""
+
+    prefix: str
+    moved: QtCore.Signal  # a page scrolled
+
+    def targets(self, limit: int) -> list[Target]: ...
+    def summary(self) -> Target | None: ...  # the one that stands for all of them
+    def target(self, name: str) -> Target | None: ...
+    def widget(self, name: str) -> QtWidgets.QWidget | None: ...
+    def rect(self, name: str, clamp: bool = False) -> QtCore.QRect | None: ...
+    def tip(self, name: str, rect: QtCore.QRect) -> QtCore.QPoint: ...
+    def frame(self, name: str) -> QtCore.QRect | None: ...  # the page's panel
+    def keep_clear(self, name: str) -> list[QtCore.QRect]: ...  # what no callout should cover
+    def bring(self, name: str, ms: int) -> None: ...  # scroll there
+    def halt(self) -> None: ...
+    def at(self, widget: QtWidgets.QWidget, pos: QtCore.QPoint) -> str | None: ...
+    def facts(self, name: str) -> dict: ...
+    def watch(self, name: str, pressed: Callable[[], None]) -> Callable[[], None]: ...
+    def marks_changed(self) -> None: ...
+    def own(self, obj: QtWidgets.QWidget) -> bool: ...  # a click there keeps the guide going
+
+
 class _Through(QtWidgets.QWidget):
     """Something drawn over the window that never takes a click."""
 
@@ -77,31 +110,52 @@ class _Through(QtWidgets.QWidget):
 
 
 class Pointer(_Through):
-    """The agent's pointer: an arrow whose tip is at ``tip()``."""
+    """The agent's pointer: an arrow whose tip is at ``tip()``. ``sideways``: it points right,
+    from the margin of a page, beside a line."""
 
     EDGE = 3  # px around the arrow, for its outline
     SHAPE = ((0, 0), (0, 25), (6, 19), (11, 29), (15, 27), (11, 18), (19, 18))
+    RIGHT = ((24, 9), (13, 0), (13, 5), (0, 5), (0, 13), (13, 13), (13, 18))
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.setObjectName("guide-pointer")
-        self.resize(19 + 2 * self.EDGE, 29 + 2 * self.EDGE)
+        self.sideways = False
+        self._fit()
+
+    def _fit(self) -> None:
+        shape = self.RIGHT if self.sideways else self.SHAPE
+        width, height = (max(p[i] for p in shape) + 2 * self.EDGE for i in (0, 1))
+        self.resize(width, height)
+
+    def _tip(self) -> QtCore.QPoint:
+        x, y = (self.RIGHT if self.sideways else self.SHAPE)[0]
+        return QtCore.QPoint(x + self.EDGE, y + self.EDGE)
 
     def tip(self) -> QtCore.QPoint:
-        return self.pos() + QtCore.QPoint(self.EDGE, self.EDGE)
+        return self.pos() + self._tip()
 
     def move_tip(self, at: QtCore.QPoint) -> None:
-        self.move(at - QtCore.QPoint(self.EDGE, self.EDGE))
+        self.move(at - self._tip())
+
+    def turn(self, sideways: bool) -> None:
+        if sideways != self.sideways:
+            at = self.tip()
+            self.sideways = sideways
+            self._fit()
+            self.move_tip(at)
+            self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         p.translate(self.EDGE, self.EDGE)
+        shape = self.RIGHT if self.sideways else self.SHAPE
         pen = QtGui.QPen(QtGui.QColor("white"), 2)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         p.setPen(pen)
         p.setBrush(QtGui.QColor(ACCENT))
-        p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in self.SHAPE]))
+        p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in shape]))
         p.end()
 
 
@@ -199,9 +253,41 @@ def markdown_html(text: str, font: QtGui.QFont) -> tuple[str, int]:
             ):
                 plain.clearProperty(prop)
             cursor.setCharFormat(plain)
+    _breakable(doc)
     html = doc.toHtml()
     doc.setTextWidth(-1)
     return html, round(doc.idealWidth() - 2 * doc.documentMargin())
+
+
+def _breakable(doc: QtGui.QTextDocument) -> None:
+    """Let every line of ``doc`` be wrapped: a block of code too, and a word longer than
+    ``LONG_WORD`` after its punctuation, or anywhere if it has none."""
+    whole = QtGui.QTextBlockFormat()
+    whole.setNonBreakableLines(False)
+    block, breaks = doc.begin(), []
+    while block.isValid():
+        QtGui.QTextCursor(block).mergeBlockFormat(whole)
+        text, run = block.text(), 0  # UTF-16 is near enough: a break is only an offer
+        if text.isascii():  # in other text a position may not be a character's
+            word = 0
+            for i, c in enumerate(text):
+                if c.isspace():
+                    word = run = 0
+                    continue
+                word, run = word + 1, run + 1
+                ahead = len(text[i + 1 :].split(None, 1)[0]) if text[i + 1 : i + 2].strip() else 0
+                if (
+                    word + ahead > LONG_WORD
+                    and ahead
+                    and ((run >= 4 and c in "_(),.:;/\\<>=-+&|") or run >= LONG_WORD)
+                ):
+                    breaks.append(block.position() + i + 1)
+                    run = 0
+        block = block.next()
+    cursor = QtGui.QTextCursor(doc)
+    for at in reversed(breaks):
+        cursor.setPosition(at)
+        cursor.insertText(BREAK)
 
 
 class Callout(_Part):
@@ -275,7 +361,11 @@ class Callout(_Part):
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         em = self.fontMetrics().horizontalAdvance("M")
-        width = min(CALLOUT_WIDTH * em, self.parentWidget().width() - 2 * MARGIN)
+        # code is easier to read on one line: the callout is wider for a long piece of it
+        pieces = re.findall(r"`([^`\n]+)`", self.markdown)
+        code = max((self.fontMetrics().horizontalAdvance(p) for p in pieces), default=0) * 1.2
+        widest = min(max(CALLOUT_WIDTH * em, round(code) + 7 * em), CALLOUT_WIDEST * em)
+        width = min(widest, self.parentWidget().width() - 2 * MARGIN)
         sides = self.box.contentsMargins()
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
         said = self.fontMetrics().horizontalAdvance(self.said.text())
@@ -353,6 +443,7 @@ class GuideDisplay(QtCore.QObject):
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         self._graph = None
+        self._places: list[Places] = []
         self.light = Light(window)
         self.callout_box = Callout(window)
         self.marker_bar = Marker(window)
@@ -409,6 +500,15 @@ class GuideDisplay(QtCore.QObject):
         """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it."""
         self._graph = graph
 
+    def add_places(self, places: Places) -> None:
+        """The places of a host's pages: every name that begins with their ``prefix``."""
+        self._places.append(places)
+        places.display = self
+        places.moved.connect(self._keep_up)
+
+    def _pages(self, name: str) -> Places | None:
+        return next((p for p in self._places if name.startswith(p.prefix)), None)
+
     def _row(self, name: str) -> tuple[_Entry, QtWidgets.QListWidgetItem] | None:
         head, sep, text = name.partition(":")
         entry = self._lists.get(head) if sep else None
@@ -438,6 +538,13 @@ class GuideDisplay(QtCore.QObject):
             found.append(
                 Target("node:", "The shown nodes", "nodes", note=f"{n} nodes: within 'node:'")
             )
+        for places in self._places:
+            if within.startswith(places.prefix):
+                found += [t for t in places.targets(limit) if t.name.startswith(within)]
+                if not found and (t := self.target(within)) is not None:
+                    found.append(t)  # a place by its full name
+            elif places.prefix.startswith(within) and (t := places.summary()) is not None:
+                found.append(t)
         return found[:limit]
 
     def _some(self, names: Iterable[str], within: str, limit: int) -> list[Target]:
@@ -478,6 +585,12 @@ class GuideDisplay(QtCore.QObject):
         if (meant := self._meant(name)) != name:
             t = self.target(meant)
             return None if t is None else replace(t, name=name)
+        if (pages := self._pages(name)) is not None:
+            t = pages.target(name)
+            if t is None:
+                return None
+            on, note = self._on_screen(pages.widget(name))
+            return replace(t, visible=on, note=note)
         if (spot := self.mark_layer.spots.get(name)) is not None:
             on = self._rect(name) is not None
             return Target(name, spot.title, spot.kind, visible=on)
@@ -522,6 +635,10 @@ class GuideDisplay(QtCore.QObject):
     def _rect(self, name: str) -> QtCore.QRect | None:
         """Where a target is now, in the window's coordinates (None: not on the screen)."""
         name = self._meant(name)
+        if (pages := self._pages(name)) is not None:
+            page = pages.widget(name)
+            on = page is not None and self._on_screen(page)[0]
+            return pages.rect(name, clamp=self._arrived is not None) if on else None
         if (spot := self.mark_layer.spots.get(name)) is not None:
             return self.mark_layer.rect_of(spot)
         if name.startswith("node:") and self._graph is not None:
@@ -546,10 +663,12 @@ class GuideDisplay(QtCore.QObject):
         w = entry.widget
         return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
 
-    @staticmethod
-    def _spot(rect: QtCore.QRect) -> QtCore.QPoint:
+    def _spot(self, rect: QtCore.QRect, name: str | None = None) -> QtCore.QPoint:
         """Where in a target the pointer's tip goes: the middle of a button; toward the end of
-        a wide row, so its text stays readable; near the top of something tall."""
+        a wide row, so its text stays readable; near the top of something tall; in the margin
+        beside a line of a page."""
+        if name is not None and (pages := self._pages(self._meant(name))) is not None:
+            return pages.tip(self._meant(name), rect)
         x = rect.left() + rect.width() * (0.5 if rect.width() < 160 else 0.75)
         y = rect.center().y() if rect.height() < 90 else rect.top() + 45
         return QtCore.QPoint(round(x), round(y))
@@ -562,7 +681,12 @@ class GuideDisplay(QtCore.QObject):
         self._beside = None
         if (row := self._row(name)) is not None:
             row[0].widget.scrollToItem(row[1])
+        pages = self._pages(name)
+        self.pointer.turn(pages is not None)
         self._at, self._arrived = name, arrived
+        if pages is not None:  # the page scrolls while the pointer is on its way
+            still = self.glide_ms <= 0 or not self.window.isVisible()
+            pages.bring(name, 0 if still else round(self.glide_ms * 0.9))
         self.light.hide()
         if not self.pointer.isVisible():
             self.pointer.move_tip(self.window.rect().center())
@@ -582,12 +706,14 @@ class GuideDisplay(QtCore.QObject):
     def halt(self) -> None:
         self._arrived = None
         self._glide.stop()
+        for places in self._places:
+            places.halt()
 
     def _glided(self, share) -> None:
         rect = self._rect(self._at) if self._at else None
         if rect is None:
             return
-        to = QtCore.QPointF(self._spot(rect))  # read again each step: the target may move
+        to = QtCore.QPointF(self._spot(rect, self._at))  # read again each step: the target may move
         self.pointer.move_tip((self._from + (to - self._from) * float(share)).toPoint())
 
     def _arrive(self) -> None:
@@ -640,6 +766,8 @@ class GuideDisplay(QtCore.QObject):
     def watch(self, name: str, pressed: Callable[[], None]) -> Callable[[], None]:
         """``pressed()`` when the person presses the target (the agent cannot meanwhile)."""
         name = self._meant(name)
+        if (pages := self._pages(name)) is not None:
+            return pages.watch(name, pressed)
         if name.startswith("node:") and self._graph is not None:
             signal = self._graph.selection_changed
 
@@ -707,13 +835,14 @@ class GuideDisplay(QtCore.QObject):
         self.pointer.setVisible(rect is not None)
         if rect is None:
             return
-        ring = rect.adjusted(-5, -5, 5, 5).intersected(self.window.rect())
+        by = 2 if self._pages(self._meant(self._at)) is not None else 5  # lines are close together
+        ring = rect.adjusted(-by, -by, by, by).intersected(self.window.rect())
         if ring != self.light.geometry():
             self.light.around(ring)
             self.light.raise_()
             self.marker_bar.raise_()
             self.callout_box.raise_()
-            self.pointer.move_tip(self._spot(rect))
+            self.pointer.move_tip(self._spot(rect, self._at))
             self.pointer.raise_()
             if self._beside is not None:
                 self._place_callout()
@@ -746,7 +875,19 @@ class GuideDisplay(QtCore.QObject):
                 box.move(at.topLeft())
             return
         gap = MARGIN + 8
-        spot = self._spot(rect)
+        spot = self._spot(rect, self._beside)
+        name = self._meant(self._beside)
+        pages = self._pages(name)
+        frame = pages.frame(name) if pages is not None else None
+        clear = pages.keep_clear(name) if pages is not None else []
+        beside = []
+        if frame is not None:  # beside the page, on the side with room
+            beside = [
+                (frame.right() + gap, spot.y() - h // 3),
+                (frame.left() - gap - w, spot.y() - h // 3),
+                (spot.x(), frame.bottom() + gap),
+                (spot.x(), frame.top() - gap - h),
+            ]
         places = [
             (rect.right() + gap, spot.y() - h // 3),
             (rect.left() - gap - w, spot.y() - h // 3),
@@ -760,8 +901,10 @@ class GuideDisplay(QtCore.QObject):
             if e.kind == "button" and (r := self._rect(e.name)) is not None
         ]
         buttons.append(self._talk_rect())
-        for avoid in (buttons, []):  # rather not over the other buttons either
-            for x, y in places:
+        tries = [(beside, [*buttons, frame, *clear])] if frame is not None else []
+        tries += [(places, [*buttons, *clear]), (places, clear)]
+        for some, avoid in tries:  # rather not over the other buttons either
+            for x, y in some:
                 # along the target's side it may slide to fit; toward the target it may not
                 x2 = min(max(x, room.left()), room.right() - w)
                 y2 = min(max(y, room.top()), room.bottom() - h)
@@ -769,11 +912,35 @@ class GuideDisplay(QtCore.QObject):
                 if not any(at.intersects(r) for r in (rect, marker, *avoid)):
                     box.move(x2, y2)
                     return
-        # a target as big as the window: inside it, under the pointer
-        box.move(
-            min(max(spot.x() - w // 2, room.left()), room.right() - w),
-            min(spot.y() + gap + 30, room.bottom() - h),
-        )
+        box.move(self._least_cover(box.size(), room, spot, rect, clear, [*buttons, marker]))
+
+    def _least_cover(self, size, room, spot, rect, clear, others) -> QtCore.QPoint:
+        """Where a box of ``size`` covers the least: first of the target, then of the lines to
+        keep clear, then of the other parts; the nearest such place. Free room, if there is
+        any, touches the edge of something, so only those places are looked at."""
+        w, h = size.width(), size.height()
+        gap = MARGIN
+        weights = [(rect, 100.0), *((r, 20.0) for r in clear), *((r, 1.0) for r in others)]
+        weights = [(r, k) for r, k in weights if not r.isEmpty()]
+        edges = [rect, *clear, *others[-6:]]
+        xs = {room.left(), room.right() - w, spot.x() - w // 2}
+        ys = {room.top(), room.bottom() - h, spot.y() + gap + 30}
+        for r in edges:
+            xs |= {r.left() - gap - w, r.right() + gap}
+            ys |= {r.top() - gap - h, r.bottom() + gap}
+        xs = {min(max(x, room.left()), max(room.right() - w, room.left())) for x in xs}
+        ys = {min(max(y, room.top()), max(room.bottom() - h, room.top())) for y in ys}
+
+        def cost(x: int, y: int) -> float:
+            total = 0.0
+            for r, weight in weights:
+                wide = min(x + w, r.right()) - max(x, r.left())
+                high = min(y + h, r.bottom()) - max(y, r.top())
+                if wide > 0 and high > 0:
+                    total += weight * wide * high
+            return total + abs(x + w / 2 - spot.x()) + abs(y + h / 2 - spot.y())
+
+        return QtCore.QPoint(*min(((x, y) for x in xs for y in ys), key=lambda at: cost(*at)))
 
     def _talk_rect(self) -> QtCore.QRect:
         return self.talk_panel.geometry() if self.talk_panel.isVisible() else QtCore.QRect()
@@ -794,7 +961,9 @@ class GuideDisplay(QtCore.QObject):
         return self.callout_box, self.marker_bar, self.talk_panel
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
-        return any(p is obj or p.isAncestorOf(obj) for p in self._own_parts())
+        return any(p is obj or p.isAncestorOf(obj) for p in self._own_parts()) or any(
+            places.own(obj) for places in self._places
+        )
 
     def own_part_at(self, pos: QtCore.QPoint) -> QtWidgets.QWidget | None:
         return next(
