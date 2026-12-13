@@ -300,7 +300,11 @@ class CodePage(QtWidgets.QTextBrowser):
 
     def createMimeDataFromSelection(self) -> QtCore.QMimeData:  # noqa: N802 - Qt override
         """Ctrl+C: the code itself, without the numbers and the notes."""
-        data = QtCore.QMimeData()
+        # Qt's own object, filled anew. The clipboard may hold it until the program has ended, and
+        # one made in Python is then destroyed without a Python: a crash at exit.
+        data = super().createMimeDataFromSelection()
+        data.text()  # it takes the page's text when first asked, and would do so later
+        data.clear()
         data.setText(self.selected_code())
         return data
 

@@ -133,6 +133,8 @@ def test_copying_gives_the_code_without_numbers_and_notes(qtbot, shown, window):
     page.copy()
     assert clip.text().splitlines()[0] == CODE[99] and "note" not in clip.text()
     assert page.selected() == Lines(100, 101)
+    data = page.createMimeDataFromSelection()
+    assert data.formats() == ["text/plain"] and data.text() == page.selected_code()
 
 
 def test_zoom_keeps_the_line_and_the_fixed_width_font(shown):
