@@ -69,11 +69,9 @@ from qt_graphkit.view.items import (
     PORT_SIDES,
     GraphkitNodeItem,
     desaturated,
-    label_pipe,
-    orient_pipe,
     rgba,
-    style_pipe,
 )
+from qt_graphkit.view.lines import new_node_graph
 from qt_graphkit.view.pan import DragPan
 from qt_graphkit.view.pick import EdgePick
 from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
@@ -157,13 +155,12 @@ class ViewSync:
         self,
         graph: Graph,
         types: TypeRegistry | None = None,
-        node_graph: NodeGraphQt.NodeGraph | None = None,
         auto_layout: bool = True,
         animate_ms: int = 0,
     ) -> None:
         self.graph = graph
         self.types = types or TypeRegistry()
-        self.node_graph = node_graph or NodeGraphQt.NodeGraph()
+        self.node_graph = new_node_graph()
         # Code graphs have cycles (recursion, mutual calls). NodeGraphQt's acyclic mode drops
         # cycle-closing edges, and its check (no visited set) never returns once the graph
         # downstream already has a cycle, so it is off for every graph we show.
@@ -916,7 +913,7 @@ class ViewSync:
                 drawn[ports] = look
                 pipe = self._pipe(*ports)
                 if pipe is not None:
-                    style_pipe(pipe, look.color, look.style, pipe.opacity())
+                    pipe.set_look(look.color, look.style)
                     op = look.opacity * self._edge_fade(self.camera, eid)
                     if pipe in self._hidden:
                         self._hidden[pipe] = op
@@ -1510,9 +1507,6 @@ class ViewSync:
                 pipe.setOpacity(1.0)
         elif self._pair_count[ports] == 0:
             out_port.connect_to(in_port, push_undo=False, emit_signal=False)
-            pipe = self._pipe(*ports)
-            if pipe is not None:
-                orient_pipe(pipe)
             if self.animate_ms > 0 and (
                 out_port.node().view in self._hidden or in_port.node().view in self._hidden
             ):
@@ -1533,7 +1527,7 @@ class ViewSync:
             self.graph.edges[e] for e in self._pair_edges.get(ports, ()) if e in self.graph.edges
         ]
         label = edge_label(edges, self.types)
-        label_pipe(pipe, label.text, label.always)
+        pipe.set_label(label.text, label.always)
 
     def _remove_edge(self, edge_id: str, fade: bool = False) -> None:
         ports = self._edge_ports.pop(edge_id, None)

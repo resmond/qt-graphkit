@@ -1737,3 +1737,27 @@ end of the sentence, or for the button.
 **Seen so far.** With made-up voices and a real recogniser, 45 of 50 answers were understood ("okay" came as "low K",
 "no" as "now"). The other five answered nothing, and none was taken for another answer. A misheard word stays in the
 line, so the line has to be emptied before the answer is said again. "Approve" and "Right" answered nothing.
+
+## D55. Our own connections and viewer: no pictures kept of lines (provisional) — 2026-12-13
+
+**Context.** Most of the time of a pan or a selection went to the lines. NodeGraphQt lets Qt keep a picture of every
+item, so that it need not be painted again. A line's picture is the whole rectangle between its ends; a few hundred long
+lines need hundreds of MB, and Qt's store holds 10. So every line was painted each time, and its picture made as well.
+And each reset of a pipe found the arrow's place along the curve again, changed or not.
+
+**Decision.** `view/lines.py` holds our pipe, `GraphkitLine`, and the viewer that makes it, `GraphkitViewer`, which is
+given to `NodeGraph` when it is made. NodeGraphQt offers that way in; no file of it is changed.
+1. **No picture is kept of a line.** Nodes keep theirs: without them, panning was slower.
+2. **A line remembers the styling it has** and leaves its pens alone when nothing changed.
+3. **The arrow is placed when the path is drawn,** not at each reset.
+4. **Orientation (D37) and labels (D37) are methods of the line.** They were patched onto each pipe after it was made.
+
+`ViewSync` makes its own graph and no longer takes one (nobody passed any): the lines have to be ours.
+
+**Seen so far** (off screen, 300 nodes, 900 edges between nodes at random, ms, before and after): restyle 50 and 9;
+selecting a node, painting included, 155 and 43; a small pan 100 and 30, zoomed in 329 and 149; dragging a node one
+step 326 and 144. The pictures are the same to the pixel as NodeGraphQt's with its stored pictures switched off.
+Against the stored pictures, lines can lie a fraction of a pixel elsewhere.
+
+**Upstream.** NodeGraphQt's issue 443 asks for a way to name another class for the pipes; with it, `GraphkitViewer`
+would not be needed. Whether to answer it is the owner's choice.

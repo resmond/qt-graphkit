@@ -7,7 +7,8 @@ from graphkit_core.perspective import parse
 from qt_graphkit._qt import QtCore
 from qt_graphkit.api import Graphkit, InMemorySource
 from qt_graphkit.view import ViewSync
-from qt_graphkit.view.items import DOT, PIPE_STYLE
+from qt_graphkit.view.items import DOT
+from qt_graphkit.view.lines import PIPE_STYLE
 
 TYPES = TypeRegistry(
     [NodeType("Class", style={"color": "#3a7"}), NodeType("Function")],
