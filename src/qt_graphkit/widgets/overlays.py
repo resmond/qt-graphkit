@@ -39,8 +39,8 @@ _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
 def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
-    """Where panels over a window may stand: a main window's menu bar and the line of stages at
-    its top stay uncovered; all of any other widget."""
+    """Where panels over a window may stand: a main window's menu bar, the line of stages below
+    it and the status bar stay uncovered; all of any other widget."""
     rect = window.rect()
     if isinstance(window, QtWidgets.QMainWindow):
         tops = [window.menuWidget()]
@@ -48,6 +48,10 @@ def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
         for w in tops:
             if w is not None and w.isVisibleTo(window) and w.width() >= w.height():
                 rect.setTop(max(rect.top(), w.geometry().bottom() + 1))
+        find = Qt.FindChildOption.FindDirectChildrenOnly
+        for bar in window.findChildren(QtWidgets.QStatusBar, "", find):
+            if bar.isVisibleTo(window) and bar.y() > rect.top():
+                rect.setBottom(min(rect.bottom(), bar.y() - 1))
     return rect
 
 
@@ -69,8 +73,8 @@ class Aside:
 
 
 def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QWidget) -> QtCore.QRect:
-    """The view's viewport (all of a view that has none; of a main window what is below its top
-    lines), in the overlay's parent's coordinates."""
+    """The view's viewport (all of a view that has none; of a main window its
+    ``window_room``), in the overlay's parent's coordinates."""
     if isinstance(view, QtWidgets.QMainWindow) and overlay.parentWidget() is view:
         return window_room(view)
     vp = view.viewport() if isinstance(view, QtWidgets.QAbstractScrollArea) else view

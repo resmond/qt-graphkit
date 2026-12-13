@@ -45,6 +45,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.overlays import window_room
+from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
 ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
@@ -582,6 +583,8 @@ class GuideDisplay(QtCore.QObject):
         self.guide = Guide(self)
         self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
         self.talk_panel.aside = self._talk_aside
+        self.receding = Receding(self.talk_panel)  # once a host starts it, it rests as a chip
+        self.receding.drawn = self.raise_parts
         self._aside = QtCore.QTimer(self)
         self._aside.setSingleShot(True)
         self._aside.setInterval(SETTLE_MS)
@@ -720,6 +723,7 @@ class GuideDisplay(QtCore.QObject):
         for part in (self.callout_box, self.marker_bar):
             part.setFont(font)
         self.talk_panel.set_font(font)
+        self.receding.set_font(font)
         self.mark_layer.font = font
         if self.marker_bar.isVisible():
             self.marker_bar.show_state(self.guide.state, self.guide.title)
@@ -783,6 +787,8 @@ class GuideDisplay(QtCore.QObject):
             return True, f"off stage ({away[0]}), and comes back when you go there"
         if not w.isVisible() and (strip := self.folded(w)):
             return False, f"its panel is folded: press {strip} first"
+        if self.receding.resting(w):
+            return True, "the talk panel rests, and opens when you go there"
         if self._fold_of(w) is not None:
             return True, "in a folded list, which opens when you go there"
         if not w.isVisible() or w.visibleRegion().isEmpty():
@@ -839,6 +845,7 @@ class GuideDisplay(QtCore.QObject):
         self.halt()
         self.callout_box.hide()  # what it said was about the last target
         self._beside = None
+        self.receding.present(name)
         there = self._widget(name)
         if there is not None and (away := self.off_stage(there)) is not None:
             away[1]()
@@ -936,6 +943,7 @@ class GuideDisplay(QtCore.QObject):
     ) -> None:
         self._beside = at
         if at is None:
+            self.receding.present(None)
             self._at = None
             self.light.hide()
             self.pointer.hide()
@@ -958,6 +966,7 @@ class GuideDisplay(QtCore.QObject):
             self._place_callout()
             return
         self._at = self._beside = None  # it is done: nothing points at it any more
+        self.receding.present(None)
         self.light.hide()
         self.pointer.hide()
 
@@ -1020,6 +1029,7 @@ class GuideDisplay(QtCore.QObject):
         self._follow.stop()
         self._listen(False)
         self._at = self._beside = None
+        self.receding.present(None)
         for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
             part.hide()
 
@@ -1055,7 +1065,14 @@ class GuideDisplay(QtCore.QObject):
 
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
-        parts = (self.light, self.talk_panel, self.marker_bar, self.callout_box, self.pointer)
+        parts = (
+            self.light,
+            self.receding.chip,
+            self.talk_panel,
+            self.marker_bar,
+            self.callout_box,
+            self.pointer,
+        )
         for part in parts:
             if part.isVisible():
                 part.raise_()
@@ -1160,6 +1177,8 @@ class GuideDisplay(QtCore.QObject):
         return QtCore.QPoint(*min(((x, y) for x in xs for y in ys), key=lambda at: cost(*at)))
 
     def _talk_rect(self) -> QtCore.QRect:
+        if self.receding.on:
+            return self.receding.rect()
         return self.talk_panel.geometry() if self.talk_panel.isVisible() else QtCore.QRect()
 
     def _step_aside(self) -> None:
@@ -1167,9 +1186,9 @@ class GuideDisplay(QtCore.QObject):
         if QtWidgets.QApplication.mouseButtons() != Qt.MouseButton.NoButton:
             self._aside.start()  # nothing moves under a pressed mouse
             return
-        before = self.talk_panel.geometry()
-        self.talk_panel.place()
-        if self.talk_panel.geometry() != before and self.callout_box.isVisible():
+        before = self._talk_rect()
+        self.receding.place() if self.receding.on else self.talk_panel.place()
+        if self._talk_rect() != before and self.callout_box.isVisible():
             self._place_callout()
 
     def _talk_aside(self, home: QtCore.QRect) -> QtCore.QPoint:
@@ -1216,7 +1235,7 @@ class GuideDisplay(QtCore.QObject):
 
     def _own_parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """What the person works the guide with: a click there is not one on the window."""
-        return self.callout_box, self.marker_bar, self.talk_panel
+        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
         parts, above = self._own_parts(), obj

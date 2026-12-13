@@ -96,6 +96,7 @@ def _style(palette: QtGui.QPalette) -> str:
         " border: 2px dashed palette(window-text); padding: 2px 9px; font-weight: bold; }"
         " QToolButton#talk-more { background: palette(button); color: palette(button-text);"
         " border: 1px solid palette(mid); border-radius: 5px; padding: 3px 8px; }"
+        " QToolButton#talk-more:checked { font-weight: bold; border-color: palette(highlight); }"
         " QToolButton#talk-more:hover, QToolButton#talk-more:focus"
         " { border-color: palette(highlight); }"
         f" QToolButton#talk-more:disabled {{ color: {pale}; }}"
@@ -105,6 +106,7 @@ def _style(palette: QtGui.QPalette) -> str:
 
 class TalkPanel(QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
+    sent_away = Signal()  # Escape in it: the person is done here
     how_shown = Signal(bool)  # the person folded or unfolded how it speaks
 
     def __init__(self, window: QtWidgets.QWidget, talk: Talk) -> None:
@@ -154,6 +156,10 @@ class TalkPanel(QtWidgets.QFrame):
         self.fold.setArrowType(Qt.ArrowType.RightArrow)
         self.fold.clicked.connect(self._folded)
         grid.addWidget(self.fold, 0, 6)
+        self.pin = self._small("Pin", "Keep it open; else it rests as one line while you are away")
+        self.pin.setCheckable(True)
+        self.pin.hide()  # only where it recedes (``receding``)
+        grid.addWidget(self.pin, len(ROWS) + 1, 6)
         self.how = self._how()
         self.how.hide()
         grid.addWidget(self.how, 2, 0, 1, 7)
@@ -366,7 +372,7 @@ class TalkPanel(QtWidgets.QFrame):
             label.setFont(bold)
         how = (
             *(self.pace_text, *self.how_labels, *self.details.values(), self.questions),
-            *(self.fold, self.voice, self.again, self.prefer, self.because),
+            *(self.fold, self.pin, self.voice, self.again, self.prefer, self.because),
         )
         for part in (
             *(*self.buttons.values(), *self.activities.values(), *self.statuses.values()),
@@ -401,16 +407,20 @@ class TalkPanel(QtWidgets.QFrame):
         self.place()
 
     # ---- where it is ---------------------------------------------------------------------------
-    def _room(self) -> QtCore.QRect:
-        """Where its top left corner may be."""
+    def _room(self, size: QtCore.QSize | None = None) -> QtCore.QRect:
+        """Where the top left corner of something that large (the panel) may be."""
+        size = size or self.size()
         room = window_room(self.parentWidget()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        width, height = room.width() - self.width(), room.height() - self.height()
+        width, height = room.width() - size.width(), room.height() - size.height()
         return QtCore.QRect(room.left(), room.top(), max(width, 0), max(height, 0))
 
+    def at_share(self, size: QtCore.QSize) -> QtCore.QPoint:
+        """The place for something that large: a small one's is within a large one's."""
+        room, (x, y) = self._room(size), self.share
+        return room.topLeft() + QtCore.QPoint(round(x * room.width()), round(y * room.height()))
+
     def place(self) -> None:
-        room = self._room()
-        x, y = self.share
-        at = room.topLeft() + QtCore.QPoint(round(x * room.width()), round(y * room.height()))
+        at = self.at_share(self.size())
         self.move(at if self.by_hand else self.aside(QtCore.QRect(at, self.size())))
 
     def set_share(self, x: float, y: float) -> None:
@@ -426,6 +436,12 @@ class TalkPanel(QtWidgets.QFrame):
             (pos.x() - room.left()) / max(room.width(), 1),
             (pos.y() - room.top()) / max(room.height(), 1),
         )
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.key() == Qt.Key.Key_Escape:
+            self.sent_away.emit()
+        else:
+            super().keyPressEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         if event.button() == Qt.MouseButton.LeftButton:
@@ -460,6 +476,7 @@ def add_targets(panel: TalkPanel, add: Callable) -> None:
     for (name, choice), button in panel.buttons.items():
         title = f"{TITLES[name]}: {'one time' if choice == ONCE else choice}"
         add(f"talk.{name}.{choice}", title, button)
+    add("talk.pin", "Keeps the panel open", panel.pin)
     add("talk.how", "Speaking: shows or hides its pace, detail and voice", panel.fold)
     add("talk.pace", "How fast it speaks", panel.pace, kind="slider")
     for detail, button in panel.details.items():
