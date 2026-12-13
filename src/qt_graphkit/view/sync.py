@@ -37,6 +37,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from graphkit_core.live import LiveChange, LiveGraph
 from graphkit_core.model import (
     Edge,
     Graph,
@@ -54,13 +55,13 @@ from graphkit_core.perspective import (
     Detail,
     Label,
     Looks,
+    NodeLook,
     Perspective,
     ViewSettings,
     detail_lines,
     end_on_opacity,
     foreshortening,
     project,
-    resolve,
     rolled_out,
 )
 
@@ -69,8 +70,6 @@ from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import (
     PORT_SIDES,
     GraphkitNodeItem,
-    desaturated,
-    rgba,
 )
 from qt_graphkit.view.lines import new_node_graph
 from qt_graphkit.view.pan import DragPan
@@ -109,6 +108,14 @@ class GraphkitNode(NodeGraphQt.BaseNode):
 
     def __init__(self, qgraphics_item=None):
         super().__init__(qgraphics_item or GraphkitNodeItem)
+
+    def get_property(self, name):
+        if name in ("color", "border_color", "text_color"):  # the look's, not a copy of it
+            return getattr(self.view, name)
+        return super().get_property(name)
+
+    def color(self):
+        return self.view.color[:3]
 
 
 NODE_TYPE = f"{IDENTIFIER}.{GraphkitNode.__name__}"
@@ -187,14 +194,20 @@ class ViewSync:
         self._added_ports: dict[str, set[tuple[bool, str]]] = {}  # (is output, name) (D30)
         self._selection_listeners: list[Callable[[list[str]], None]] = []
         self.perspective: Perspective | None = None
-        self.looks: Looks | None = None
+        # Live nodes and edges (D58): painted items read their looks from them, and say which
+        # ones a change reached. Made before this view follows the graph, so it is told first.
+        self.live = LiveGraph(graph)
+        self._stop_news = self.live.subscribe(self._note_news)
+        self._news: set[str] = set()  # nodes to look at again when the view is restyled
+        self._news_lines: set[tuple] = set()  # the same for connections, by their ports
+        self._all_news = False  # look at everything again
+        self._looks: Looks | None = None  # made when asked for
         # Lenses (D26): values shown on nodes without being theirs, lens members for rules
         # that match a lens (found by the host, on demand), and nodes drawn highlighted.
         self.overlay: dict[str, dict[str, Any]] = {}  # model node id -> overlay values
         self.lens_members: Callable[[tuple[str, ...]], Mapping[str, Any]] | None = None
         self.lenses: Mapping[str, Any] = {}  # lens name -> member ids, for the perspective
         self.highlighted: frozenset[str] = frozenset()
-        self._defaults: dict[str, dict] = {}  # model node id -> NodeGraphQt's own colours
         self.camera: Camera | None = None  # arranged perspectives: where the view looks from
         self._proj_scale: dict[str, float] = {}  # model node id -> perspective projection size
         self._pivot: QtCore.QVariantAnimation | None = None
@@ -252,6 +265,18 @@ class ViewSync:
         )
 
     # ---- reading -----------------------------------------------------------------------
+    @property
+    def looks(self) -> Looks:
+        """How everything is drawn (the live looks together, and the nodes' places)."""
+        if self._looks is None:
+            posed = self.perspective is not None and self.perspective.pose is not None
+            self._looks = self.live.looks(self._drawn_size if posed else None)
+        return self._looks
+
+    @property
+    def _arranged(self) -> bool:
+        return self.perspective is not None and self.perspective.arranges
+
     def scene_node(self, node_id: str) -> GraphkitNode:
         return self._scene[node_id]
 
@@ -361,7 +386,7 @@ class ViewSync:
         ids = self.selected_ids()
         if self.perspective is not None and self.perspective.uses_selection:
             self.restyle()
-            if self.looks.arranged and self.auto_layout:
+            if self._arranged and self.auto_layout:
                 self.layout(glide=True)  # the focus moved: its neighbours take the first slots
         for callback in list(self._selection_listeners):
             callback(ids)
@@ -401,7 +426,7 @@ class ViewSync:
             self._add_edge(edge)
         pruned = self._prune_ports()
         resized = (self.restyle() or pruned) if change else False
-        arranged = bool(change) and self.looks is not None and self.looks.arranged
+        arranged = bool(change) and self._arranged
         gone = bool(change.removed_nodes) and animated  # the rest close up
         if (added or resized or arranged or gone) and self.auto_layout:
             # whole graph: fast, and new nodes find their place among the old
@@ -417,12 +442,11 @@ class ViewSync:
         self.perspective = perspective
         self._rolled_out = False
         self._find_lenses()
-        arranged = perspective is not None and any(
-            shape is not None
-            for shape in (perspective.arrangement, perspective.pose, perspective.nest)
-        )
+        arranged = self._arranged
         self.camera = (perspective.camera or Camera()) if arranged else None
         self._proj_scale = {}
+        self._looks = None
+        self._all_news = True  # another camera, or none: every node's and line's place in it
         if (self.restyle() or arranged) and self.auto_layout:
             self.layout(glide=True)
         if not arranged:
@@ -433,7 +457,7 @@ class ViewSync:
     def set_camera(self, camera: Camera, animate_ms: int | None = None) -> bool:
         """Look from ``camera``, turning there over ``animate_ms`` (default: three glides);
         False when the perspective arranges nothing (no positions to project)."""
-        if self.looks is None or not self.looks.arranged:
+        if not self._arranged:
             return False
         if self._pivot is not None:
             self._pivot.stop()
@@ -657,6 +681,7 @@ class ViewSync:
         self.rank_gap, self.node_gap = settings.rank_gap, settings.node_gap
         if self.detail is not None:
             self.detail = settings.detail
+        self._all_news = True
         self.restyle()
         self.layout(glide=True)
 
@@ -696,9 +721,9 @@ class ViewSync:
 
     def _edge_fade(self, camera: Camera | None, eid: str) -> float:
         """How much an edge keeps of its opacity, seen from ``camera`` (1: across the view)."""
-        looks = self.looks
-        if camera is None or looks is None or not looks.arranged or not camera.fade_end_on:
+        if camera is None or not self._arranged or not camera.fade_end_on:
             return 1.0
+        looks = self.looks
         edge = self.graph.edges.get(eid)
         a = looks.nodes.get(edge.source) if edge else None
         b = looks.nodes.get(edge.target) if edge else None
@@ -862,70 +887,85 @@ class ViewSync:
         return {}
 
     def restyle(self, _again: bool = False) -> bool:
-        """Resolve the perspective again and draw it; True if a node changed size.
+        """Draw the nodes and lines whose looks changed since the last time (all of them in an
+        arranged view, where each has its place); True if a node changed size.
 
         A pose is composed from the nodes' drawn sizes, so when drawing it changed a size,
         it is composed once more from the new ones."""
         alias = self._keys() if self.overlay or self.lenses or self.highlighted else {}
-        posed = self.perspective is not None and self.perspective.pose is not None
-        self.looks = resolve(
+        self.live.look_from(
             self.perspective,
-            self.graph,
-            self.types,
             self.selected_ids(),
+            types=self.types,
             overlay={alias.get(k, k): v for k, v in self.overlay.items()},
             lenses={n: {alias.get(u, u) for u in m} for n, m in self.lenses.items()},
             highlight={alias.get(u, u) for u in self.highlighted},
-            size=self._drawn_size if posed else None,
         )
-        resized = self._set_direction(self.looks.direction)
+        everything, self._all_news = self._all_news or self._arranged, False
+        news, self._news = self._news, set()
+        lines, self._news_lines = self._news_lines, set()
+        resized = False
+        places: Mapping[str, NodeLook] = {}  # looks with the places and sizes of an arrangement
+        if self._arranged:
+            self._looks = None  # composed from the drawn sizes
+            places = self.looks.nodes
+            resized = self._set_direction(self.looks.direction)
+        else:
+            resized = self._set_direction(None)
         glide: list[tuple] = []  # (item, opacity, scale) to reach
-        for mid, look in self.looks.nodes.items():
+        for mid in self._scene if everything else news:
             scene = self._scene.get(mid)
             if scene is None:
                 continue
-            base = self._defaults[mid]
-            for key in ("color", "border_color", "text_color"):
-                value = getattr(look, key)
-                want = desaturated(rgba(value) if value else base[key], look.desaturate)
-                if tuple(scene.get_property(key)) != tuple(want):
-                    scene.set_property(key, want, push_undo=False)
-            form, lines = look.form, look.lines
+            item = scene.view
+            look = places.get(mid) or item.live.look
+            item.look_changed()
+            form, text = look.form, look.lines
             if self._rolled_out and self.perspective is None and self.detail is not None:
                 form = "card"  # room to spare: the node shows its properties
-                lines = detail_lines(self.graph.node(mid).properties, self.detail.fields)
-            resized |= scene.view.set_form(form, lines)
-            resized |= scene.view.set_shape(look.width, look.height, look.ports, look.port_at)
-            scene.view.set_depth(look.depth)
-            resized |= scene.view.set_emphasis(look.emphasis) and look.emphasis == "bold"
+                text = detail_lines(item.live.fact.properties, self.detail.fields)
+            resized |= item.set_form(form, text)
+            resized |= item.set_shape(look.width, look.height, look.ports, look.port_at)
+            item.set_depth(look.depth)
+            resized |= item.set_emphasis(look.emphasis) and look.emphasis == "bold"
             scale = look.scale * self._proj_scale.get(mid, 1.0)
-            if scene.view in self._hidden:  # fades in later, to this opacity
-                self._hidden[scene.view] = look.opacity
-                scene.view.set_scale(scale)
-            elif scene.view in self._revealing:  # fading in now: to this opacity
-                self._revealing[scene.view] = look.opacity
-                scene.view.set_scale(scale)
+            if item in self._hidden:  # fades in later, to this opacity
+                self._hidden[item] = look.opacity
+                item.set_scale(scale)
+            elif item in self._revealing:  # fading in now: to this opacity
+                self._revealing[item] = look.opacity
+                item.set_scale(scale)
             else:
-                glide.append((scene.view, look.opacity, scale))
-        drawn: dict[tuple, object] = {}
-        for eid, look in self.looks.edges.items():
-            ports = self._edge_ports.get(eid)
-            if ports is not None and ports not in drawn:  # one drawn pipe per port pair
-                drawn[ports] = look
-                pipe = self._pipe(*ports)
-                if pipe is not None:
-                    pipe.set_look(look.color, look.style)
-                    op = look.opacity * self._edge_fade(self.camera, eid)
-                    if pipe in self._hidden:
-                        self._hidden[pipe] = op
-                    elif pipe in self._revealing:
-                        self._revealing[pipe] = op
-                    elif ports not in self._ghost_pipes:
-                        glide.append((pipe, op, None))
+                glide.append((item, look.opacity, scale))
+        for ports in self._pair_edges if everything else lines:  # one drawn line per port pair
+            pipe = self._pipe(*ports) if ports in self._pair_edges else None
+            if pipe is None or not pipe.edges:
+                continue
+            pipe.look_changed()
+            first = pipe.edges[0]
+            op = first.look.opacity * self._edge_fade(self.camera, first.id)
+            if pipe in self._hidden:
+                self._hidden[pipe] = op
+            elif pipe in self._revealing:
+                self._revealing[pipe] = op
+            elif ports not in self._ghost_pipes:
+                glide.append((pipe, op, None))
         self._move_to(glide)
+        posed = self.perspective is not None and self.perspective.pose is not None
         if resized and posed and not _again:
             self.restyle(_again=True)
         return resized
+
+    def _note_news(self, change: LiveChange) -> None:
+        """The live graph says what a change reached; it is drawn when the view is restyled."""
+        told = change.of("look", "distance", "fact", "edges", "focus")
+        if told or change.edges or change.removed:
+            self._looks = None
+        self._news |= {n.id for n in change.of("look", "fact")}
+        for edge in change.edges_of("look"):
+            ports = self._edge_ports.get(edge.id)
+            if ports is not None:
+                self._news_lines.add(ports)
 
     def _drawn_size(self, node_id: str) -> tuple[float, float] | None:
         scene = self._scene.get(node_id)
@@ -1174,7 +1214,7 @@ class ViewSync:
         NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically and
         writes its undo stack."""
         glide = glide and self.animate_ms > 0
-        if self.looks is not None and self.looks.arranged and self.camera is not None:
+        if self._arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
             self._project(self.camera, commit=True, glide_ms=self.phase_ms[1] if glide else 0)
@@ -1192,6 +1232,7 @@ class ViewSync:
             want = rolled_out(self.detail, len(self._scene), fit, self._rolled_out)
             if want != self._rolled_out:
                 self._rolled_out = want
+                self._all_news = True
                 self.restyle()
                 items, nodes, positions = self._layered()
         moves, rects = [], []
@@ -1361,6 +1402,8 @@ class ViewSync:
             if anim is not None:
                 anim.stop()
         self._unsubscribe()
+        self._stop_news()
+        self.live.close()
 
     def _add_node(self, node: Node) -> GraphkitNode:
         if node.id in self._scene:  # re-added: treat as an update
@@ -1370,9 +1413,8 @@ class ViewSync:
         scene = self.node_graph.create_node(
             NODE_TYPE, name=self._claim_name(node, t), selected=False, push_undo=False
         )
-        self._defaults[node.id] = {
-            k: tuple(scene.get_property(k)) for k in ("color", "border_color", "text_color")
-        }
+        scene.view.live = self.live.nodes[node.id]
+        self._news.add(node.id)  # a new item has no look yet, whatever its node had
         scene.view._proxy_mode_threshold = self.proxy_below
         self._style(scene, t, node)
         self._fix_sides(scene, t)
@@ -1434,7 +1476,6 @@ class ViewSync:
         if scene is None:
             return
         self._release_name(node_id)
-        self._defaults.pop(node_id, None)
         self._added_ports.pop(node_id, None)
         self._model_of.pop(scene.id, None)
         self._hidden.pop(scene.view, None)
@@ -1517,17 +1558,18 @@ class ViewSync:
         self._pair_count[ports] += 1
         self._edge_ports[edge.id] = ports
         self._pair_edges.setdefault(ports, []).append(edge.id)
-        self._label(ports)
+        self._carry(ports)
 
-    def _label(self, ports: tuple) -> None:
-        """The label of the pipe drawing these ports' edges (D37: the core says what)."""
+    def _carry(self, ports: tuple) -> None:
+        """Give the line between these ports the edges it stands for, and their label (D37:
+        the core says what)."""
         pipe = self._pipe(*ports)
         if pipe is None:
             return
-        edges = [
-            self.graph.edges[e] for e in self._pair_edges.get(ports, ()) if e in self.graph.edges
-        ]
-        label = edge_label(edges, self.types)
+        live = self.live.edges
+        pipe.edges = tuple(live[e] for e in self._pair_edges.get(ports, ()) if e in live)
+        self._news_lines.add(ports)
+        label = edge_label([e.fact for e in pipe.edges], self.types)
         pipe.set_label(label.text, label.always)
 
     def _remove_edge(self, edge_id: str, fade: bool = False) -> None:
@@ -1539,7 +1581,7 @@ class ViewSync:
         if edge_id in ids:
             ids.remove(edge_id)
         if self._pair_count[ports] > 0:
-            self._label(ports)
+            self._carry(ports)
         else:
             del self._pair_count[ports]
             self._pair_edges.pop(ports, None)

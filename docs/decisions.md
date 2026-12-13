@@ -1817,3 +1817,32 @@ afresh takes 0.21, so for another focus they gain nothing by themselves; the gai
 painting, are asked only where the outcome differs. `resolve` takes 6.5 for all it does, looks included.
 
 **Next.** Looks as the third rule, and painted nodes and lines that read them.
+
+## D58. Painted nodes and lines read the live objects (provisional) — 2026-12-13
+
+**Context.** After each change the view resolved the whole perspective and went over every node and line, comparing each
+colour with a copy that NodeGraphQt keeps. Most of the time nothing about them had changed.
+
+**Decision.**
+1. **A look is a rule's conclusion** (D57), for a node and for an edge. An edge's rule goes by the edge's own facts and
+   the opacity of its ends. `resolve` works from the same functions, so there is one answer.
+2. **A painted node reads its three colours from its live node** while it paints, and a line its colour and style from
+   the first of its live edges. NodeGraphQt's own record of a node's colour is no longer written; `color()` and
+   `get_property` on a scene node answer from the look.
+3. **What Qt must know beforehand is handed over,** when it changed: form, text lines, emphasis, size, depth, scale and
+   opacity. They decide how large an item is or where it lies, so they cannot wait until it paints.
+4. **The view visits what the live graph names.** All of them only when it has to: another perspective, rolling out, the
+   view's own settings, and arranged views, where each node has its place.
+5. **`ViewSync.looks` is put together when asked for,** and kept until something changes.
+
+**Seen so far** (off screen, 300 nodes, 900 edges, a perspective with five rules; ms, before and after): another target
+20 and 4, its painting included 70 and 48; one node's facts 16 and 0.2; the highlight 16 and 0.2; setting the
+perspective 16 and 5. Painting is now nearly all of it. Panning and dragging are as they were.
+
+The drawn state and the pictures are the same as before in 14 situations of that graph, and in 128 of nine real
+perspectives (arranged, posed, nested, with and without animation). Where only a part of the view is painted again, the
+soft edges of lines can differ a little from a whole repaint, as they did before; NodeGraphQt repainted the whole scene
+at each change of a colour, and that is gone.
+
+**Not yet.** Arranged views still go over every node. Looks are worked out at once for all nodes, not first for those in
+view.

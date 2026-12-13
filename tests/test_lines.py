@@ -4,6 +4,7 @@ import math
 
 import pytest
 from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
+from graphkit_core.perspective import EdgeLook
 
 from qt_graphkit._qt import QtWidgets
 from qt_graphkit.view import ViewSync
@@ -25,6 +26,12 @@ def sync(qapp):
 
 def line(sync, edge_id) -> GraphkitLine:
     return sync._pipe(*sync._edge_ports[edge_id])
+
+
+def look_like(p: GraphkitLine, color: str, style: str) -> None:
+    """Another look for the line's edge, as a rule would give it."""
+    p.edges[0].look = EdgeLook(color, style)
+    p.look_changed()
 
 
 def arrow_is_on_its_line(p) -> bool:
@@ -52,7 +59,7 @@ def test_a_restyle_that_changes_nothing_leaves_the_lines_alone(sync, monkeypatch
     monkeypatch.setattr(GraphkitLine, "setPen", lambda s, pen: (pens.append(s), set_pen(s, pen)))
     sync.restyle()
     assert pens == []
-    line(sync, "ab").set_look("#112233", "dashed")
+    look_like(line(sync, "ab"), "#112233", "dashed")
     assert pens == [line(sync, "ab")]
 
 
@@ -62,7 +69,7 @@ def test_hover_and_selection_give_the_look_back(sync):
     assert own == rgba("#cc8844")
     p.activate()
     assert p.pen().color().getRgb() != own
-    p.set_look("#112233", "solid")  # a new look meanwhile waits until it is let go
+    look_like(p, "#112233", "solid")  # a new look meanwhile waits until it is let go
     assert p.pen().color().getRgb() != rgba("#112233")
     p.reset()
     assert p.pen().color().getRgb() == rgba("#112233")

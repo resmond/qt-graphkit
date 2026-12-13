@@ -8,10 +8,14 @@ Two costs go with it. NodeGraphQt lets Qt keep a picture of every item; a line's
 whole rectangle between its ends, so a few hundred long lines overflow Qt's store and each is
 painted afresh all the time, plus its picture. And every reset of a pipe finds the arrow's place
 along the curve again, though only a new path can move it.
+
+A line stands for every edge between its two ports and refers to them as live edges
+(``graphkit_core.live``, D58). It reads its colour and line style from the first one's look.
 """
 
 from __future__ import annotations
 
+from graphkit_core.live import LiveEdge
 from graphkit_core.model import SHOW_AT_SCALE
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
@@ -86,6 +90,7 @@ class PipeText(QtWidgets.QGraphicsItem):
 class GraphkitLine(_PipeItem):
     """The drawn line of the edges between two ports: their colour, line style and label."""
 
+    edges: tuple[LiveEdge, ...] = ()  # every edge it stands for, the one it looks like first
     _drawn: tuple | None = None  # the styling the pens have
     graphkit_label: PipeText | None = None
 
@@ -94,10 +99,19 @@ class GraphkitLine(_PipeItem):
         self.setCacheMode(QtWidgets.QGraphicsItem.CacheMode.NoCache)
 
     # ---- the look ------------------------------------------------------------------------
-    def set_look(self, color: str | None, style: str) -> None:
-        """The edges' colour and line style, kept while the line is hovered or selected."""
-        self.color = rgba(color) if color else PIPE_COLOR
-        self.style = PIPE_STYLE.get(style, PIPE_STYLE["solid"])
+    @property
+    def color(self) -> tuple[int, int, int, int]:
+        color = self.edges[0].look.color if self.edges else None
+        return rgba(color) if color else PIPE_COLOR
+
+    @property
+    def style(self) -> int:
+        style = self.edges[0].look.style if self.edges else "solid"
+        return PIPE_STYLE.get(style, PIPE_STYLE["solid"])
+
+    def look_changed(self) -> None:
+        """Take the edges' colour and line style now; a line that is hovered or selected takes
+        them when it is let go."""
         if not (self.active() or self.highlighted()):
             self.reset()
 
