@@ -1075,15 +1075,77 @@ class ViewSync:
             rect = self._shown_rect()
         if rect.isEmpty():
             return False
+        self._glide_view(*self._fit_target(rect), ms)
+        return True
+
+    def bring(self, node_ids: Iterable[str], also: Iterable[str] = (), ms: int = 400) -> bool:
+        """Only if none of these nodes is in view: move the view, over ``ms``, no farther than
+        needed to show them (with ``also``, if there is room), and zoom out only if they are too
+        far apart. Whether it moved."""
+        viewer = self.node_graph.viewer()
+        port = viewer.viewport().rect()
+        left, right = self.fit_sides()
+        free = QtCore.QRectF(port).adjusted(left, 0, -right, -self.fit_bottom())
+        scale = viewer.transform().m11() or 1.0
+
+        def rects(ids: Iterable[str]) -> list[QtCore.QRectF]:
+            shown = [self._scene[i].view for i in ids if i in self._scene]
+            return [v.sceneBoundingRect() for v in shown]
+
+        wanted = rects(node_ids)
+        to_view = viewer.viewportTransform()
+        for r in wanted:
+            at = to_view.mapRect(r)
+            seen = at & free
+            if seen.width() * seen.height() > at.width() * at.height() / 2:
+                return False
+        if not wanted:
+            return False
+        whole = QtCore.QRectF()
+        for r in wanted:
+            whole = whole.united(r)
+        with_also = QtCore.QRectF(whole)
+        for r in rects(also):
+            with_also = with_also.united(r)
+        room_w, room_h = self._room()
+
+        def fits(r: QtCore.QRectF) -> bool:
+            return r.width() * scale <= room_w and r.height() * scale <= room_h
+
+        if fits(with_also):
+            whole = with_also
+        to, centre = self._fit_target(whole)
+        if fits(whole):  # it fits as it is: along each side no farther than needed
+            at = to_view.mapRect(whole)
+            near = free.adjusted(FIT_MARGIN, FIT_MARGIN, -FIT_MARGIN, -FIT_MARGIN)
+
+            def off(low: float, high: float, least: float, most: float) -> float:
+                return low - least if low < least else high - most if high > most else 0.0
+
+            by = QtCore.QPointF(
+                off(at.left(), at.right(), near.left(), near.right()),
+                off(at.top(), at.bottom(), near.top(), near.bottom()),
+            )
+            to, centre = scale, viewer.mapToScene(port.center()) + by / scale
+        self._glide_view(to, centre, ms)
+        return True
+
+    def edge_path(self, edge_id: str) -> QtGui.QPainterPath | None:
+        """How a shown edge is drawn, in the scene's coordinates (None: it is not)."""
+        ports = self._edge_ports.get(edge_id)
+        pipe = self._pipe(*ports) if ports is not None else None
+        return pipe.mapToScene(pipe.path()) if pipe is not None else None
+
+    def _glide_view(self, s1: float, c1: QtCore.QPointF, ms: int) -> None:
+        """Move the view to scale ``s1`` with ``c1`` at its centre."""
         if self._look is not None:
             self._look.stop()
         viewer = self.node_graph.viewer()
         s0 = viewer.transform().m11() or 1.0
         c0 = viewer.mapToScene(viewer.viewport().rect().center())
-        s1, c1 = self._fit_target(rect)
         if ms <= 0 or self.animate_ms <= 0:
             self._view_at(s1, c1)
-            return True
+            return
         self._look = anim = QtCore.QVariantAnimation()
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
@@ -1098,7 +1160,6 @@ class ViewSync:
 
         anim.valueChanged.connect(lambda t: step(float(t)))
         anim.start()
-        return True
 
     @staticmethod
     def _pipe(out_port, in_port):

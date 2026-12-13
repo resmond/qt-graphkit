@@ -37,12 +37,14 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from graphkit_core.cues import Cue
 from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.receding import Receding
@@ -582,6 +584,8 @@ class GuideDisplay(QtCore.QObject):
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         self._graph = None
+        self.cue_layer: CueLayer | None = None  # over the graph (D53)
+        self._keep: tuple[str, ...] = ()  # what the callout's cues show: rather not covered
         self._places: list[Places] = []
         self._folds: list[Accordion] = []
         self.light = Light(window)
@@ -657,6 +661,7 @@ class GuideDisplay(QtCore.QObject):
     def add_nodes(self, graph) -> None:
         """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it."""
         self._graph = graph
+        self.cue_layer = CueLayer(graph)
 
     def add_places(self, places: Places) -> None:
         """The places of a host's pages: every name that begins with their ``prefix``."""
@@ -1028,8 +1033,9 @@ class GuideDisplay(QtCore.QObject):
         reply: bool,
         answer: Callable[[str, str], None] | None,
         question: str = "",
+        keep: Sequence[str] = (),
     ) -> None:
-        self._beside = at
+        self._beside, self._keep = at, tuple(keep)
         if at is None:
             self.receding.present(None)
             self._at = None
@@ -1043,6 +1049,14 @@ class GuideDisplay(QtCore.QObject):
         self.pointer.raise_()
         if choices or reply:
             QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
+
+    def show_cues(self, begun: Sequence[Cue]) -> None:
+        """Light up what the words said until now name. Only nodes yet (``cues.KINDS``)."""
+        if self.cue_layer is None:
+            return
+        at = self._meant(self._beside) if self._beside else ""
+        lit = [([n[5:] for n in cue.show], cue.links) for cue in begun]
+        self.cue_layer.light(lit, at[5:] if at.startswith("node:") else "")
 
     def expects_words(self) -> bool:
         """The open question is answered with words."""
@@ -1106,6 +1120,7 @@ class GuideDisplay(QtCore.QObject):
     def after(self, seconds: float, call: Callable[[], None]) -> Callable[[], None]:
         timer = QtCore.QTimer(self)
         timer.setSingleShot(True)
+        timer.setTimerType(Qt.TimerType.PreciseTimer)  # else late by a twentieth: a word or two
 
         def over() -> None:
             timer.deleteLater()
@@ -1240,6 +1255,7 @@ class GuideDisplay(QtCore.QObject):
         ]
         buttons.append(self._talk_rect())
         words = self._words()
+        words += [r for r in map(self._rect, self._keep) if r is not None]
         page = pages.page_rect(name) if pages is not None else None
         if page is not None:  # a place on a page: in that page, before it lies over another panel
             target = rect.intersected(clear[0]) if clear else rect
