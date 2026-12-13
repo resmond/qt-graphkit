@@ -14,7 +14,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 
 COLOR = "#ff9f1c"  # the guide's
 VEIL = 0.5  # of the background, over what is not lit
-STRONG, FAINT = 1.0, 0.4
+STRONG, FAINT = 1.0, 0.5
 FADE_MS = 260
 FOLLOW_MS = 40  # how often it looks whether the nodes have moved
 
@@ -136,9 +136,10 @@ class CueLayer(QtWidgets.QWidget):
         open_ = QtGui.QRegion(self.rect())
         for r in (*lit.values(), *own.values()):
             open_ -= QtGui.QRegion(r)
+        p.save()
         p.setClipRegion(open_)
         p.fillRect(self.rect(), ground)
-        p.setClipping(False)
+        p.restore()  # not setClipping(False): no later clip would work
         for n, r in lit.items():
             if n not in own and nodes[n] < 1:
                 ground.setAlphaF(veil * (1 - nodes[n]))
@@ -155,6 +156,7 @@ class CueLayer(QtWidgets.QWidget):
         around = QtGui.QRegion(self.rect())
         for r in self._rects(self.graph.graph.nodes).values():
             around -= QtGui.QRegion(r)
+        p.save()
         p.setClipRegion(around)
         to_view = self.view.viewportTransform()
         for edge, level in links.items():
@@ -166,14 +168,15 @@ class CueLayer(QtWidgets.QWidget):
             pen = QtGui.QPen(color, 1 + 1.6 * level)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.strokePath(to_view.map(path), pen)
-        p.setClipping(False)
+        p.restore()
 
     @staticmethod
     def _glow(p: QtGui.QPainter, rect: QtCore.QRect, level: float) -> None:
         box = QtCore.QRectF(rect)
         strong = max((level - FAINT) / (STRONG - FAINT), 0.0)
+        ring = 110 * min(level / FAINT, 1.0) + 145 * strong
         p.setBrush(Qt.BrushStyle.NoBrush)
-        for wide, alpha in ((11, 45 * strong), (6, 90 * strong), (2.5, 60 * level + 195 * strong)):
+        for wide, alpha in ((11, 45 * strong), (6, 90 * strong), (1.5 + strong, ring)):
             color = QtGui.QColor(COLOR)
             color.setAlpha(min(round(alpha), 255))
             p.setPen(QtGui.QPen(color, wide))

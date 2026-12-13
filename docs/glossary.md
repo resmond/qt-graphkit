@@ -163,6 +163,7 @@ When a new term is agreed, add it here.
 | **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |
 | **spoken text** | What is said for a callout when it differs from the text shown. | caption, transcript | D40 |
 | **summary**, **rest** | The two tiers of what is said for a callout: one sentence that is enough by itself, and what goes on from it when the person asks for more. | tldr, part two | D42 |
+| **cue** | Words of what is spoken, tied to nodes of the graph: when the voice comes to them, the nodes light up. Provisional. | highlight (the person's and the lenses'), animation | D53 |
 | **pace** | How fast every voice speaks: 1 is its own speed. Applied when playing, so it never makes a new recording. | rate, speed (in the app) | D42 |
 | **recording** | A sound file a voice made of one spoken text, kept to be played again. | clip, cache entry | D42 |
 | **remote voice** | A voice that the text leaves this computer (or network) for. It is given only text written to be spoken. | cloud voice | D42 |

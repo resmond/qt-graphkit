@@ -106,6 +106,27 @@ def test_the_rest_steps_back_and_what_is_lit_does_not(window, layer):
     assert stands_out("gui") < was["gui"] and stands_out("c") < was["c"]
 
 
+def test_the_links_run_behind_the_other_nodes(window, layer):
+    sync, d = window.graph.sync, window.guide_display
+    path = sync.edge_path("a>part")
+    c = sync.scene_node("c").view
+    c.setPos(path.pointAtPercent(0.5) - c.boundingRect().center())
+
+    def drawn():
+        port = sync.node_graph.viewer().viewport()
+        inner = window.graph.node_rect("c").adjusted(12, 12, -12, -12)
+        at = QtCore.QRect(port.mapTo(window.graph, inner.topLeft()), inner.size())
+        whole = window.graph.grab().toImage()
+        return whole.copy(at), whole
+
+    d._beside = "node:part"
+    d.show_cues([Cue("x", ("node:a",))])
+    without = drawn()
+    d.show_cues([Cue("x", ("node:a",), True)])
+    with_links = drawn()
+    assert with_links[0] == without[0] and with_links[1] != without[1]
+
+
 def test_it_comes_and_goes_with_the_callout(window, layer, qtbot):
     d = window.guide_display
     d.guide.talk.set_pace(2)

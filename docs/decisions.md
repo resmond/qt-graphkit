@@ -1673,3 +1673,32 @@ ordinary word.
 
 **Seen so far.** With made-up voices, four of five were understood saying "go"; one was heard as "goals". "Send it" was
 understood from all five. A real voice decides.
+
+## D53. Cues: a narration that points as it speaks (provisional) — 2026-12-13
+
+**Context.** An explanation names several things ("thirteen other modules build on it"), while the guide points at one.
+The listener has to find the others by themselves.
+
+**Decision.** A first, simple version, to be changed by using it.
+1. **A cue ties words to nodes:** a phrase of what is spoken, the nodes it shows, and whether their links to the
+   callout's own target show too. `guide_ask`, `guide_point` and a script's step take a list of them. A phrase that is
+   not spoken, or a node that is not there, is refused by name. Lines of code and panels may follow.
+2. **One cue is strong at a time.** The rest of the graph steps back; what was named before stays faintly lit until
+   the callout ends. The callout's target keeps its ring.
+3. **It is drawn over the graph, not in it:** a veil with holes, a glow, the links. Opacity, colours, selection,
+   highlight, lenses and places are never touched, so there is nothing to put back.
+4. **The view moves only when nothing of a cue is in it,** once, no farther than needed, and it does not zoom in. It is
+   not moved back afterwards: that would be a second movement.
+5. **The voice says when.** A speech server that tells when each word begins (`/dev/captioned_speech`) is asked for
+   that; the times are kept with the recording, and follow the pace. Other voices are estimated from the characters before
+   the phrase. A voice that costs money is never asked twice for this.
+6. **Without sound they come at reading pace,** those of the rest included, as nothing offers More then.
+7. **Speech that is stopped stops them,** and what is lit stays. More goes on with the cues of the rest.
+
+**Seen so far.** With a local voice that tells the times, a cue begins 0.14 to 0.21 s before its word is heard and is
+full about 0.1 s after: the player needs 0.12 s to start, and the voice gives a word's beginning a little early. It was
+left so, since a light just before the word reads as together with it. Estimated, a cue came up to 0.6 s late.
+Measured without a sound card, whose own delay would add to the lead.
+
+**Where it lives.** `graphkit_core.cues` (what, and when to begin), `graphkit_core.talk.timing` (when a word is said),
+`qt_graphkit.widgets.cues` (the drawing), `ViewSync.bring`.
