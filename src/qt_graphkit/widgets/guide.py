@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
@@ -42,6 +42,7 @@ from graphkit_core.space import Rect, clear_place
 from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
@@ -317,6 +318,11 @@ def _breakable(doc: QtGui.QTextDocument) -> None:
         cursor.insertText(BREAK)
 
 
+def _parents(w: QtWidgets.QWidget) -> Iterator[QtWidgets.QWidget]:
+    while (w := w.parentWidget()) is not None:
+        yield w
+
+
 class _Stirs(QtCore.QObject):
     """Says when a widget came, went, moved or has another size."""
 
@@ -550,6 +556,7 @@ class GuideDisplay(QtCore.QObject):
         self._lists: dict[str, _Entry] = {}
         self._graph = None
         self._places: list[Places] = []
+        self._folds: list[Accordion] = []
         self.light = Light(window)
         self.callout_box = Callout(window)
         self.marker_bar = Marker(window)
@@ -626,6 +633,13 @@ class GuideDisplay(QtCore.QObject):
         places.display = self
         places.moved.connect(self._keep_up)
         places.stands.connect(self._aside.start)
+
+    def add_folds(self, folds: Accordion) -> None:
+        """Lists that fold: a target in a folded one is there, and its list opens for it."""
+        self._folds.append(folds)
+
+    def _fold_of(self, w: QtWidgets.QWidget) -> Accordion | None:
+        return next((f for f in self._folds if f.folds(w)), None)
 
     def stand_clear(self, frame: QtWidgets.QWidget, keep: QtWidgets.QWidget) -> None:
         """The talk panel covers nothing of ``frame`` if it can, and never ``keep`` in it (where
@@ -758,9 +772,14 @@ class GuideDisplay(QtCore.QObject):
             return False, "in a window of its own"
         if not w.isVisible() and (strip := self.folded(w)):
             return False, f"its panel is folded: press {strip} first"
+        if self._fold_of(w) is not None:
+            return True, "in a folded list, which opens when you go there"
         if not w.isVisible() or w.visibleRegion().isEmpty():
             return False, "its panel is closed"
         return True, ""
+
+    def _drawn(self, w: QtWidgets.QWidget) -> bool:
+        return w.isVisible() and self._on_screen(w)[0]
 
     def _rect(self, name: str) -> QtCore.QRect | None:
         """Where a target is now, in the window's coordinates (None: not on the screen)."""
@@ -784,11 +803,11 @@ class GuideDisplay(QtCore.QObject):
             entry, item = row
             port = entry.widget.viewport()
             rect = entry.widget.visualItemRect(item).intersected(port.rect())
-            if rect.isEmpty() or not self._on_screen(entry.widget)[0]:
+            if rect.isEmpty() or not self._drawn(entry.widget):
                 return None
             return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
         entry = self._entries.get(name)
-        if entry is None or not self._on_screen(entry.widget)[0]:
+        if entry is None or not self._drawn(entry.widget):
             return None
         w = entry.widget
         return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
@@ -809,7 +828,14 @@ class GuideDisplay(QtCore.QObject):
         self.halt()
         self.callout_box.hide()  # what it said was about the last target
         self._beside = None
-        if (row := self._row(name)) is not None:
+        row, entry = self._row(name), self._entries.get(name)
+        w = row[0].widget if row is not None else entry.widget if entry is not None else None
+        if w is not None and (folds := self._fold_of(w)) is not None:
+            folds.bring(w)
+            # the list has its place and size only now
+            for part in (w, *_parents(w)):
+                QtWidgets.QApplication.sendPostedEvents(part, QtCore.QEvent.Type.LayoutRequest)
+        if row is not None:
             row[0].widget.scrollToItem(row[1])
         pages = self._pages(name)
         self.pointer.turn(pages is not None)
@@ -875,6 +901,8 @@ class GuideDisplay(QtCore.QObject):
             elif (row := self._row(name)) is not None:
                 flag = QtCore.QItemSelectionModel.SelectionFlag.ClearAndSelect
                 row[0].widget.setCurrentItem(row[1], flag)
+                for folds in self._folds:
+                    folds.finish(row[0].widget)
             else:
                 press = self._entries[name].press
                 if press is None:

@@ -1469,3 +1469,27 @@ Review panel in the host.
 
 **Not yet.** Side by side; findings in these steps; an agent's own verbs to read a diff and comment on it
 (it points, and reads the commits by itself); more than one change on the screen.
+
+## D46. Lists that fold once something is picked (experimental) — 2026-12-12
+
+**Context.** The Lenses panel drills down by position: the lenses, the members, the page. Once a member is
+picked the two lists still took half the height, and the page with the claim was what one had to scroll.
+
+**Decision.**
+1. **Picking folds a list to one title line** and opens the next one; after the last, the page has all the
+   room. One list is open at a time, and one in which nothing is picked stays open.
+2. **The title keeps what matters:** the name, the review state, which of how many, a filter that is on. Only
+   the name is shortened, at its front, and the whole line is in the tool tip. *Previous* and *next* stand
+   beside the members' title, so that a sample can be walked with the list folded.
+3. **A click on the title, or Enter,** opens the list again in place and folds the other. Picking or Escape
+   folds it.
+4. **Nothing folds under the hand.** A pick is done on the mouse's release, on Enter, or when the focus leaves
+   the list; not while an arrow key goes through it, and not with Ctrl or Shift held, when more may be picked.
+   The second half of a double click picks nothing in the list that has just opened.
+5. **The guide opens the list its target is in.** `lenses.members:<name>` keeps working, and
+   `guide_targets` says that the list is folded.
+
+**Where it lives.** `graphkit_core.fold` (the rule and the titles), `qt_graphkit.widgets.accordion`. The
+Review panel's list of changes uses the same (D45).
+
+**Not yet.** A movement: lists open and fold at once.

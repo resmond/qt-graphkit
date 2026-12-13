@@ -122,6 +122,7 @@ When a new term is agreed, add it here.
 | **finding** | A subject: something stated about what is there (a claim about a function). The question is whether it is right. Provisional. | result | D45 |
 | **change first**, **reasons first** | The two orders of a review's steps: Change, Reason, Evidence, Doubt, Verdict; or Reason, Evidence, Change, Doubt, Verdict. Provisional. | | D45 |
 | **play-pen** | A copy of the app for trying things out: it says so, and so does all it writes. | sandbox | D45 |
+| **title line** | The one line a folded list leaves: what it is, what is picked, and what must not be hidden. | header | D46 |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |
