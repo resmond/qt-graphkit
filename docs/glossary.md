@@ -114,6 +114,8 @@ When a new term is agreed, add it here.
 | **comment** | A saved note on a place, kept apart from the thing. Not a mark (temporary) and not a verdict (a decision). | annotation | D41, exhibits.md |
 | **claim** | One checkable statement; an answer may hold several. | assertion | D41, exhibits.md |
 | **doubt** | A stated reason why a claim may be wrong, and who or what raised it. | uncertainty score | D41, exhibits.md |
+| **rule** (of a claim) | The instructions the model was given, which its claim is judged by. Shown only when the text's hash matches the record. | prompt (on the page), guideline | D44 |
+| **similar claim** | A claim of the same collection on the same kind of function with the same kind of answer, by stated facts. Not the same case. | duplicate, related | D44 |
 | **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | D41, exhibits.md |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |

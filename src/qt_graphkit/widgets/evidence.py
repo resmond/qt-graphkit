@@ -1044,6 +1044,7 @@ class EvidenceWindows(QtCore.QObject):
     gone = Signal(int)  # an exhibit's window was closed
     pinned = Signal(object)  # the person pinned this window
     moved = Signal()  # a page scrolled: what is drawn over a line goes with it
+    stands = Signal()  # a window came, went, moved or has another size
 
     prefix = PREFIX
     title = "Places in the code shown"
@@ -1131,7 +1132,14 @@ class EvidenceWindows(QtCore.QObject):
         w.share_changed.connect(lambda *_: self._placed(w))
         w.pin.toggled.connect(lambda on: self.pinned.emit(w) if on else None)
         self.windows.append(w)
+        w.installEventFilter(self)
         return w
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        types = QtCore.QEvent.Type
+        if event.type() in (types.Move, types.Resize, types.Show, types.Hide):
+            self.stands.emit()
+        return False
 
     def _stand_beside(self, w: EvidenceWindow, useful: QtCore.QSize | None = None) -> None:
         """On the wider side of ``beside``, when there is room for a window there. ``useful``: the
@@ -1294,6 +1302,18 @@ class EvidenceWindows(QtCore.QObject):
         """The window around the place: a callout is better beside it than over the code."""
         found = self._meant(name)
         return found[0].geometry() if found else None
+
+    def stand(self) -> tuple[list[QtCore.QRect], list[QtCore.QRect]]:
+        """Where the open windows are, and the buttons in them."""
+        frames, buttons = [], []
+        for w in self.windows:
+            if w.isVisible():
+                frames.append(w.geometry())
+                for b in w.findChildren(QtWidgets.QAbstractButton):
+                    if b.isVisible():
+                        at = b.mapTo(self.window, QtCore.QPoint(0, 0))
+                        buttons.append(QtCore.QRect(at, b.size()))
+        return frames, buttons
 
     def keep_clear(self, name: str) -> list[QtCore.QRect]:
         """The lines in view that no callout should cover: the place, what is shaded, what the

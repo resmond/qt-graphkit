@@ -230,3 +230,29 @@ def test_the_callouts_buttons_and_reply_have_the_panels_text_size(window, displa
     display.set_text_scale(1.0)  # changed while it is open
     size = box.font().pointSizeF()
     assert [p.font().pointSizeF() for p in parts] == [size] * 4
+
+
+def test_a_double_click_answers_one_question_only(window, display, qtbot):
+    box = display.callout_box
+    box.deaf_ms = 300
+    asked = []
+
+    def ask_next(value, _error):
+        asked.append(value)
+        display.guide.ask("And this?", "show", choices=["Yes", "No"]).then(
+            lambda value, _error: asked.append(value)
+        )
+
+    display.guide.ask("Is it?", "show", choices=["Yes", "No"]).then(ask_next)
+    qtbot.mouseClick(box.buttons["Yes"], Qt.MouseButton.LeftButton)
+    assert not asked and box.isVisible()  # too soon after it appeared
+    qtbot.wait(320)
+    qtbot.mouseClick(box.buttons["Yes"], Qt.MouseButton.LeftButton)
+    assert len(asked) == 1 and set(box.buttons) == {"Yes", "No"}
+    second = box.buttons["Yes"]
+    qtbot.mousePress(second, Qt.MouseButton.LeftButton)  # the double click's second half
+    qtbot.wait(320)
+    qtbot.mouseRelease(second, Qt.MouseButton.LeftButton)  # let go late: still too soon
+    assert len(asked) == 1
+    qtbot.mouseClick(second, Qt.MouseButton.LeftButton)
+    assert len(asked) == 2

@@ -7,7 +7,7 @@ registers what can be pointed at:
     display = GuideDisplay(window)
     guide = display.guide                      # graphkit_core.guide.Guide; guide_tools(guide)
     display.add("lenses.show", "Show in view", pane.show_button, safe=True)
-    display.add("lenses.accept", "Accept", pane.accept_button)      # the person's to press
+    display.add("lenses.accept", "The claim is right", pane.accept_button)  # the person's to press
     display.add_list("lenses.members", "Members", pane.members, safe=True)
     display.add_nodes(graph_widget)
 
@@ -31,12 +31,14 @@ dialog) cannot be pointed at.
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
 from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.space import Rect, clear_place
 from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -50,6 +52,8 @@ FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
 LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
+DEAF_MS = 400  # a new callout's choices take no click for so long: a double click is one answer
+SETTLE_MS = 150  # after a page's panel last moved, before the talk panel steps aside
 BREAK = "\u200b"  # takes no room; a line may break there
 _MODIFIERS = (
     Qt.Key.Key_Control,
@@ -101,6 +105,7 @@ class Places(Protocol):
 
     prefix: str
     moved: QtCore.Signal  # a page scrolled
+    stands: QtCore.Signal  # a page's panel came, went, moved or has another size
 
     def targets(self, limit: int) -> list[Target]: ...
     def summary(self) -> Target | None: ...  # the one that stands for all of them
@@ -109,6 +114,7 @@ class Places(Protocol):
     def rect(self, name: str, clamp: bool = False) -> QtCore.QRect | None: ...
     def tip(self, name: str, rect: QtCore.QRect) -> QtCore.QPoint: ...
     def frame(self, name: str) -> QtCore.QRect | None: ...  # the page's panel
+    def stand(self) -> tuple[list[QtCore.QRect], list[QtCore.QRect]]: ...  # panels, their buttons
     def keep_clear(self, name: str) -> list[QtCore.QRect]: ...  # what no callout should cover
     def bring(self, name: str, ms: int) -> None: ...  # scroll there
     def halt(self) -> None: ...
@@ -313,12 +319,18 @@ def _breakable(doc: QtGui.QTextDocument) -> None:
 
 class Callout(_Part):
     """What the agent says (Markdown), beside what it points at, with the question it asks and the
-    answers it offers. ``more`` reads the rest aloud, while there is one (``offer_more``)."""
+    answers it offers. ``more`` reads the rest aloud, while there is one (``offer_more``). A choice
+    pressed within ``deaf_ms`` of the callout's appearing is no answer: it was the second click of a
+    double click on the last one, or meant for what was there before."""
+
+    deaf_ms = DEAF_MS
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window, "guide-callout")
         self.answer: Callable[[str, str], None] | None = None
         self.markdown = ""  # as the agent wrote it
+        self._appeared = 0.0
+        self._early = False  # the last press on a choice came too soon
         self.text = QtWidgets.QLabel()
         self.text.setTextFormat(Qt.TextFormat.RichText)  # only what ``markdown_html`` lets through
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
@@ -364,6 +376,7 @@ class Callout(_Part):
         question: str = "",
     ) -> None:
         self.answer = answer
+        self._appeared = time.monotonic()
         self.markdown, self.asked = text, question
         self.text.setVisible(bool(text))
         self.question.setVisible(bool(question))
@@ -379,7 +392,8 @@ class Callout(_Part):
         for choice in choices:
             b = QtWidgets.QPushButton(choice.replace("&", "&&"))
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.clicked.connect(lambda _=False, c=choice: self._answered("choice", c))
+            b.pressed.connect(self._choice_pressed)
+            b.clicked.connect(lambda _=False, c=choice: self._chosen(c))
             self.row.addWidget(b)
             self.buttons[choice] = b
         self._fit()
@@ -442,6 +456,13 @@ class Callout(_Part):
         self.box.invalidate()
         self.box.activate()
         self.resize(self.sizeHint())
+
+    def _choice_pressed(self) -> None:
+        self._early = (time.monotonic() - self._appeared) * 1000 < self.deaf_ms
+
+    def _chosen(self, choice: str) -> None:
+        if not self._early:  # when it was pressed counts, not when it was let go
+            self._answered("choice", choice)
 
     def _answered(self, kind: str, value: str) -> None:
         if self.answer is not None:
@@ -531,6 +552,11 @@ class GuideDisplay(QtCore.QObject):
         window.installEventFilter(self)
         self.guide = Guide(self)
         self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
+        self.talk_panel.aside = self._talk_aside
+        self._aside = QtCore.QTimer(self)
+        self._aside.setSingleShot(True)
+        self._aside.setInterval(SETTLE_MS)
+        self._aside.timeout.connect(self._step_aside)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self._space = False  # the key is down, and went to the rest of a callout
@@ -580,6 +606,7 @@ class GuideDisplay(QtCore.QObject):
         self._places.append(places)
         places.display = self
         places.moved.connect(self._keep_up)
+        places.stands.connect(self._aside.start)
 
     def _pages(self, name: str) -> Places | None:
         return next((p for p in self._places if name.startswith(p.prefix)), None)
@@ -1040,6 +1067,42 @@ class GuideDisplay(QtCore.QObject):
 
     def _talk_rect(self) -> QtCore.QRect:
         return self.talk_panel.geometry() if self.talk_panel.isVisible() else QtCore.QRect()
+
+    def _step_aside(self) -> None:
+        """The talk panel's place again, now that the pages' panels stand still."""
+        if QtWidgets.QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+            self._aside.start()  # nothing moves under a pressed mouse
+            return
+        before = self.talk_panel.geometry()
+        self.talk_panel.place()
+        if self.talk_panel.geometry() != before and self.callout_box.isVisible():
+            self._place_callout()
+
+    def _talk_aside(self, home: QtCore.QRect) -> QtCore.QPoint:
+        """Where the talk panel stands when the person has not placed it: its own place, or the
+        nearest one that covers no page's panel, above all not the buttons in it."""
+
+        def plain(r: QtCore.QRect) -> Rect:
+            return Rect(r.x(), r.y(), r.width(), r.height())
+
+        frames: list[Rect] = []
+        keep: list[Rect] = []
+        for places in self._places:
+            panels, buttons = places.stand()
+            frames += map(plain, panels)
+            keep += map(plain, buttons)
+        if not frames:
+            return home.topLeft()
+        others = [
+            plain(r)
+            for e in self._entries.values()
+            if e.kind == "button"
+            and not self.talk_panel.isAncestorOf(e.widget)
+            and (r := self._rect(e.name)) is not None
+        ]
+        room = plain(self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN))
+        at = clear_place(room, plain(home), keep, frames, others)
+        return QtCore.QPoint(at.x, at.y)
 
     # ---- the person's own clicks and keys ----------------------------------------------------
     def _listen(self, on: bool) -> None:

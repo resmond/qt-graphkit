@@ -15,7 +15,7 @@ proposal to try, not a decision. What each widget can do is in `rendered-pages.m
 | What comes back | asked for with `exhibit_look`, not sent: an agent that asks gets the state as of now |
 | Comments | as below, one file of events for each commented file; moved or detached, never guessed |
 | Modes | *Comment* only, for every exhibit. The others wait for an editor |
-| Guided review | in qt-graphkit-app's Lenses panel: claim, code, doubt, verdict |
+| Guided review | in qt-graphkit-app's Lenses panel: claim and its rule, code, doubt with similar earlier verdicts, verdict |
 
 - **Numbers help in conversation.** An exhibit keeps its number while the app runs, also when it is closed and
   shown again, so "exhibit 2" does not change its meaning.
@@ -23,6 +23,11 @@ proposal to try, not a decision. What each widget can do is in `rendered-pages.m
   Until the person places it, it now stands beside that panel.
 - **The last claim's code must go** when the next claim is picked, unless it is pinned or a comment
   is being written there. Otherwise one claim is read beside another's code.
+- **A button must say what it accepts.** After the doubt, "Accept" could mean the claim or the doubt.
+  The buttons now name the claim, which stands in one line above them (D44).
+- **A claim needs its rule, and the person their own memory.** The first real review accepted a kind
+  of claim that had been rejected twice. The rule is now on the page, and verdicts on similar
+  claims come before the decision, not after it (D44).
 - **An answer that says "nothing" needs no evidence line.** Counting that as missing evidence would
   have raised doubt about right answers.
 

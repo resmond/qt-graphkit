@@ -483,3 +483,57 @@ def test_a_window_stands_beside_the_panel_until_the_person_places_it(window):
     w.move_to(QtCore.QPoint(300, 40), moved=True)  # the person's place wins
     window.desk.show(exhibit())
     assert w.geometry().intersects(panel) and abs(w.x() - 300) < 3
+
+
+def talk_panel(window):
+    panel = window.display.talk_panel
+    panel.show()
+    panel.place()
+    return panel
+
+
+def buttons_of(window):
+    return window.ev.stand()[1]
+
+
+def test_the_talk_panel_steps_aside_for_the_code_and_comes_back(qtbot, window):
+    panel = talk_panel(window)
+    window.desk.show(exhibit())
+    w = window.ev.current()
+    window.resize(1500, 800)
+    window.ev.put_away(w)
+    panel.place()
+    home = panel.pos()
+    window.desk.show(exhibit())
+    w.setGeometry(700, 60, 790, 730)
+    assert panel.geometry().intersects(w.geometry())
+    qtbot.waitUntil(lambda: not panel.geometry().intersects(w.geometry()))
+    assert window.rect().contains(panel.geometry()) and len(buttons_of(window)) > 4
+    window.ev.put_away(w)
+    qtbot.waitUntil(lambda: panel.pos() == home)
+
+
+def test_the_talk_panel_covers_the_code_rather_than_its_buttons(qtbot, window):
+    panel = talk_panel(window)
+    window.desk.show(exhibit())
+    window.ev.current().setGeometry(5, 5, 1190, 790)
+    qtbot.wait(250)
+    assert not any(panel.geometry().intersects(b) for b in buttons_of(window))
+
+
+def test_a_talk_panel_placed_by_hand_stays(qtbot, window):
+    panel = talk_panel(window)
+    placed = []
+    panel.placed.connect(lambda *at: placed.append(at))
+    spot = panel.names["speaking"].geometry().topLeft() - QtCore.QPoint(4, 4)
+    QTest.mouseClick(panel, Qt.MouseButton.LeftButton, pos=spot)
+    assert not placed and not panel.by_hand  # a click is no drag
+    QTest.mousePress(panel, Qt.MouseButton.LeftButton, pos=spot)
+    QTest.mouseMove(panel, spot - QtCore.QPoint(60, 40))
+    QTest.mouseRelease(panel, Qt.MouseButton.LeftButton, pos=spot)
+    assert len(placed) == 1 and panel.by_hand
+    at = panel.pos()
+    window.desk.show(exhibit())
+    window.ev.current().setGeometry(300, 60, 890, 730)
+    qtbot.wait(250)
+    assert panel.pos() == at and panel.geometry().intersects(window.ev.current().geometry())

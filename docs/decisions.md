@@ -1292,7 +1292,8 @@ one being reviewed.
    place, and says so; otherwise it is *detached* and shows what it was about. An agent may
    comment and answer under its own name. Only a person resolves, edits or drops.
 8. **Guided review:** claim, code, doubt, verdict. The doubt opens once the code has been on the
-   screen, so that agreement among models does not stop someone from looking.
+   screen, so that agreement among models does not stop someone from looking. (D44 adds the
+   rule, similar earlier verdicts, and what the verdict buttons say.)
 9. **Doubt is stated reasons, never a score.** Who answers differently, on which field, with what
    value; evidence that is missing or outside the function. The model's own confidence is not used:
    on real runs it was "high" for wrong answers. Agreement is called what it is: not proof.
@@ -1307,8 +1308,7 @@ one being reviewed.
 A host says where the files are, who is writing and where comments are kept.
 
 **Not yet.** The kinds besides code; suggesting or making changes; comments as a list across files or
-as an export; sharing them; earlier verdicts whose note may apply to another claim (deliberately not
-guessed); checking now and then a claim that nobody doubts.
+as an export; sharing them; checking now and then a claim that nobody doubts.
 
 ## D42. Voices of the person's own, recordings made once, and two tiers (experimental) — 2026-12-12
 
@@ -1391,6 +1391,40 @@ the graph.
 **Where it lives.** `graphkit_core.space` (rules, arithmetic and the plan, no UI),
 `qt_graphkit.widgets.room` (when, and applying it), and the host says what is open and how large.
 
-**Not yet.** The talk panel, the properties and the other panels stay where they are, also over the
+**Not yet.** The talk panel (it only steps aside for the code window: D44), the properties and the other panels stay where they are, also over the
 code. Lenses has no form between full and strip. More than one code window: the last one takes
 part, pinned ones stay.
+
+## D44. What stands beside a verdict: the claim, its rule, earlier verdicts (experimental) — 2026-12-12
+
+**Context.** In the first real guided review (D41) the person accepted a claim of a kind they had
+rejected twice before. Three causes: after the doubt, "Accept" could mean the claim or the doubt; the
+rule the claim is judged by was never shown; and their own earlier verdicts on similar claims were
+mentioned only afterwards.
+
+**Decision.**
+1. **A verdict's button says what it is about:** *The claim is right*, *The claim is wrong*, *Partly
+   right...*. Just above them stands the claim in one line, made from the model's own answer. What is
+   stored (accepted, rejected, corrected) and the buttons' target names stay as they were.
+2. **The rule is on the member's page,** folded: the instructions the model was given, as plain text.
+   They are shown only from a file whose hash is the one in the record, so nobody judges by another
+   version. It is looked for in the collection, in the folder the collection is in, then in the
+   folders of the setting `rule_folders`. Parts under headings that name no field of the claim are
+   left out, and their headings are named. If it is not found, one line says so.
+3. **Earlier verdicts on similar claims open the doubt step,** before the other opinions. Similar is
+   made of facts only: the same kind of function (both constructors, both destructors, else the same
+   class) and the same answer fields with the same values, where two lists need one value in common.
+   The page states this rule and that it does not mean the same case. At most five are listed, the
+   most alike first, with a count of all of them; also when every one agrees with the claim.
+4. **Changing one's mind is ordinary.** A judged member shows its verdict and says that it can be judged
+   again. The later line counts and the earlier one stays. A second correction keeps the first.
+5. **A double click answers one question.** A choice in a callout that is pressed within 0.4 s of the
+   callout's appearing is ignored.
+6. **The talk panel steps aside** for the code window, above all for its buttons, and comes back when
+   that closes. Where the person has dragged it, it stays.
+
+**Where it lives.** `graphkit_core.lens` (`similar`, `rules`, `page`), `graphkit_core.space`
+(`clear_place`); the callout and the talk panel in `qt_graphkit.widgets`.
+
+**Not yet.** Verdicts of other collections; more exact kinds of function than the name tells; a check
+that a verdict and the earlier ones on similar claims go together.

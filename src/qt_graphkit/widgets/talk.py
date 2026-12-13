@@ -10,7 +10,8 @@ voice; the summary or all of a callout; whether questions are read; and, when th
 voices, which speaks first, the last line in another voice, and which of the two was better.
 
 It is dragged by anything that is not a button, and keeps its place as a share of the room it has
-(``share``), so it stays inside the window, and in its corner, when the window is resized. Its own
+(``share``), so it stays inside the window, and in its corner, when the window is resized. Until the
+person has dragged it (``by_hand``) it may step aside for what it would cover (``aside``). Its own
 clicks never mark anything, and they do not pause a guide. Each button is a target
 (``talk.<row>.<choice>``) that is the person's alone to press.
 """
@@ -109,7 +110,11 @@ class TalkPanel(QtWidgets.QFrame):
         super().__init__(window)
         self.talk = talk
         self.share = PLACE
+        self.by_hand = False  # the person gave it its place
+        # its own place, in the window -> where it stands now, while it is not placed by hand
+        self.aside: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
         self._grab: QtCore.QPoint | None = None
+        self._dragged = False
         self.setObjectName("talk-panel")
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.setAutoFillBackground(True)
@@ -404,10 +409,13 @@ class TalkPanel(QtWidgets.QFrame):
     def place(self) -> None:
         room = self._room()
         x, y = self.share
-        self.move(room.left() + round(x * room.width()), room.top() + round(y * room.height()))
+        at = room.topLeft() + QtCore.QPoint(round(x * room.width()), round(y * room.height()))
+        self.move(at if self.by_hand else self.aside(QtCore.QRect(at, self.size())))
 
     def set_share(self, x: float, y: float) -> None:
-        """Its place: 0, 0 is the window's top left corner, 1, 1 its bottom right."""
+        """Its place, from the person: 0, 0 is the window's top left corner, 1, 1 its bottom
+        right."""
+        self.by_hand = True
         self.share = (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
         self.place()
 
@@ -421,17 +429,23 @@ class TalkPanel(QtWidgets.QFrame):
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         if event.button() == Qt.MouseButton.LeftButton:
             self._grab = event.globalPosition().toPoint() - self.pos()
+            self._dragged = False
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._grab is not None:
-            self.move_to(event.globalPosition().toPoint() - self._grab)
+            to = event.globalPosition().toPoint() - self._grab
+            far = (to - self.pos()).manhattanLength() >= QtWidgets.QApplication.startDragDistance()
+            if self._dragged or far:  # a click that trembles is no drag
+                self._dragged = True
+                self.move_to(to)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._grab is not None and event.button() == Qt.MouseButton.LeftButton:
             self._grab = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
-            self.placed.emit(*self.share)
+            if self._dragged:
+                self.placed.emit(*self.share)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         if obj is self.parentWidget() and event.type() == QtCore.QEvent.Type.Resize:
