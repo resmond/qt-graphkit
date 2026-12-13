@@ -123,6 +123,13 @@ When a new term is agreed, add it here.
 | **change first**, **reasons first** | The two orders of a review's steps: Change, Reason, Evidence, Doubt, Verdict; or Reason, Evidence, Change, Doubt, Verdict. Provisional. | | D45 |
 | **play-pen** | A copy of the app for trying things out: it says so, and so does all it writes. | sandbox | D45 |
 | **title line** | The one line a folded list leaves: what it is, what is picked, and what must not be hidden. | header | D46 |
+| **stage** | What the window is about now: the graph, a proposed change, a member's code. One at a time; the others are out of view, as they were. Provisional. | page, mode, scene | D47 |
+| **path** | The stages opened one after the other, with the present one. Not the *trail*: it holds no operations and nothing in it is undone. Provisional. | history, trail (for this) | D47 |
+| **line of stages** | The path drawn at the top of the window, to go back and forward. Provisional. | breadcrumbs (in documents) | D47 |
+| **off stage** | Of a target: it belongs to a stage that is not in view; pointing at it returns there. | hidden | D47 |
+| **resting**, **near**, **presented** | The states of a panel that is not hidden: small with what matters; all of it because the person is at it; all of it because a guide points at it. Provisional. | collapsed, expanded (nodes) | D48 |
+| **traits** | Data that say what changes a panel's state: what wakes it, how it opens, when it recedes, what holds it, what it always shows. Provisional. | settings | D48 |
+| **tool**, **workspace**, **reference**, **signal** (of a panel) | Kinds of panels, each with default traits. Provisional. | | D48 |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |

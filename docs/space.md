@@ -81,6 +81,14 @@ Rules and arithmetic in graphkit-core, with no UI: panels, forms, bids and inter
 with window sizes as examples. The view component only applies grants and animates. The rules for one
 window (the tree, the ties, the forms) are data, so a host can bring its own.
 
+**Who is in the sum at all** is decided before it (D47): one *stage* at a time. With a review or a member's
+code on the stage the graph has left the view, so it bids for nothing: the panel beside the code gets a
+wider full form and the code gets all the rest. `review_plan(..., graph=False)` is that plan.
+
+**Small forms need their own place,** and not every panel bids. A *tool* such as the talk panel rests as one
+line in the status bar and opens over the others (D48). It never takes room from them, so a pointer coming
+near it can change it without breaking "focus is an act".
+
 ## Order proposed
 
 1. The core function with the two lessons built in, and the table above as its tests. *Done
@@ -105,5 +113,6 @@ On the small window the code's own controls take the height that 25 lines would 
 
 1. One arrangement for all work, or a saved one per activity (browsing, guided review)?
 2. Does the graph stay the ground under floating panels, or become a panel among others? *(Step 2
-   keeps it the ground, with a size it must have free when it has the focus.)*
+   keeps it the ground, with a size it must have free when it has the focus. Since D47 it is the ground
+   only while it has the stage.)*
 3. Two monitors: one budget each, with a panel sent across?

@@ -1493,3 +1493,62 @@ picked the two lists still took half the height, and the page with the claim was
 Review panel's list of changes uses the same (D45).
 
 **Not yet.** A movement: lists open and fold at once.
+
+## D47. One stage at a time, and the way back (experimental) — 2026-12-12
+
+**Context.** The graph shown at startup stayed behind a review like a screenshot. It had nothing to do with
+what was being judged, and it took a part of the window that the change could have used.
+
+**Decision.** A provisional strategy, like D45, to be judged by using it.
+1. **What the window is about is its stage:** the graph, a proposed change, or the code of a lens's member.
+   One at a time. A new subject takes the stage and the old one leaves the view whole, with its buttons,
+   its count, its windows and its property panel. Behind the panels is one plain ground.
+2. **Browsing a lens keeps the graph,** as its members are nodes. The code of the picked member takes the
+   stage. Closing that code, or *Show in view*, brings the graph back.
+3. **Nothing is cleared and no query runs again.** The graph is covered and shown again: positions, zoom,
+   middle, selection, highlights and open windows are as they were.
+4. **What needs the graph brings it back by itself:** loading, expanding, selecting, framing, a journey,
+   another source. The guide's targets that are off the stage say so, and pointing at one returns to it.
+5. **Not tied to making room** (D43): the rule is about clutter, not sizes, and holds with that setting off.
+6. **The way back is a line of stages** at the top, in a height of its own, shown from the second stage on.
+   A click, or Alt+Left and Alt+Right, goes to a stage. The later ones stay, dimmed, until something new is
+   opened. Long titles are shortened in the middle; past eight pieces the rest is in a "..." menu.
+
+**Why not the trail** (D25). The trail records the operations on the graph. Going back takes the last step off
+it, so there is no way forward; it restores how nodes look, not what was loaded; and it knows nothing of
+panels. A stage is left and entered, never undone. So the path of stages is kept apart, holds no operations,
+and is not saved. The trail stays the one record of what was done.
+
+**Where it lives.** `graphkit_core.stage` (whose stage it is, the path, the pieces of the line),
+`GraphWidget.set_aside` and `EvidenceWindows.rest` (leaving and coming back), `qt_graphkit.widgets.stage`
+(the ground, the line), and the host, which says what is open.
+
+**Not yet.** One graph is one stage: another perspective or query does not make a new piece. Console and
+Cypher cards that are open stay over any stage. Of two reviews opened after each other, the first comes back
+at its step, but its diff from the top.
+
+## D48. How much of itself a panel shows (experimental) — 2026-12-12
+
+**Context.** The talk panel is used for a moment and stood in the way all the time, over the diff's lower right.
+
+**Decision.** Panels have **traits** and a small number of **states**, as data. Only the talk panel uses them now.
+1. **States:** hidden, *resting* (small, saying what matters), *near* (the person is at it: all of it) and
+   *presented* (a guide points at something in it: all of it, until the guide moves on).
+2. **Traits:** what wakes it (pointer, guide, key), whether it opens over the others or they make room, after
+   how long it recedes, what holds it open, and what it always shows.
+3. **Types** give the defaults: *tool* (beside the work), *workspace* (the work), *reference* (looked up),
+   *signal* (says something by itself). Their numbers are a first guess.
+4. **The talk panel rests as one line in the status bar:** speaking, listening, and the voice's name while
+   speaking is on. It opens when the pointer comes within 40 px, over the others and moving none of them, and
+   recedes 1.5 s after the pointer left. A held button, an open menu or the keyboard in it holds it open.
+5. **A pin keeps it open,** and is remembered. Alt+T opens it and moves the keyboard into it; Escape sends it to
+   rest. Where the person dragged it is its place in both sizes.
+
+This keeps the rule of D43 that a pointer passing over never moves a panel: coming near changes only the
+panel's own size, over the others.
+
+**Where it lives.** `graphkit_core.presence` (states, traits, types; it is told the time),
+`qt_graphkit.widgets.receding` (the line and the panel).
+
+**Not yet.** The other panels; switching speaking off in the line itself, as the panel opens before the
+click could land.
