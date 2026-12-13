@@ -1,13 +1,15 @@
 """Embeddable widgets: ``GraphWidget`` (scene, property panel, status) and ``PropertyPanel``, a
 ``BackstageWindow`` (D32), ``EvidenceWindows`` (code to look at, point at and comment on, D41),
 ``ChangeWindows`` (a proposed change, the same way, D45) and
-``GuideDisplay`` (guided display: an agent points and explains), ``MakeRoom`` (panels give way
+``GuideDisplay`` (guided display: an agent points and explains), ``CaptureBar`` (what the person
+says waits there for Go, D51), ``MakeRoom`` (panels give way
 to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
 ``Accordion`` (lists that fold once something is picked, D46). ``SequenceStrip`` (steps in a
 line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49)."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.backstage import BackstageWindow
+from qt_graphkit.widgets.capture import CaptureBar
 from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
@@ -25,6 +27,7 @@ __all__ = [
     "SequenceStrip",
     "Accordion",
     "BackstageWindow",
+    "CaptureBar",
     "GuideDisplay",
     "ChangeWindow",
     "ChangeWindows",

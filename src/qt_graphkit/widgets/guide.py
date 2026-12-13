@@ -1044,6 +1044,14 @@ class GuideDisplay(QtCore.QObject):
         if choices or reply:
             QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
 
+    def take_reply(self, text: str) -> bool:
+        """``text`` as the person's answer, if the open question expects words."""
+        box = self.callout_box
+        if box.answer is None or not (box.isVisible() and box.reply.isVisibleTo(box)):
+            return False
+        box.answer("reply", text)
+        return True
+
     def _offer_more(self) -> None:
         if self.callout_box.offer_more(self.guide.talk.more_now()):
             self._place_callout()
