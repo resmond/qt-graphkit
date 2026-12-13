@@ -301,6 +301,9 @@ def test_a_callout_covers_no_words_while_there_is_room(window, display):
     title = QtWidgets.QLabel("The title of the page", window)
     title.setGeometry(150, 80, 180, 28)
     title.show()
+    other = QtWidgets.QPushButton("No target", window)
+    other.setGeometry(350, 80, 100, 28)
+    other.show()
     above = QtWidgets.QPushButton("Next", window)
     above.setGeometry(40, 80, 80, 28)
     above.show()
@@ -312,4 +315,6 @@ def test_a_callout_covers_no_words_while_there_is_room(window, display):
     ]
     box = display.callout_box.geometry()
     assert len(words) == 12 and words[0].width() < page.width()
-    assert not any(box.intersects(r) for r in [*words, above.geometry(), title.geometry()])
+    assert not any(
+        box.intersects(r) for r in [*words, *(w.geometry() for w in (above, title, other))]
+    )

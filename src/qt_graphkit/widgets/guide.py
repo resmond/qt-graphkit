@@ -699,9 +699,9 @@ class GuideDisplay(QtCore.QObject):
         return out
 
     def _labels(self) -> list[QtCore.QRect]:
-        """Titles, other labels and fields to write in, each as wide as its words."""
+        """Titles, other labels, buttons and fields to write in, each as wide as its words."""
         out, mine = [], (self.callout_box, self.marker_bar)
-        kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit)
+        kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit, QtWidgets.QAbstractButton)
         for part in (p for kind in kinds for p in self.window.findChildren(kind)):
             if part.window() is not self.window or not self._drawn(part):
                 continue
