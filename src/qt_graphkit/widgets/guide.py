@@ -44,6 +44,7 @@ from graphkit_core.talk import STOP_READING
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.marks import MarkLayer
+from qt_graphkit.widgets.overlays import window_room
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
 ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
@@ -552,6 +553,10 @@ class GuideDisplay(QtCore.QObject):
         self.pressing: Callable[[], AbstractContextManager] = nullcontext
         # the target that shows a folded panel again ("": ``widget`` is in none; ``widgets.room``)
         self.folded: Callable[[QtWidgets.QWidget], str] = lambda widget: ""
+        # for what is off stage (D47): its stage's name and what brings that back (None: it is on)
+        self.off_stage: Callable[[QtWidgets.QWidget], tuple[str, Callable[[], None]] | None] = (
+            lambda widget: None
+        )
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         self._graph = None
@@ -740,8 +745,12 @@ class GuideDisplay(QtCore.QObject):
             node = self._graph.graph.nodes.get(name[5:])
             if node is None:
                 return None
-            on = self._rect(name) is not None
-            note = "" if on else "outside the view: frame it first"
+            view = self._graph.sync.node_graph.viewer()
+            on, note = self._rect(name) is not None, ""
+            if self.off_stage(view) is not None:
+                on, note = self._on_screen(view)
+            elif not on:
+                note = "outside the view: frame it first"
             return Target(name, node.label, "node", True, on, note=note)
         if (row := self._row(name)) is not None:
             entry, item = row
@@ -770,6 +779,8 @@ class GuideDisplay(QtCore.QObject):
     def _on_screen(self, w: QtWidgets.QWidget) -> tuple[bool, str]:
         if w.window() is not self.window.window():
             return False, "in a window of its own"
+        if (away := self.off_stage(w)) is not None:
+            return True, f"off stage ({away[0]}), and comes back when you go there"
         if not w.isVisible() and (strip := self.folded(w)):
             return False, f"its panel is folded: press {strip} first"
         if self._fold_of(w) is not None:
@@ -779,7 +790,7 @@ class GuideDisplay(QtCore.QObject):
         return True, ""
 
     def _drawn(self, w: QtWidgets.QWidget) -> bool:
-        return w.isVisible() and self._on_screen(w)[0]
+        return w.isVisible() and self._on_screen(w)[0] and self.off_stage(w) is None
 
     def _rect(self, name: str) -> QtCore.QRect | None:
         """Where a target is now, in the window's coordinates (None: not on the screen)."""
@@ -793,7 +804,7 @@ class GuideDisplay(QtCore.QObject):
         if name.startswith("node:") and self._graph is not None:
             port = self._graph.sync.node_graph.viewer().viewport()
             rect = self._graph.node_rect(name[5:])
-            if rect is None or not self._on_screen(port)[0]:
+            if rect is None or not self._drawn(port):
                 return None
             rect = rect.intersected(port.rect())
             if rect.isEmpty():
@@ -828,6 +839,11 @@ class GuideDisplay(QtCore.QObject):
         self.halt()
         self.callout_box.hide()  # what it said was about the last target
         self._beside = None
+        there = self._widget(name)
+        if there is not None and (away := self.off_stage(there)) is not None:
+            away[1]()
+            for part in (there, *_parents(there)):  # it has its place only now
+                QtWidgets.QApplication.sendPostedEvents(part, QtCore.QEvent.Type.LayoutRequest)
         row, entry = self._row(name), self._entries.get(name)
         w = row[0].widget if row is not None else entry.widget if entry is not None else None
         if w is not None and (folds := self._fold_of(w)) is not None:
@@ -1037,14 +1053,25 @@ class GuideDisplay(QtCore.QObject):
                 part.raise_()
 
     def _place_marker(self) -> None:
-        self.marker_bar.move((self.window.width() - self.marker_bar.width()) // 2, 4)
+        """In the middle of the top line, off the sign in its corner; right of the middle while the
+        line of stages stands below it (D47)."""
+        bar, window = self.marker_bar, self.window
+        x, right = (window.width() - bar.width()) // 2, window.width() - MARGIN
+        menu = window.menuWidget() if isinstance(window, QtWidgets.QMainWindow) else None
+        if isinstance(menu, QtWidgets.QMenuBar):
+            sign = menu.cornerWidget()
+            if sign is not None and sign.isVisible():
+                right = sign.mapTo(window, QtCore.QPoint(0, 0)).x() - MARGIN
+            if window_room(window).top() > menu.geometry().bottom() + 1:
+                x = right
+        bar.move(max(min(x, right - bar.width()), 0), 4)
 
     def _place_callout(self) -> None:
         """Beside its target, on the first side with room; never over the target if it can be
         helped. Without a target: in the middle of the window, below its centre."""
         box, window = self.callout_box, self.window
         w, h = box.width(), box.height()
-        room = window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        room = window_room(window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         rect = self._rect(self._beside) if self._beside is not None else None
         if rect is None:
             if self._beside is None:
@@ -1164,7 +1191,7 @@ class GuideDisplay(QtCore.QObject):
             and not self.talk_panel.isAncestorOf(e.widget)
             and (r := self._rect(e.name)) is not None
         ]
-        room = plain(self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN))
+        room = plain(window_room(self.window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN))
         at = clear_place(room, plain(home), keep, frames, others)
         return QtCore.QPoint(at.x, at.y)
 

@@ -260,6 +260,8 @@ class MakeRoom(QtCore.QObject):
     def _room(self) -> QtCore.QRect:
         """What there is to share, in the graph widget's coordinates."""
         port = _port(self.graph.status, self.view)
+        if self.graph.aside:  # its buttons are gone with it: all of the room (D47)
+            return port.adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         right = self.graph.panel_buttons
         inset = right.width() + MARGIN if right.buttons else 0
         foot = self.graph.choices.reserved()

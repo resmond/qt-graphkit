@@ -38,9 +38,41 @@ MESSAGE_WIDTH = 0.6  # of the view's width, at most
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
+def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
+    """Where panels over a window may stand: a main window's menu bar and the line of stages at
+    its top stay uncovered; all of any other widget."""
+    rect = window.rect()
+    if isinstance(window, QtWidgets.QMainWindow):
+        tops = [window.menuWidget()]
+        tops += [b for b in window.findChildren(QtWidgets.QToolBar) if window is b.parentWidget()]
+        for w in tops:
+            if w is not None and w.isVisibleTo(window) and w.width() >= w.height():
+                rect.setTop(max(rect.top(), w.geometry().bottom() + 1))
+    return rect
+
+
+class Aside:
+    """For what belongs to the graph: away while the graph is off stage (D47), and afterwards as
+    it would be if the graph had been there all the time."""
+
+    _aside = False
+    _wanted = False
+
+    def setVisible(self, on: bool) -> None:  # noqa: N802 - Qt's name
+        self._wanted = bool(on)
+        super().setVisible(self._wanted and not self._aside)
+
+    def set_aside(self, on: bool) -> None:
+        if on != self._aside:
+            self._aside = on
+            super().setVisible(self._wanted and not on)
+
+
 def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QWidget) -> QtCore.QRect:
-    """The view's viewport (all of a view that has none), in the overlay's parent's
-    coordinates."""
+    """The view's viewport (all of a view that has none; of a main window what is below its top
+    lines), in the overlay's parent's coordinates."""
+    if isinstance(view, QtWidgets.QMainWindow) and overlay.parentWidget() is view:
+        return window_room(view)
     vp = view.viewport() if isinstance(view, QtWidgets.QAbstractScrollArea) else view
     parent = overlay.parentWidget()
     if parent is vp or parent is None:
@@ -52,7 +84,7 @@ def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QWidget) -> QtCore.QRect:
     return QtCore.QRect(origin, vp.size())
 
 
-class MessageBubble(QtWidgets.QLabel):
+class MessageBubble(Aside, QtWidgets.QLabel):
     def __init__(
         self,
         view: QtWidgets.QAbstractScrollArea,
@@ -152,7 +184,7 @@ class _TitleBar(QtWidgets.QWidget):
 ANCHORS = ("top-right", "top-left", "bottom-left", "bottom-right")
 
 
-class FloatingCard(QtWidgets.QFrame):
+class FloatingCard(Aside, QtWidgets.QFrame):
     dock_requested = Signal()
     closed = Signal()  # the close button (``closable``)
     share_changed = Signal(float, float)  # the person resized it: its shares of the view
@@ -334,7 +366,7 @@ class FloatingCard(QtWidgets.QFrame):
         return False
 
 
-class ButtonColumn(QtWidgets.QWidget):
+class ButtonColumn(Aside, QtWidgets.QWidget):
     """Medium buttons down the view's top right edge, a small gap between them, each with a
     frame of its own. ``add`` makes one (checkable: checked while its panel shows)."""
 
@@ -403,7 +435,7 @@ class ButtonColumn(QtWidgets.QWidget):
         return False
 
 
-class ButtonRow(QtWidgets.QWidget):
+class ButtonRow(Aside, QtWidgets.QWidget):
     """Text buttons along the view's bottom edge, centred, a small gap between them; at most
     one is checked. ``set_choices`` replaces them; ``chosen`` says which was pressed."""
 
@@ -520,6 +552,7 @@ class ActionRing(QtCore.QObject):
         )
         self.opacity = 0.0
         self.target = 0.0
+        self.aside = False  # the graph is off stage
         self.resting = False  # after a choice: hidden until the cursor leaves and returns
         self._anim = QtCore.QVariantAnimation(self)
         self._anim.valueChanged.connect(lambda v: self._set_opacity(float(v)))
@@ -573,6 +606,13 @@ class ActionRing(QtCore.QObject):
         self._anim.stop()
         self._drop_buttons()
         self.node_id, self.opacity, self.target, self.resting = None, 0.0, 0.0, False
+
+    def set_aside(self, on: bool) -> None:
+        self.aside = on
+        if on:
+            self._anim.stop()
+            self.target = 0.0
+            self._set_opacity(0.0)
 
     def _drop_buttons(self) -> None:
         for b in self.buttons:
@@ -660,7 +700,7 @@ class ActionRing(QtCore.QObject):
         if node is None:
             self._fade(0.0)
             return
-        near = self.near(self.cursor(), node)
+        near = not self.aside and self.near(self.cursor(), node)
         if not near:
             self.resting = False  # it left: the next return brings the buttons back
         self._fade(1.0 if near and not self.resting else 0.0)

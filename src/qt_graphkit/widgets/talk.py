@@ -38,6 +38,7 @@ from graphkit_core.talk import (
 )
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.overlays import window_room
 
 MARGIN = 10  # px to the window's edge
 PLACE = (1.0, 0.9)  # at first: bottom right, above a status bar
@@ -402,7 +403,7 @@ class TalkPanel(QtWidgets.QFrame):
     # ---- where it is ---------------------------------------------------------------------------
     def _room(self) -> QtCore.QRect:
         """Where its top left corner may be."""
-        room = self.parentWidget().rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        room = window_room(self.parentWidget()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         width, height = room.width() - self.width(), room.height() - self.height()
         return QtCore.QRect(room.left(), room.top(), max(width, 0), max(height, 0))
 

@@ -16,7 +16,7 @@ into them (``GuideDisplay.add_places``): a place is a target, ``code:lines=1758`
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator
 from dataclasses import replace
 
 from graphkit_core.exhibit import (
@@ -47,7 +47,7 @@ from graphkit_core.exhibit.sources import editor_step, find_editor
 from graphkit_core.guide import Target
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.overlays import FloatingCard
+from qt_graphkit.widgets.overlays import FloatingCard, window_room
 
 AT = 0.4  # of the page's height: where a line that is gone to stands
 DWELL_MS = 600  # the mouse has to stay on a line this long to rest there
@@ -467,6 +467,7 @@ class EvidenceWindow(FloatingCard):
         self.dock_button.hide()
         self.close_button.setToolTip("Close it (its comments stay saved)")
         self.number = 0
+        self.resting = False  # off stage with what it belongs to (D47): as it is, but not seen
         self.at: tuple[float, float] = PLACE[:2]  # its place, as shares of the room there is
         self.zoom = 1.0
         self.clicked: Lines | None = None
@@ -966,22 +967,22 @@ class EvidenceWindow(FloatingCard):
         if self._granted is not None:
             self.setGeometry(self._granted)
             return
-        room = self.parentWidget().rect()
+        room = window_room(self.parentWidget())
         if not self._sized and room.width() > 1:
             w, h = self.size_share or PLACE[2:]
             self.resize(round(room.width() * w), round(room.height() * h))
         self.resize(min(self.width(), room.width()), min(self.height(), room.height()))
         free_x, free_y = room.width() - self.width(), room.height() - self.height()
         x, y = self.at
-        self.move(round(max(free_x, 0) * x), round(max(free_y, 0) * y))
+        self.move(round(max(free_x, 0) * x), room.top() + round(max(free_y, 0) * y))
 
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
         super().move_to(pos, moved)
-        room = self.parentWidget().rect()
+        room = window_room(self.parentWidget())
         free_x, free_y = room.width() - self.width(), room.height() - self.height()
         self.at = (
             min(max(self.x() / free_x, 0.0), 1.0) if free_x > 0 else 0.0,
-            min(max(self.y() / free_y, 0.0), 1.0) if free_y > 0 else 0.0,
+            min(max((self.y() - room.top()) / free_y, 0.0), 1.0) if free_y > 0 else 0.0,
         )
         if moved:
             self.placed.emit()
@@ -1063,6 +1064,7 @@ class EvidenceWindows(QtCore.QObject):
     gone = Signal(int)  # an exhibit's window was closed
     pinned = Signal(object)  # the person pinned this window
     moved = Signal()  # a page scrolled: what is drawn over a line goes with it
+    rested = Signal(bool)  # windows left the view with their stage (True), or came back (D47)
     stands = Signal()  # a window came, went, moved or has another size
 
     prefix = PREFIX
@@ -1087,6 +1089,8 @@ class EvidenceWindows(QtCore.QObject):
         # what a window stands beside until the person has placed one (in the host window), so
         # that the code does not cover the panel it was opened from
         self.beside: Callable[[], QtCore.QRect | None] = lambda: None
+        # whether a window takes all the free width beside that (the graph is off stage, D47)
+        self.fill: Callable[[], bool] = lambda: False
         self._by_person = False
         self.display = None  # the GuideDisplay, once it knows these places
         self.text_font: QtGui.QFont | None = None
@@ -1096,6 +1100,7 @@ class EvidenceWindows(QtCore.QObject):
     def show(self, exhibit: Exhibit, place: Lines | None) -> None:
         w = self._of(exhibit.number) or self._free() or self._make()
         was = w.number
+        w.resting = False
         if was and was != exhibit.number:
             self.desk.closed(was)
             w.cancel_comment()
@@ -1115,6 +1120,32 @@ class EvidenceWindows(QtCore.QObject):
         if self.display is not None:
             self.display.raise_parts()
         self.shown.emit(exhibit)
+
+    def rest(self, on: bool, numbers: Container[int] | None = None) -> None:
+        """Out of the view with the stage they belong to, or back: the exhibits stay open, and
+        everything in their windows as it is (a comment that is being written too)."""
+        some = [
+            w
+            for w in self.windows
+            if w.number and w.resting != on and (numbers is None or w.number in numbers)
+        ]
+        for w in some:
+            w.resting = on
+            w.page.stop()
+            w.setVisible(not on)
+            if not on:
+                w.place()
+                w.raise_()
+        if some:
+            self.rested.emit(on)
+            if self.display is not None:
+                self.display.raise_parts()
+
+    def stand_again(self) -> None:
+        """The room changed (a line came at the window's top), the window's size did not."""
+        for w in self.windows:
+            if w.isVisible():
+                w.place()
 
     def changed(self, number: int) -> None:
         if (w := self._of(number)) is not None:
@@ -1164,12 +1195,15 @@ class EvidenceWindows(QtCore.QObject):
     def _stand_beside(self, w: EvidenceWindow, useful: QtCore.QSize | None = None) -> None:
         """On the wider side of ``beside``, when there is room for a window there. ``useful``: the
         size that shows enough code; it gets that, as far as there is room."""
-        rect, room = self.beside(), self.window.rect()
+        rect, room = self.beside(), window_room(self.window)
+        fill = self.fill()
         wish, high = round(room.width() * PLACE[2]), PLACE[3]
         if useful is not None:
             wish = max(wish, useful.width())
             most = (room.height() - 2 * GAP) / max(room.height(), 1)
             high = max(high, min(useful.height() / max(room.height(), 1), most))
+        if fill:
+            wish, high = room.width(), (room.height() - 2 * GAP) / max(room.height(), 1)
         alone = rect is None or any(o is not w and not o.isHidden() for o in self.windows)
         left = right = 0
         if not alone:
@@ -1182,7 +1216,7 @@ class EvidenceWindows(QtCore.QObject):
             return
         x = rect.right() + GAP if right >= left else rect.left() - GAP - width
         free = max(room.width() - width, 1)
-        w.set_geometry_share(x / free, PLACE[1], width / room.width(), high)
+        w.set_geometry_share(x / free, 0.5 if fill else PLACE[1], width / room.width(), high)
 
     def _placed(self, w: EvidenceWindow) -> None:
         self._by_person = True
@@ -1207,6 +1241,7 @@ class EvidenceWindows(QtCore.QObject):
 
     def _hide(self, w: EvidenceWindow) -> None:
         number, w.number = w.number, 0
+        w.resting = False
         w.hide()
         w.page.stop()
         w.pin.setChecked(False)

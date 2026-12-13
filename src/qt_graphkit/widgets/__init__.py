@@ -2,7 +2,8 @@
 ``BackstageWindow`` (D32), ``EvidenceWindows`` (code to look at, point at and comment on, D41),
 ``ChangeWindows`` (a proposed change, the same way, D45) and
 ``GuideDisplay`` (guided display: an agent points and explains), ``MakeRoom`` (panels give way
-to the one in focus, D43) and ``Accordion`` (lists that fold once something is picked, D46)."""
+to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
+``Accordion`` (lists that fold once something is picked, D46)."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.backstage import BackstageWindow
@@ -12,6 +13,7 @@ from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, de
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.property_panel import PropertyPanel
 from qt_graphkit.widgets.room import MakeRoom
+from qt_graphkit.widgets.stage import Crumbs
 
 __all__ = [
     "GraphWidget",
@@ -22,6 +24,7 @@ __all__ = [
     "ChangeWindow",
     "ChangeWindows",
     "EvidenceWindow",
+    "Crumbs",
     "MakeRoom",
     "EvidenceWindows",
     "describe_expansion",
