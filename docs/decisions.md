@@ -1661,7 +1661,10 @@ ordinary word.
 
 **Decision.**
 1. **A trigger counts only when it is said by itself:** a whole stretch between two pauses, capitals and punctuation
-   ignored. "Go back to the evidence" sends nothing. The word is never part of what is sent.
+   ignored. "Go back to the evidence" sends nothing. The word is never part of what is sent. After a short pause the
+   recogniser often writes one stretch, "Tell me about Part. Go.": at the end of a finished stretch, a last sentence
+   that is only the trigger word counts too. The recogniser's own full stop decides; a comma, or no mark, before the
+   word is not enough.
 2. **It does what pressing Go does,** and goes to the same place. With an empty line it does nothing.
 3. **What the person has just changed by hand is not sent by voice.** The line says so; Go is pressed, or more is said
    first.
@@ -1673,6 +1676,11 @@ ordinary word.
 
 **Seen so far.** With made-up voices, four of five were understood saying "go"; one was heard as "goals". "Send it" was
 understood from all five. A real voice decides.
+
+A real voice then said "Tell me about Part ... go" with a shorter pause, and twice nothing was sent: hence the last
+sentence (point 1). With made-up voices and silences of 0.2, 0.35 and 0.5 s, 8, 9 and 9 of 10 were sent, none of them by
+a whole stretch. Three misses were "goals" again, one had a comma. "Tell me where it should go.", "Ready, set, go.",
+"Where should this go?" and "Go back to the evidence." sent nothing, from five voices each.
 
 ## D53. Cues: a narration that points as it speaks (provisional) — 2026-12-13
 
