@@ -1788,3 +1788,32 @@ A node that came and went within one batch was reported as added, and stayed dra
 walk on the live graph, apart from the values that are now whole.
 
 **Not yet.** Every property is still fetched. Asking only for the fields that rules and forms need belongs to the feeder.
+
+## D57. Live nodes and the first rules, in the core (provisional) — 2026-12-13
+
+**Context.** `perspective.resolve` works out every node's distance, tier and look again after each change, however small.
+We want rules that ask only the nodes a change reached.
+
+**Decision.** `graphkit_core.live`, with no Qt and not yet used by a host.
+1. **A live node refers to its edges, and they to their ends.** It holds the graph's own `Node` as its facts, not a
+   copy, and conclusions beside them. Rules write conclusions, never facts.
+2. **A rule says what it needs** of a node (its facts, its edges, whether it is in the focus, another rule's conclusion)
+   and what it uses of the situation. The order of the rules follows from that, and rules that need each other are
+   refused.
+3. **Only what a change reached is asked,** and a conclusion that comes out the same stops there.
+4. **One message per change,** naming the nodes it reached and what is different about each. Nothing different, no
+   message.
+5. **The first rules are distance and tier.** The tier's groups are `resolve`'s own function, not a second one. Another
+   focus moves most distances, so they are then worked out afresh. After a change of edges only what it reaches is:
+   first whatever no longer leads to the focus loses its distance, so that a circle cannot keep itself alive, and then
+   the shortest ways are found from what is left.
+6. **The graph's events are not replayed.** They do not say in which order things happened, so each node and edge they
+   name is made as the graph has it now.
+
+**Seen so far.** The same distances and tiers as `resolve`, after each of 150 steps in 60 random histories (circles,
+loops, removals, batches, other directions, edge types and focuses), and from every third node of three class views of
+the live graph. In ms, for 300 nodes and 900 edges: another focus 0.27, one more edge 0.02. Working out just these two
+afresh takes 0.21, so for another focus they gain nothing by themselves; the gain is that the rules after them, and the
+painting, are asked only where the outcome differs. `resolve` takes 6.5 for all it does, looks included.
+
+**Next.** Looks as the third rule, and painted nodes and lines that read them.
