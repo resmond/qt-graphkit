@@ -37,7 +37,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from graphkit_core.guide import IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.talk import STOP_READING
 
@@ -514,12 +514,10 @@ class Marker(_Part):
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             row.addWidget(b)
 
-    def show_state(self, state: str, title: str) -> None:
+    def show_state(self, state: str, title: str, by: str = AN_AGENT) -> None:
         paused = state == PAUSED
         self.label.setText(
-            f"Paused while you use the window: {title}"
-            if paused
-            else f"An agent is driving: {title}"
+            f"Paused while you use the window: {title}" if paused else f"{by} is driving: {title}"
         )
         self.carry_on.setVisible(paused)
         for part in (self.label, self.carry_on, self.stop):
@@ -613,6 +611,7 @@ class GuideDisplay(QtCore.QObject):
         self._aside.timeout.connect(self._step_aside)
         self._texts: list[QtWidgets.QTextEdit] = []
         self._clear: list[tuple[QtWidgets.QWidget, QtWidgets.QWidget]] = []
+        self.leading: list[QtWidgets.QWidget] = []  # windows that lead the guide: ``lead_from``
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
@@ -678,6 +677,11 @@ class GuideDisplay(QtCore.QObject):
         self._clear.append((frame, keep))
         for widget in (frame, keep):
             widget.installEventFilter(self._stirs)
+
+    def lead_from(self, window: QtWidgets.QWidget) -> None:
+        """A window the person leads the guide from (a presenter's): a click there is not one on the
+        host's window, so it does not pause the guide. Nothing in it is a target."""
+        self.leading.append(window)
 
     def add_text(self, page: QtWidgets.QTextEdit) -> None:
         """A page of words that no callout should cover while there is room elsewhere."""
@@ -1083,7 +1087,7 @@ class GuideDisplay(QtCore.QObject):
         return lambda: signal.disconnect(heard)
 
     def marker(self, state: str, title: str) -> None:
-        self.marker_bar.show_state(state, title)
+        self.marker_bar.show_state(state, title, self.guide.by)
         self._place_marker()
         self.marker_bar.raise_()
         self._listen(state not in (IDLE, STOPPED))
@@ -1350,7 +1354,7 @@ class GuideDisplay(QtCore.QObject):
     def _own(self, obj: QtWidgets.QWidget) -> bool:
         parts, above = self._own_parts(), obj
         while above is not None:  # also a menu of theirs, which is a window of its own
-            if above in parts:
+            if above in parts or above in self.leading:
                 return True
             above = above.parentWidget()
         return any(places.own(obj) for places in self._places)

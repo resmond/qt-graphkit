@@ -130,6 +130,14 @@ When a new term is agreed, add it here.
 | **resting**, **near**, **presented** | The states of a panel that is not hidden: small with what matters; all of it because the person is at it; all of it because a guide points at it. Provisional. | collapsed, expanded (nodes) | D48 |
 | **traits** | Data that say what changes a panel's state: what wakes it, how it opens, when it recedes, what holds it, what it always shows. Provisional. | settings | D48 |
 | **tool**, **workspace**, **reference**, **signal** (of a panel) | Kinds of panels, each with default traits. Provisional. | | D48 |
+| **sequence** | Something that goes step by step: a start, steps, an end, one cursor. Provisional. | workflow, timeline | D49 (proposed) |
+| **sequence strip** | A sequence drawn as a line, with Start, Previous, Next and End. Not the *trace strip* (D35). Provisional. | progress bar, timeline, stepper | D49 (proposed) |
+| **key step** | A step worth finding again at a glance, drawn larger. Provisional. | milestone, marker | D49 (proposed) |
+| **cursor** (of a sequence) | Where one is in it. There is one, in the core, however many windows show it. Provisional. | position, playhead | D49 (proposed) |
+| **lane** | A row of a sequence strip: who acts. Provisional. | track, swimlane | D49 (proposed) |
+| **presenter's window** | A private window for the second screen: the steps, the words, what comes next. Provisional. | speaker view, second screen | D49 (proposed) |
+| **guide script** | A file of steps that a guide follows, for a person or as a test. Provisional; how it and the planned *help script* join is open. | macro, tour | D49 (proposed) |
+| **stand-in** | What plays the person in a script's test, in a play-pen only. Provisional. | robot, user | D49 (proposed) |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |

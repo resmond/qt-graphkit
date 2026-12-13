@@ -1552,3 +1552,27 @@ panel's own size, over the others.
 
 **Not yet.** The other panels; switching speaking off in the line itself, as the panel opens before the
 click could land.
+
+## D49. Sequences: one cursor, a strip of steps, a presenter's window, guide scripts (PROPOSED) — 2026-12-12
+
+**Context.** The second screen so far has only the backstage window. A demo needs a place that shows the one
+who presents where they are, what comes next and the words. Separately, a guided display (D39) should be something
+that can be written down, shown again, and checked.
+
+**Proposal,** not decided; a prototype to try. [sequences.md](sequences.md) has the reasons.
+1. **A sequence** has a start, steps, key steps, an end and one cursor, which the core owns. However many
+   windows show it, either moves it and all follow.
+2. **The line says its kind,** order or clock. Steps without times are never drawn as if they had them.
+3. **Lanes say who acts.** Done means that it happened, wherever the cursor is.
+4. **The presenter's window** is for the second screen: the strip, the present step with its words, what comes
+   next, the voice's words, the time, the last press. It moves the main window's review, has no button for a verdict,
+   and is never drawn on the main window. Nothing of it exists until it is opened.
+5. **A guide script** is a file of steps that a guide follows, with no more rights than a guide: presented to a
+   person, or run as a hidden test that checks what each step expects.
+6. **In a test** a stand-in plays the person, in a play-pen only. An app cannot do that.
+
+**Where it lives.** `graphkit_core.sequence`, `graphkit_core.review.track`, `qt_graphkit.widgets.sequence` and
+`.presenter`; the host opens the window and names the scripts.
+
+**To decide after trying it.** Whether it is a component (what the two uses share is in the note), and the open
+questions there.

@@ -1,0 +1,343 @@
+"""The sequence strip (D49, proposed): a line with a start, steps and an end, the present step on
+it, and the four moves below: [Start] (Previous) (Next) [End]. What a step is, and what a move
+does, is the sequence's: ``graphkit_core.sequence`` (``Track``). A click on a step goes there, and
+so do the keys (Left, Right, Page Up and Page Down, which is what a presenter's remote sends,
+Home, End).
+
+``StripLine`` is the line alone. A step's sign says its state, not only its colour: a number for
+what is ahead, a tick for what is done, a filled disc for where one is. A test's failed step is a
+square with a cross and its word. Red and green are not used: in a review they mean removed and
+added.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from graphkit_core.sequence import DONE, FAILED, NOW, ORDER, PASSED, Strip, Track, positions
+from graphkit_core.sequence.model import CLOCK, lanes_of
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+
+TICK, CROSS, DASH = "✓", "✗", "–"
+SIGNS = {PASSED: TICK, FAILED: CROSS}
+TIGHT = 4.5  # em between two steps: with less, only the present step has its label
+AXES = {
+    ORDER: "In order. The distances say nothing about time.",
+    CLOCK: "Distance is time.",
+}
+
+
+def blend(a: QtGui.QColor, b: QtGui.QColor, share: float) -> QtGui.QColor:
+    """``a`` with ``share`` of ``b`` in it."""
+    parts = zip(a.getRgbF()[:3], b.getRgbF()[:3], strict=True)
+    return QtGui.QColor.fromRgbF(*(x * (1 - share) + y * share for x, y in parts))
+
+
+class StripLine(QtWidgets.QWidget):
+    chosen = Signal(str)  # a step was clicked
+    moved = Signal(str)  # a key: "start", "previous", "next" or "end"
+    KEYS = {
+        Qt.Key.Key_Left: "previous",
+        Qt.Key.Key_PageUp: "previous",
+        Qt.Key.Key_Right: "next",
+        Qt.Key.Key_PageDown: "next",
+        Qt.Key.Key_Home: "start",
+        Qt.Key.Key_End: "end",
+    }
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("sequence-line")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
+        )
+        self.strip: Strip | None = None
+        self.spots: dict[str, QtCore.QRect] = {}  # what a click on each step reaches
+
+    def show_strip(self, strip: Strip | None) -> None:
+        self.strip = strip
+        self.setAccessibleName(f"{strip.title}. {strip.says}" if strip else "")
+        self.updateGeometry()
+        self._place()
+        self.update()
+
+    # ---- where things are -----------------------------------------------------------------------
+    def _em(self) -> int:
+        return self.fontMetrics().height()
+
+    def _rows(self) -> int:
+        return max(len(lanes_of(self.strip)), 1) if self.strip else 1
+
+    def _results(self) -> bool:
+        return self.strip is not None and any(m.result for m in self.strip.marks)
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        em = self._em()
+        high = 2.2 * em * self._rows() + 1.6 * em + (em if self._results() else 0)
+        return QtCore.QSize(36 * em, round(high))
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        return QtCore.QSize(16 * self._em(), self.sizeHint().height())
+
+    def _place(self) -> None:
+        """The ends, each step's middle and its label's room, for the width there is."""
+        self.spots, self._at = {}, {}
+        s, em, fm = self.strip, self._em(), self.fontMetrics()
+        if s is None:
+            return
+        lanes = lanes_of(s)
+        names = max((fm.horizontalAdvance(name) for _, name in lanes), default=0)
+        bold = QtGui.QFontMetrics(self._bold())
+        half = [min(bold.horizontalAdvance(t), 9 * em) // 2 for t in (s.start, s.end)]
+        self._left = (names + em if names else 0) + half[0] + em // 2
+        self._right = max(self.width() - half[1] - em // 2, self._left + em)
+        self._half = half
+        rows = {lane: n for n, (lane, _) in enumerate(lanes)}
+        wide = (self._right - self._left) / (len(s.marks) + 1)
+        for mark, share in zip(s.marks, positions(s), strict=True):
+            x = round(self._left + share * (self._right - self._left))
+            y = self._row_y(rows.get(mark.lane, 0))
+            self._at[mark.key] = QtCore.QPoint(x, y)
+            self._tight = wide < TIGHT * em
+            self.spots[mark.key] = QtCore.QRect(
+                round(x - wide / 2) + 3, 0, max(round(wide) - 6, em), self.height()
+            )
+
+    def _row_y(self, row: int) -> int:
+        return round(2.2 * self._em() * (row + 0.5))
+
+    def _bold(self) -> QtGui.QFont:
+        font = QtGui.QFont(self.font())
+        font.setBold(True)
+        return font
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._place()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.FontChange and hasattr(self, "strip"):
+            self.updateGeometry()
+            self._place()
+
+    # ---- drawing --------------------------------------------------------------------------------
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        s = self.strip
+        if s is None:
+            return
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        em, pal = self._em(), self.palette()
+        text, back = pal.windowText().color(), pal.window().color()
+        accent = pal.highlight().color()
+        quiet, faint = blend(text, back, 0.4), blend(text, back, 0.78)
+        lanes = lanes_of(s)
+        for n, (_, name) in enumerate(lanes):
+            y = self._row_y(n)
+            p.setPen(quiet)
+            p.drawText(
+                QtCore.QRect(0, y - em, self._left, 2 * em), Qt.AlignmentFlag.AlignVCenter, name
+            )
+            p.setPen(QtGui.QPen(faint, 1, Qt.PenStyle.DotLine))
+            p.drawLine(self._left, y, self._right, y)
+        # the way through the steps, and how far one is on it
+        first = QtCore.QPoint(self._left, self._row_y(0))
+        points = [first, *self._at.values()]
+        last = QtCore.QPoint(self._right, points[-1].y())
+        points.append(last)
+        here = len(points) - 1 if s.ended else s.number
+        p.setPen(QtGui.QPen(faint, max(em // 7, 2)))
+        p.drawPolyline(points)
+        if here:
+            p.setPen(QtGui.QPen(blend(accent, back, 0.35), max(em // 5, 3)))
+            p.drawPolyline(points[: here + 1])
+        base = round(2.2 * em * self._rows())
+        self._end(p, first, s.start, self._half[0], base, not s.at and not s.ended, accent)
+        self._end(p, last, s.end, self._half[1], base, bool(s.ended or s.reached), accent)
+        for number, mark in enumerate(s.marks, 1):
+            self._step(p, number, mark, base, (text, back, accent, quiet))
+        if self.hasFocus() and s.number:
+            now = next(m for m in s.marks if m.key == s.at)
+            box = self._label_room(now, base)
+            p.setPen(QtGui.QPen(quiet, 1, Qt.PenStyle.DotLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(box.adjusted(0, 0, -1, -2), 4, 4)
+
+    def _end(self, p, at, words, half, base, here, accent) -> None:
+        """A bar for where it starts or ends."""
+        em, pal = self._em(), self.palette()
+        text, back = pal.windowText().color(), pal.window().color()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(accent if here else blend(text, back, 0.4))
+        thick, high = max(em // 3, 5), round(1.1 * em)
+        p.drawRoundedRect(at.x() - thick // 2, at.y() - high // 2, thick, high, 2, 2)
+        p.setFont(self._bold() if here else self.font())
+        p.setPen(text if here else blend(text, back, 0.4))
+        room = QtCore.QRect(at.x() - half - 2, base, 2 * half + 4, round(1.4 * em))
+        words = p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, room.width())
+        p.drawText(room, Qt.AlignmentFlag.AlignCenter, words)
+
+    def _step(self, p, number, mark, base, colours) -> None:
+        text, back, accent, quiet = colours
+        em, at, now = self._em(), self._at[mark.key], mark.state == NOW
+        radius = em * (0.85 if mark.is_key else 0.68)
+        disc = QtCore.QRectF(at.x() - radius, at.y() - radius, 2 * radius, 2 * radius)
+        sign, pen, fill, ink = str(number), quiet, back, quiet
+        if mark.state == DONE:
+            sign, pen, fill, ink = TICK, blend(accent, back, 0.35), blend(back, accent, 0.22), text
+        if mark.result:
+            sign = SIGNS.get(mark.result, DASH)
+        if mark.result == FAILED:
+            pen, fill, ink = text, text, back
+        if now:
+            pen, fill, ink = accent, accent, self.palette().highlightedText().color()
+            p.setPen(QtGui.QPen(blend(accent, back, 0.45), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(disc.adjusted(-4, -4, 4, 4))
+        p.setPen(QtGui.QPen(pen, 1.6))
+        p.setBrush(fill)
+        if mark.result == FAILED:
+            p.drawRoundedRect(disc, 3, 3)
+        else:
+            p.drawEllipse(disc)
+        strong = now or mark.result == FAILED
+        if self._tight and not strong:
+            return  # a word or two letters long says nothing: its tool tip has it
+        p.setFont(self._bold())
+        p.setPen(ink)
+        p.drawText(disc, Qt.AlignmentFlag.AlignCenter, sign)
+        p.setFont(self._bold() if strong else self.font())
+        p.setPen(text if strong or mark.state == DONE else quiet)
+        room = self._label_room(mark, base)
+        words = p.fontMetrics().elidedText(
+            mark.title, Qt.TextElideMode.ElideRight, room.width() - 4
+        )
+        p.drawText(room, Qt.AlignmentFlag.AlignCenter, words)
+        if mark.result:
+            p.setPen(text if mark.result == FAILED else quiet)
+            room.translate(0, round(1.1 * em))
+            p.drawText(room, Qt.AlignmentFlag.AlignCenter, mark.result)
+
+    def _label_room(self, mark, base: int) -> QtCore.QRect:
+        """Under its step. On a tight line, where only few labels are drawn, as much as it needs."""
+        em, room = self._em(), QtCore.QRect(self.spots[mark.key])
+        if self._tight:
+            wide = min(QtGui.QFontMetrics(self._bold()).horizontalAdvance(mark.title) + 8, 14 * em)
+            least, most = (
+                self._left + self._half[0] + em // 2,
+                self._right - self._half[1] - em // 2,
+            )
+            room.setLeft(max(min(room.center().x() - wide // 2, most - wide), least))
+            room.setWidth(min(wide, max(most - least, em)))
+        return QtCore.QRect(room.left(), base, room.width(), round(1.4 * em))
+
+    # ---- the person -----------------------------------------------------------------------------
+    def step_at(self, pos: QtCore.QPoint) -> str:
+        return next((key for key, spot in self.spots.items() if spot.contains(pos)), "")
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        over = self.step_at(event.position().toPoint())
+        shape = Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
+        self.setCursor(shape)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.button() == Qt.MouseButton.LeftButton:
+            if key := self.step_at(event.position().toPoint()):
+                self.chosen.emit(key)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if (move := self.KEYS.get(Qt.Key(event.key()))) is not None:
+            self.moved.emit(move)
+        else:
+            super().keyPressEvent(event)
+
+    def event(self, event) -> bool:
+        if event.type() == QtCore.QEvent.Type.ToolTip and self.strip is not None:
+            mark = next((m for m in self.strip.marks if m.key == self.step_at(event.pos())), None)
+            words = AXES[self.strip.axis]
+            if mark is not None:
+                words = f"{mark.title}: {mark.result or mark.state}"
+                words += f"\n{mark.tip}" if mark.tip else ""
+            QtWidgets.QToolTip.showText(event.globalPos(), words, self)
+            return True
+        return super().event(event)
+
+
+class SequenceStrip(QtWidgets.QWidget):
+    """The line and its four moves, for one ``Track`` at a time."""
+
+    changed = Signal()  # the track moved, or another one is shown
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("sequence-strip")
+        self.track: Track | None = None
+        self._unwatch: Callable[[], None] = lambda: None
+        self.line = StripLine()
+        self.says = QtWidgets.QLabel()
+        self.says.setTextFormat(Qt.TextFormat.PlainText)
+        self.says.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.buttons: dict[str, QtWidgets.QPushButton] = {}
+        row = QtWidgets.QHBoxLayout()
+        for move, words, tip in (
+            ("start", "Start", "To the start (Home)"),
+            ("previous", "Previous", "One step back (Left, Page Up)"),
+            ("", "", ""),
+            ("next", "Next", "One step on (Right, Page Down)"),
+            ("end", "End", "To the last step (End)"),
+        ):
+            if not move:
+                row.addWidget(self.says, 1)
+                continue
+            b = self.buttons[move] = QtWidgets.QPushButton(words)
+            b.setAutoDefault(False)
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.clicked.connect(lambda _=False, m=move: self.move_by(m))
+            row.addWidget(b)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.line)
+        layout.addLayout(row)
+        self.line.chosen.connect(self._go)
+        self.line.moved.connect(self.move_by)
+        self.setFocusProxy(self.line)
+
+    def show_track(self, track: Track | None) -> None:
+        if track is self.track:
+            return
+        self._unwatch()
+        self._unwatch = lambda: None
+        self.track = track
+        if track is not None:
+            self._unwatch = track.watch(lambda _what: self.refresh())
+        self.refresh()
+
+    def refresh(self) -> None:
+        strip = self.track.strip() if self.track is not None else None
+        self.line.show_strip(strip)
+        if strip is not None:
+            self.says.setText(" · ".join(x for x in (strip.says, strip.about) if x))
+            b = self.buttons
+            b["start"].setEnabled(bool(strip.at or strip.ended))
+            b["previous"].setEnabled(strip.can_previous)
+            b["next"].setEnabled(strip.can_next)
+            b["next"].setText(strip.next_says)
+            b["end"].setEnabled(bool(strip.marks) and strip.number != len(strip.marks))
+        self.changed.emit()
+
+    def move_by(self, move: str) -> None:
+        """One of the four moves, if it can be made now."""
+        if self.track is not None and self.buttons[move].isEnabled():
+            getattr(self.track, move)()
+
+    def _go(self, key: str) -> None:
+        if self.track is not None:
+            self.track.go(key)
+
+
+__all__ = ["SequenceStrip", "StripLine", "blend"]
