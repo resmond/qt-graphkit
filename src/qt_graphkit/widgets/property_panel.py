@@ -5,6 +5,9 @@ Values are read-only unless the source accepts edits to that property
 the value had (bool, int, float, str; lists stay read-only) and offered as ``edit_requested``;
 the widget writes it back and redisplays the node, so a refused edit shows the old value again.
 
+Long values are shown cut (``graphkit_core.model.brief``), except in a cell that can be edited:
+what is edited there is what is written back, so it is the whole value.
+
 Overlay values (D26: a results collection's answers, named by job) follow the node's own, in
 italics and never editable: they are not the node's facts. A job's values judged at another
 revision than the graph's (``<job>.stale``) are greyed.
@@ -15,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from graphkit_core.model import Node
+from graphkit_core.model import Node, brief
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
@@ -78,7 +81,10 @@ class PropertyPanel(QtWidgets.QTableWidget):
         overlay: Mapping[str, Any] = {}
         if node is not None:
             rows = [("id", node.id), ("type", node.type), ("label", node.label)]
-            rows += [(k, str(v)) for k, v in sorted(node.properties.items())]
+            rows += [
+                (k, str(v if self.editable(k) else brief(v)))
+                for k, v in sorted(node.properties.items())
+            ]
             overlay = self.overlay_of(node.id)
         own = len(rows)
         rows += [(k, str(v)) for k, v in overlay.items()]

@@ -167,6 +167,16 @@ def test_result_after_a_source_switch_is_dropped(qtbot):
 # ---- editing -----------------------------------------------------------------------------
 
 
+def test_long_values_are_cut_unless_they_can_be_edited(qapp):
+    long = "x" * 500
+    p = PropertyPanel()
+    p.set_can_edit(lambda node, prop: prop == "note")
+    p.show_node(Node("n", "Function", "n", {"doc": long, "note": long}))
+    shown = dict(p.rows())
+    assert shown["doc"] == "x" * 200 + "..."
+    assert shown["note"] == long  # an edit writes back the whole value
+
+
 @pytest.mark.parametrize(
     "old,text,new",
     [(True, "no", False), (1, " 42 ", 42), (1.0, "2.5", 2.5), ("a", " b ", " b ")],

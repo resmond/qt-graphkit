@@ -45,6 +45,7 @@ from graphkit_core.model import (
     NodeType,
     PortDirection,
     TypeRegistry,
+    brief,
     edge_label,
     layered_layout,
 )
@@ -1421,7 +1422,7 @@ class ViewSync:
 
     def _style(self, scene: GraphkitNode, t: NodeType, node: Node) -> None:
         # Colours and forms come from restyle(); here only the tooltip.
-        props = ", ".join(f"{k}={v}" for k, v in list(node.properties.items())[:6])
+        props = ", ".join(f"{k}={brief(v)}" for k, v in list(node.properties.items())[:6])
         scene.view.graphkit_tooltip = f"{t.title}: {node.label}" + (f"\n{props}" if props else "")
         scene.view._tooltip_disable(scene.disabled())
 

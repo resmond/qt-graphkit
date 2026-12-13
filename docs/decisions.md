@@ -1761,3 +1761,30 @@ Against the stored pictures, lines can lie a fraction of a pixel elsewhere.
 
 **Upstream.** NodeGraphQt's issue 443 asks for a way to name another class for the pipes; with it, `GraphkitViewer`
 would not be needed. Whether to answer it is the owner's choice.
+
+## D56. Facts kept whole, or marked as incomplete (provisional) — 2026-12-13
+
+**Context.** The Neo4j adapter cut long texts and lists while it made a node, for the property panel's sake. Rules, ids
+taken from a property and edits then worked on cut values, and nothing said so. All labels but one were dropped, and how
+many neighbours were left out was known for a moment and forgotten.
+
+**Decision.**
+1. **A node keeps what the source said:** whole values and every label (`Node.labels`).
+2. **What is not there is named.** `Node.missing` holds the names of the properties the source has and did not give;
+   `None` means some, not known which. `Node.computed` says that a query made the node.
+3. **An incomplete or computed node never takes facts away.** Merged into the graph it adds to what was known. A
+   complete one replaces: what it does not have is gone in the source too.
+4. **Left-out neighbours.** `Graph.left_out(node)` answers from the total the source gave when the node was expanded,
+   for that direction and those edge types, and stays right as neighbours come and go. Before anything was asked it is
+   `None`, not 0.
+5. **Cutting is for showing.** `brief` cuts in the property panel, tooltips, cards and what the `node` tool returns. A
+   cell that can be edited shows the whole value, because that is what is written back.
+6. **No objects in between.** The queries ask for id, labels and properties, so the driver makes no node objects. A
+   mapping's own query may still return the node itself.
+
+A node that came and went within one batch was reported as added, and stayed drawn. That is mended too.
+
+**Seen so far.** Old and new code gave the same nodes, edges and order for every named query, the neighbourhoods and a
+walk on the live graph, apart from the values that are now whole.
+
+**Not yet.** Every property is still fetched. Asking only for the fields that rules and forms need belongs to the feeder.
