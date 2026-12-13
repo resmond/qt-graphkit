@@ -167,6 +167,7 @@ When a new term is agreed, add it here.
 | **interest** | How much a panel matters now: most for the focus, less for what is tied to it. | priority, weight | D43 |
 | **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
+| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. | walkthrough, tour | D49 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |
 | **chop** | The points on some code-path between two points: reachable forward from the first and backward from the second (Jackson and Reps). Planned. | | cadcam-kg roadmap 24 |

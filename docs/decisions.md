@@ -1470,6 +1470,11 @@ Review panel in the host.
 **Not yet.** Side by side; findings in these steps; an agent's own verbs to read a diff and comment on it
 (it points, and reads the commits by itself); more than one change on the screen.
 
+**After use** (2026-12-13). A callout about a line of code never covers the words in the panel beside it: it looks
+for a free place beside the window, then one within the code over nothing that is marked, and only then one over
+another marked line. The change's title is written once: the line of stages (D47) has it, the folded list says
+`Change 1 of 1` (D46), and the head of the diff says its size and its commits.
+
 ## D46. Lists that fold once something is picked (experimental) — 2026-12-12
 
 **Context.** The Lenses panel drills down by position: the lenses, the members, the page. Once a member is
@@ -1570,6 +1575,12 @@ that can be written down, shown again, and checked.
 5. **A guide script** is a file of steps that a guide follows, with no more rights than a guide: presented to a
    person, or run as a hidden test that checks what each step expects.
 6. **In a test** a stand-in plays the person, in a play-pen only. An app cannot do that.
+
+7. **A script in the app** (2026-12-13) comes from the folder `scripts` of the source's entry and runs over that
+   source. The person starts it, leaves it at any step, and takes it up again at the step in view. It follows when they
+   move the review by hand, and says so if it has no step for that place. Its recordings are made ahead on request.
+8. **The person accepts who leads.** While a script leads, an agent may look but take no step, not answer, and not
+   end it. Once the script is left, it asks with `guide_start`.
 
 **Where it lives.** `graphkit_core.sequence`, `graphkit_core.review.track`, `qt_graphkit.widgets.sequence` and
 `.presenter`; the host opens the window and names the scripts.

@@ -60,6 +60,26 @@ checks what is expected; the strip then says passed, failed or not checked.
 - In a test a stand-in plays the person, also for the verdict. It is in the test's own program, refuses any
   window that is not a play-pen, and the app has no way to it.
 
+**In the app** (2026-12-13) a script runs over the source that is open. The source's entry names a folder
+(`scripts = "~/work/scripts"`), and the Journey menu and the presenter's window list what is in it. Picking one
+in the Journey menu asks whether to start; a presenter's window is not needed, and closing it ends nothing.
+
+- **Leaving it.** *Leave the script*, or the guide's Stop, at any step. The person goes on by hand, or an agent
+  asks with `guide_start`, as ever; `guide_targets` tells it which script was left and at which step.
+- **Taking it up again.** *Go on with the script* begins at the step for what is in view now, or where it was left
+  if it has none for that. The person's own press is the consent, so it does not ask a second time.
+- **The review moved by hand.** The script follows to its step for that place. It knows a step's place from what the
+  step presses (`review.step:Change`), else from what it expects. With several steps for one place it goes to the
+  first, unless it is at one of them already. If it has none, a callout says so and offers the way back or to leave;
+  one may look around meanwhile.
+- **An agent beside it.** The person accepted the script, not the agent. While the script leads, an agent on the
+  editor link may read where it is and look; `guide_start`, `guide_point`, `guide_press`, `guide_ask`,
+  `guide_answer`, `guide_mark` and `guide_stop` are refused, and so is every other tool that changes the view.
+- **The voice.** The voices of the settings speak, as for any guide. *Prepare the voice* makes the recordings of all
+  lines ahead, and only on request; the menu says how many characters a voice that costs money would be sent. What
+  is in the library is not made again. `script_check` has this computer's own voice only, and its hidden test none.
+- **A step that cannot be shown** says so in a callout, with *Next* and *Leave the script*.
+
 ## What the two uses really share
 
 **Shared, without bending:** the cursor; the line, its ends, done, here and ahead; the four moves, the click
@@ -89,9 +109,6 @@ script from a real guided display.
 
 ## Open
 
-1. While a script runs there are two cursors, the script's and the review's. If the person goes to another step of
-   the review by hand, the script stays where it is. Should it follow?
-2. A Wayland desktop lets no program choose a place for its window. On a second screen the window can only open
+1. A Wayland desktop lets no program choose a place for its window. On a second screen the window can only open
    filling it. Not tried on a real second screen.
-3. Once the person has accepted a script, an agent on the editor link could take a step too, as after any
-   accepted start. Should the start say who was accepted?
+2. Should an agent be able to ask for the lead while a script runs? Now the person has to leave the script first.
