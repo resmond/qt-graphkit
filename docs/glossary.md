@@ -103,6 +103,13 @@ When a new term is agreed, add it here.
 | **node text** | Read-only text belonging to a node (a function's source at the graph's revision, a node's configuration lines, a property table), shown as Markdown. | | plan, text viewers |
 | **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |
 | **rendered page** | HTML made from data by a script and a template, shown in a page widget; what each kind of widget can do is in `rendered-pages.md`. Markdown is a text format, not this. | Markdown (for this) | rendered-pages.md |
+| **exhibit** | Something shown so that a person and an agent can look at it, point at it and comment on it, never changing it. Working name. | viewer (for this) | exhibits.md |
+| **evidence window** | The floating window an exhibit is shown in during a review. | code window | exhibits.md |
+| **place** | An address in an exhibit: lines, a word, a cell, a rectangle, an element. | location, anchor (for this) | exhibits.md |
+| **comment** | A saved note on a place, kept apart from the thing. Not a mark (temporary) and not a verdict (a decision). | annotation | exhibits.md |
+| **claim** | One checkable statement; an answer may hold several. | assertion | exhibits.md |
+| **doubt** | A stated reason why a claim may be wrong, and who or what raised it. | uncertainty score | exhibits.md |
+| **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | exhibits.md |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |
