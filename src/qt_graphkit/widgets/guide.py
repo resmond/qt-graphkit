@@ -752,10 +752,10 @@ class GuideDisplay(QtCore.QObject):
         entry = self._lists.get(head) if sep else None
         if entry is None:
             return None
-        rows = entry.widget
-        for i in range(rows.count()):
-            if rows.item(i).text() == text:
-                return entry, rows.item(i)
+        rows = [entry.widget.item(i) for i in range(entry.widget.count())]
+        for said in (lambda r: r.text(), lambda r: r.text().partition("  ")[0]):
+            if (row := next((r for r in rows if said(r) == text), None)) is not None:
+                return entry, row  # without what stands behind its name, which may change
         return None
 
     def targets(self, within: str = "", limit: int = 100) -> list[Target]:

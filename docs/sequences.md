@@ -104,7 +104,8 @@ decide, such as the commits behind a line, which would also be the first to need
 ## Not built
 
 Branches that leave and rejoin; a standing strip; a drawn clock line (only its arithmetic); the voice as a lane of
-its own (in both uses it says the words of a step and does not act by itself); scripts for Lenses; recording a
+its own (in both uses it says the words of a step and does not act by itself); findings in the presenter's window (a script can
+walk through one in the main window: D50); recording a
 script from a real guided display.
 
 ## Open

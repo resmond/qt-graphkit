@@ -131,6 +131,16 @@ def test_a_row_far_down_is_scrolled_to_and_picked(window, display):
     assert window.rows.currentItem().text() == "row 50" and display.light.isVisible()
 
 
+def test_a_row_is_found_by_its_name_without_what_stands_behind_it(window, display):
+    window.rows.addItems(["App::link  [unreviewed]", "App::link"])
+    assert result(display.guide.press("rows:App::link"))[0]["checked"] is True
+    assert window.rows.currentRow() == 61  # the whole text comes first
+    window.rows.takeItem(61)
+    window.rows.setCurrentRow(0)
+    assert result(display.guide.press("rows:App::link"))[0]["checked"] is True
+    assert window.rows.currentItem().text() == "App::link  [unreviewed]"
+
+
 def test_a_shown_node_is_a_target(window, display):
     window.graph.graph.add_node(Node("n1", "Part", "Box"))
     window.graph.fit_all()

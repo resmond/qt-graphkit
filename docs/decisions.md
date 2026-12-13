@@ -1293,7 +1293,8 @@ one being reviewed.
    comment and answer under its own name. Only a person resolves, edits or drops.
 8. **Guided review:** claim, code, doubt, verdict. The doubt opens once the code has been on the
    screen, so that agreement among models does not stop someone from looking. (D44 adds the
-   rule, similar earlier verdicts, and what the verdict buttons say.)
+   rule, similar earlier verdicts, and what the verdict buttons say. D50 has no closed step: the
+   verdict says what was not seen.)
 9. **Doubt is stated reasons, never a score.** Who answers differently, on which field, with what
    value; evidence that is missing or outside the function. The model's own confidence is not used:
    on real runs it was "high" for wrong answers. Agreement is called what it is: not proof.
@@ -1301,7 +1302,7 @@ one being reviewed.
     One a model, as several prompts of one model are not independent; all static analyses together
     are one. The person can untick any.
 11. **Verdicts stay the person's.** Nothing in the review steps gives or suggests one, and an agent
-    cannot press them, nor *Show doubt*.
+    cannot press them, nor *Show doubt*. (Since D50 an agent may go to the step Doubt.)
 
 **Where it lives.** `graphkit_core.exhibit` (model, places, page, comments, desk, tools) and
 `graphkit_core.lens` (`doubt`, `steps`, `exhibits`); the window is `qt_graphkit.widgets.evidence`.
@@ -1437,7 +1438,8 @@ from review pages, and the reasons beside it. People differ in what they want to
 
 **Decision.** A provisional strategy, to be judged by using it. The screens say so too.
 1. **Two kinds of subject.** A proposed change has *Approve*, *Request changes* and *Comment*, the last
-   two with a note. A finding keeps the Lenses review of D44; moving it to these steps is for later.
+   two with a note. A finding keeps the Lenses review of D44; moving it to these steps is for later
+   (done: D50).
 2. **Two orders.** *Change first*: Change, Reason, Evidence, Doubt, Verdict. *Reasons first*: Reason,
    Evidence, Change, Doubt, Verdict. Doubt comes just before the verdict in both. The person chooses; it
    is remembered, and it can be changed at any step without losing the place.
@@ -1587,3 +1589,31 @@ that can be written down, shown again, and checked.
 
 **To decide after trying it.** Whether it is a component (what the two uses share is in the note), and the open
 questions there.
+
+## D50. Findings on the same steps as a proposed change (provisional strategy) — 2026-12-13
+
+**Context.** D45 gave a proposed change an introduction, steps with names, two orders and a verdict that says what
+was not seen. A finding (a claim about the code, in the Lenses panel) still had the older review of D41 and D44: two
+ways to learn for one and the same act.
+
+**Decision.** Provisional, like D45.
+1. **A finding is judged like a proposed change:** the introduction ("You judge a finding. Is this true?"), a
+   button for each step, First, Previous, Next, Final, and the verdict at its own step.
+2. **Two orders, with names of their own.** *Claim first*: Claim, Evidence, Doubt, Verdict. *Evidence first*:
+   Evidence, Claim, Doubt, Verdict. The order is remembered, apart from that of proposed changes.
+3. **The verdicts are Right, Wrong and Partly right,** with the claim in one line just above them (D44). Stored
+   are accepted, rejected and corrected as before.
+4. **No step is closed,** to the person or to a guide. D41 opened the doubt only after the code had been seen, and only
+   for the person. Now the verdict says what was not
+   seen, as for a change. Evidence opens the code by itself.
+5. **Saved with the verdict:** the order, the steps seen and those not seen, in fields that are new. Older lines are
+   read as before, and an older reader passes over the new fields.
+6. **The kinds differ in data only** (`review/kinds.py`): what is asked, orders, steps, questions, verdicts. The
+   walk, the frame of a page, the panel, the targets and the steps of a guide script are one set of code.
+7. **The lists stay** as they were: filters, sorting, folding (D46), and the next member after a verdict.
+
+**Where it lives.** `graphkit_core.review` (`kinds`, `steps`, `frame`), `graphkit_core.lens.finding`; in the app
+`judging.py`, used by both panels.
+
+**Not yet.** The presenter's window (D49) shows no finding. Every finding starts at its introduction, which may be
+one press too many when judging a long list: to be seen in use.

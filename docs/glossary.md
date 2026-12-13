@@ -116,11 +116,13 @@ When a new term is agreed, add it here.
 | **doubt** | A stated reason why a claim may be wrong, and who or what raised it. | uncertainty score | D41, exhibits.md |
 | **rule** (of a claim) | The instructions the model was given, which its claim is judged by. Shown only when the text's hash matches the record. | prompt (on the page), guideline | D44 |
 | **similar claim** | A claim of the same collection on the same kind of function with the same kind of answer, by stated facts. Not the same case. | duplicate, related | D44 |
-| **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | D41, exhibits.md |
+| **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | D41, D45, D50 |
 | **subject** | What a review is about: a proposed change or a finding. Provisional. | item | D45 |
 | **proposed change** | A subject: two commits and the reasons for going from one to the other. The question is whether it should be made. Provisional. | patch, pull request (for this) | D45 |
 | **finding** | A subject: something stated about what is there (a claim about a function). The question is whether it is right. Provisional. | result | D45 |
 | **change first**, **reasons first** | The two orders of a review's steps: Change, Reason, Evidence, Doubt, Verdict; or Reason, Evidence, Change, Doubt, Verdict. Provisional. | | D45 |
+| **claim first**, **evidence first** | The same for a finding: Claim, Evidence, Doubt, Verdict; or Evidence, Claim, Doubt, Verdict. Provisional. | | D50 |
+| **kind** (of a review) | What makes a review one of a proposed change or of a finding, as data: the question, the orders, the verdicts. Provisional. | type | D50 |
 | **play-pen** | A copy of the app for trying things out: it says so, and so does all it writes. | sandbox | D45 |
 | **title line** | The one line a folded list leaves: what it is, what is picked, and what must not be hidden. | header | D46 |
 | **stage** | What the window is about now: the graph, a proposed change, a member's code. One at a time; the others are out of view, as they were. Provisional. | page, mode, scene | D47 |
@@ -136,7 +138,6 @@ When a new term is agreed, add it here.
 | **cursor** (of a sequence) | Where one is in it. There is one, in the core, however many windows show it. Provisional. | position, playhead | D49 (proposed) |
 | **lane** | A row of a sequence strip: who acts. Provisional. | track, swimlane | D49 (proposed) |
 | **presenter's window** | A private window for the second screen: the steps, the words, what comes next. Provisional. | speaker view, second screen | D49 (proposed) |
-| **guide script** | A file of steps that a guide follows, for a person or as a test. Provisional; how it and the planned *help script* join is open. | macro, tour | D49 (proposed) |
 | **stand-in** | What plays the person in a script's test, in a play-pen only. Provisional. | robot, user | D49 (proposed) |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
@@ -167,7 +168,7 @@ When a new term is agreed, add it here.
 | **interest** | How much a panel matters now: most for the focus, less for what is tied to it. | priority, weight | D43 |
 | **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
-| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. | walkthrough, tour | D49 |
+| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. Provisional; how it and the *help script* join is open. | macro, walkthrough, tour | D49 (proposed) |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |
 | **chop** | The points on some code-path between two points: reachable forward from the first and backward from the second (Jackson and Reps). Planned. | | cadcam-kg roadmap 24 |
