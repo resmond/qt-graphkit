@@ -1168,3 +1168,715 @@ terms. These are refined with them into the terms below, now in the glossary.
   - hide the type.
 
   The card has nothing to tune. Its "why" (the rules that styled the edge) comes later.
+
+## D39. Guided display: an agent points, explains and asks in the window (experimental) — 2026-12-12
+
+**Context.** The owner tried the lens walkthrough from written steps and got lost. They asked for
+the reverse: the agent performs the steps in the window, and they watch, with explanations beside
+the elements and buttons to answer with. (D38 is kept for the naming conversation about "focus".)
+
+**Decision.**
+1. **The parts.** A pointer of the agent's own, apart from the mouse; a light on what it points
+   at; a callout beside it, with buttons, a reply box or neither; a marker that says an agent is
+   driving, with Stop.
+2. **Named targets, not screen positions.** A host registers widgets, lists and the graph's
+   nodes by name. Pressing one runs its real action.
+3. **What saves is the person's.** A target is the person's alone to press unless the host
+   registers it as safe, meaning that it only changes what is shown. The agent may point at any.
+4. **The person is in charge.** They accept the start. Their own click or key press pauses the
+   guide and only they carry on. After Stop, every agent call that changes the view is refused
+   until they accept another start.
+5. **Answers come back to the call.** A tool may answer later (`graphkit_core.tools.Later`), so
+   waiting for a person does not hold up the window.
+6. **Where it lives.** The rules are `graphkit_core.guide` (no Qt), the drawing
+   `qt_graphkit.widgets.guide`, and the names of the targets the host's. FreeCAD and LinuxCNC
+   hosts can use the first two as they are.
+7. **Who drives.** An agent outside, over the editor link. The app's own chat comes later.
+
+8. **Marks** (added after the first walkthrough, when "the sub-panel below the second list" was the
+   best way to say where). The person numbers things on the screen and writes "#1 is too small";
+   the agent reads what each number is (`graphkit_core.marks`).
+   - **Ctrl+Alt+click** marks. Alt+Shift+click was the first idea, but it is NodeGraphQt's
+     connection cutter, and Alt+Shift often switches keyboard layouts.
+   - The name fades after a few seconds; the number and a thin outline stay.
+   - A number keeps its meaning until all marks are cleared.
+
+**Also changed, from the same walkthrough.**
+- Panels have a text size of their own (140 % of the desktop's at first), and floating panels keep
+  their share of the view.
+- The Lenses panel shows one formatted page, about the picked lens or the picked member.
+- Nodes without edges wrap into a block shaped like the room, instead of one tall column.
+- What is fitted stays beside a tall panel over the graph, not under it.
+
+**Not yet.** Menus, dialogs and detached panels as targets; a walkthrough saved as a help script
+(cadcam-kg roadmap 23).
+
+## D40. The talk panel: Speaking, Listening and Selecting, each off, on or once (experimental) — 2026-12-12
+
+**Context.** In a guided display (D39) the person reads each callout while looking at what it is
+about, and answers by clicking or in a chat in another window. The owner wants to try voice in both
+directions, and an easier way to mark things than holding Ctrl+Alt. These are three choices a
+person makes about one conversation, so they belong together, in reach and always visible.
+
+**Decision.**
+1. **One small panel over the window**, three rows by three buttons. The words are from the app's
+   side: **Speaking** (the app reads callouts aloud), **Listening** (the app hears the person),
+   **Selecting** (clicks mark things). It is dragged anywhere in the window and shown by default.
+2. **Off, on, once.** Once does it one time and goes back to off: one callout, one remark, one
+   click.
+3. **Three facts are kept and shown apart**: the choice, the activity now (idle, talking, hearing,
+   working), and whether the row is ready, with the reason if not. A choice alone never looks like
+   activity: without a recogniser, Listening's pressed button is only outlined, the activity is
+   *idle*, and the row says "no recogniser yet".
+4. **The person's alone.** An agent reads the three rows (`guide_targets`) and may point at the
+   buttons. No tool changes a row, and the buttons are never registered as safe. This matters most
+   for Listening, which will open a microphone.
+5. **What is remembered.** The panel's place, whether it shows, and Speaking. Selecting and
+   Listening always start off.
+6. **Speaking waits for hearing, not for Listening.** The app stops talking while the person
+   speaks, then reads the open callout from its start. Listening being on is no reason to be quiet.
+7. **Stop** (on the guide's marker) ends the speech at once and turns Listening off. Speaking's
+   choice stays: it says how the person wants callouts, and none come until they accept another
+   start. A *once* that was being read is used up.
+8. **Selecting.** A plain left click marks and reaches nothing; with Shift, the list or panel
+   around. The cursor is a cross and the window has a coloured edge. The panel and the guide's own
+   parts (a callout's answers, Stop) keep working. Esc first only turns Selecting off; Esc again
+   clears the marks. Ctrl+Alt+click still works.
+9. **Voices and recognisers are replaceable** (`graphkit_core.talk`: `Voice`, `Recogniser`). The
+   first voice is the computer's own, through speech-dispatcher's `spd-say`. It only ever cancels
+   its own speech, and gives way to another program that is speaking.
+10. **Text for the ear.** An agent may give a callout a separate `spoken` text. Otherwise the
+    callout's Markdown is read without its marks, code names taken apart. The answers on the
+    buttons are not read.
+11. **A log of what was said**, on this computer only and kept small: the text as shown and as
+    spoken, the voice and its settings, and a hash of the spoken text. It shows which lines recur.
+
+**Also.** Callouts show their Markdown (bold, italics, code, paragraphs, lists). HTML in an agent's
+text is shown as written, and pictures and links become their words, so nothing is fetched.
+
+**Where it lives.** The rules, the text for the ear, the voice and the log are
+`graphkit_core.talk`; the panel is `qt_graphkit.widgets.talk`; Selecting is in
+`qt_graphkit.widgets.marks`.
+
+**Not yet.** A recogniser (which one is undecided; a first one: D51); Selecting in windows of their own (a detached
+panel, a dialog). The plans for both directions are in `plan.md` ("Text to speech", "Speech to
+text"), and thoughts on where voice makes sense in `voice-notes.md`.
+
+## D41. Exhibits: code in a window, pointed at, commented on and reviewed in steps (experimental) — 2026-12-12
+
+**Context.** Reviewing a model's answer in the Lenses panel (D26) needs the code it is about, at the
+revision it was judged at. An agent's guided display (D39) could point at buttons and nodes, but not
+at a line of code. And other models' answers to the same question were there, unused, next to the
+one being reviewed.
+
+**Decision.** *Exhibit* is a working name; the strategy and the kinds to come are in `exhibits.md`.
+
+1. **Exhibit first.** Something shown to look at, point at and comment on, never changed through it.
+   An editor is for when changing the thing is the purpose. Only the kind *code* is built.
+2. **A floating window, not an editor.** Qt's own page widget, at level 2 of `rendered-pages.md`. It
+   shows the function with some lines around it, at most 400 lines at once. **Open in VS Code**
+   opens the working copy, and says when that differs from what is shown.
+3. **The origin line is always there:** file, lines, the revision shown, and whether the graph's
+   revision has the same lines, has them elsewhere, or differs.
+4. **One grammar for places** (`lines=1757-1759`, `lines=1758;text=word`), used by shades, comments,
+   marks, the agent's tools and the guide's pointer (`code:lines=1758`).
+5. **One pointer.** The guide's pointer goes into the window. It stands in an empty margin beside
+   the line; a word gets a ring. A scroll, press or key of the person's ends a glide where it is,
+   and **Back to line N** appears. Only what they do counts as theirs: the events of their
+   mouse and keyboard, never the scroll bar's value.
+6. **What the person looks at is asked for, not sent.** One tool tells the lines in view, the
+   clicked line and the selection as of now. Where the mouse rests is shared only after the person
+   turns it on, with a sign, and it is off again at the next start. Nothing is logged.
+7. **Comments are kept apart from the code**, as files in the host's own data folder. Each keeps
+   the text it is about. When the file changed, a comment moves only to the same text near the old
+   place, and says so; otherwise it is *detached* and shows what it was about. An agent may
+   comment and answer under its own name. Only a person resolves, edits or drops.
+8. **Guided review:** claim, code, doubt, verdict. The doubt opens once the code has been on the
+   screen, so that agreement among models does not stop someone from looking. (D44 adds the
+   rule, similar earlier verdicts, and what the verdict buttons say. D50 has no closed step: the
+   verdict says what was not seen.)
+9. **Doubt is stated reasons, never a score.** Who answers differently, on which field, with what
+   value; evidence that is missing or outside the function. The model's own confidence is not used:
+   on real runs it was "high" for wrong answers. Agreement is called what it is: not proof.
+10. **Who counts as another opinion** is read from the records' provenance, not from folder names.
+    One a model, as several prompts of one model are not independent; all static analyses together
+    are one. The person can untick any.
+11. **Verdicts stay the person's.** Nothing in the review steps gives or suggests one, and an agent
+    cannot press them, nor *Show doubt*. (Since D50 an agent may go to the step Doubt.)
+
+**Where it lives.** `graphkit_core.exhibit` (model, places, page, comments, desk, tools) and
+`graphkit_core.lens` (`doubt`, `steps`, `exhibits`); the window is `qt_graphkit.widgets.evidence`.
+A host says where the files are, who is writing and where comments are kept.
+
+**Not yet.** The kinds besides code; suggesting or making changes; comments as a list across files or
+as an export; sharing them; checking now and then a claim that nobody doubts.
+
+## D42. Voices of the person's own, recordings made once, and two tiers (experimental) — 2026-12-12
+
+**Context.** Speaking (D40) had one voice, this computer's own. It is free and always there, and not
+pleasant to listen to for long. The owner wants to try better voices, one from a service that costs
+money and one that runs on their own hardware, without the app knowing either of them, and without
+paying twice for the same words. They also found whole callouts too long to hear.
+
+**Decision.**
+1. **Voices are data.** The settings hold any number, each with a name that is shown, of two
+   generic kinds: a **command** (text in, sound file out) and an **http** server that speaks the
+   usual `/v1/audio/speech`. The app names no service and keeps no key: a service that needs one is
+   reached by a command, which keeps it to itself.
+2. **Nothing is made twice.** A recording is kept by the spoken text, the voice's name and the
+   voice's own settings. The pace is not part of that.
+3. **Nothing paid is lost.** The app never deletes a recording by itself. Past a stated size it
+   warns, plays what free voices make without keeping it, and still keeps what was paid for. Only
+   the person can delete, and only recordings that cost nothing.
+4. **What is sent is counted first,** per voice and month, and shown in Settings. A voice can have a
+   limit for the month; past it nothing more is sent. If the count cannot be written, a voice that
+   costs money is not asked.
+5. **A stated order.** When a voice is missing, over its limit, too slow or fails, the next one says
+   the same line, and the Speaking row says which voice speaks and why. This computer's own is
+   always the last. A slow voice's recording is still kept for the next time. A voice the person
+   picks goes first, and those after it in the order follow, never those before it.
+6. **A remote voice gets only what an agent wrote to be spoken** (`spoken`, `spoken_more`). Text
+   made from a callout, a question, a comment or code never goes out; the next voice says it. A
+   voice counts as remote unless the settings say it is not. The check is where the request is made.
+7. **Made ahead, played here.** The recording is made while the pointer is on its way. It is played
+   by a program that is on this computer, without a shell, and stops at once.
+8. **One pace for all,** a slider in the talk panel, applied when playing, without changing the
+   pitch. It takes the place of the speed in Settings and starts from its value.
+9. **Two tiers.** An agent writes a summary (one sentence) and the rest. **Summary** reads the
+   first; **Space**, or **More** in the callout, reads the rest, and again stops it. **All** reads
+   both. Space is an ordinary space in a box for typing; otherwise, while there is a rest, it
+   presses no button and does not pause the guide. A voice that costs money makes the rest only when
+   it is asked for.
+10. **A question stands apart** from what explains it (`question`), and is not read unless the
+    person turns that on: it is for the eyes, beside its answers.
+11. **Comparing.** *Say it again as* repeats the last line in another voice, and one click notes
+    which was better: the line's key, both voices, the choice, the time. On this computer only.
+12. **A settings file can be shared by two versions.** A key that this version does not know changes
+    nothing and is kept.
+
+**Where it lives.** `graphkit_core.talk`: `voices` (the settings), `making`, `recordings`, `players`,
+`speaker` (who says a line, and what may be sent), `controls` (the tiers). The panel and Space are
+in `qt_graphkit.widgets`.
+
+**Not yet.** Editing voices in the Settings dialog; a key for an http voice; sound that starts
+before the whole recording is there.
+
+## D43. Room for what is in focus: forms, bids and grants, a first step (experimental) — 2026-12-12
+
+**Context.** A code view opened far too small to read while the rest of the window kept its size.
+Each panel chose its own size, so one that mattered now could not get room from those that did not.
+[space.md](space.md) explores it.
+
+**Decision.** Its steps 1 and 2, behind a setting that is **off** until the person turns it on
+(*Make room for what is in focus*), and for three things only: the Lenses panel, the code window and
+the graph.
+1. **Forms, bids, one choice, grants.** Each panel offers a few forms with a least size, a wished
+   size and how useful it is. The best set that fits is chosen at once, and no panel answers back.
+2. **The focus is served first,** whatever the others are worth together. If its full form does not
+   fit, the answer that comes nearest to it wins.
+3. **Folded panels stand on a strip** at the left edge, as buttons with their names. One click
+   unfolds them. An agent is told that a panel is folded and which button shows it.
+4. **The graph is the ground.** It is never moved or zoomed for this; it gets what the others leave
+   free. Its full form is 800 by 480 pixels without a panel on it.
+5. **The focus is an act:** a click in a panel or on the graph, a panel opened, a strip pressed, the
+   guide's pointer arriving. A mouse passing over is none.
+6. **The person's hand wins.** A panel they move, resize or pin keeps its place until it is closed;
+   the others share the room beside it. So does a window with a comment that is being written.
+7. **Nothing moves** under a pressed mouse, nor for a moment after a key in a box for typing.
+8. **Back again.** When the panel in focus closes, or the setting goes off, the person's own
+   arrangement returns. What was granted is never saved as theirs.
+9. **The movement is short** (a sixth of a second) and has its own switch.
+10. **Apart from the setting,** the code window's first size now shows 100 characters by 30 lines at
+    the person's text size, where the window has the room, until the person gives it another.
+
+**Where it lives.** `graphkit_core.space` (rules, arithmetic and the plan, no UI),
+`qt_graphkit.widgets.room` (when, and applying it), and the host says what is open and how large.
+
+**Not yet.** The talk panel (it only steps aside for the code window: D44), the properties and the other panels stay where they are, also over the
+code. Lenses has no form between full and strip. More than one code window: the last one takes
+part, pinned ones stay.
+
+## D44. What stands beside a verdict: the claim, its rule, earlier verdicts (experimental) — 2026-12-12
+
+**Context.** In the first real guided review (D41) the person accepted a claim of a kind they had
+rejected twice before. Three causes: after the doubt, "Accept" could mean the claim or the doubt; the
+rule the claim is judged by was never shown; and their own earlier verdicts on similar claims were
+mentioned only afterwards.
+
+**Decision.**
+1. **A verdict's button says what it is about:** *The claim is right*, *The claim is wrong*, *Partly
+   right...*. Just above them stands the claim in one line, made from the model's own answer. What is
+   stored (accepted, rejected, corrected) and the buttons' target names stay as they were.
+2. **The rule is on the member's page,** folded: the instructions the model was given, as plain text.
+   They are shown only from a file whose hash is the one in the record, so nobody judges by another
+   version. It is looked for in the collection, in the folder the collection is in, then in the
+   folders of the setting `rule_folders`. Parts under headings that name no field of the claim are
+   left out, and their headings are named. If it is not found, one line says so.
+3. **Earlier verdicts on similar claims open the doubt step,** before the other opinions. Similar is
+   made of facts only: the same kind of function (both constructors, both destructors, else the same
+   class) and the same answer fields with the same values, where two lists need one value in common.
+   The page states this rule and that it does not mean the same case. At most five are listed, the
+   most alike first, with a count of all of them; also when every one agrees with the claim.
+4. **Changing one's mind is ordinary.** A judged member shows its verdict and says that it can be judged
+   again. The later line counts and the earlier one stays. A second correction keeps the first.
+5. **A double click answers one question.** A choice in a callout that is pressed within 0.4 s of the
+   callout's appearing is ignored.
+6. **The talk panel steps aside** for the code window, above all for its buttons, and comes back when
+   that closes. Where the person has dragged it, it stays.
+
+**Where it lives.** `graphkit_core.lens` (`similar`, `rules`, `page`), `graphkit_core.space`
+(`clear_place`); the callout and the talk panel in `qt_graphkit.widgets`.
+
+**Not yet.** Verdicts of other collections; more exact kinds of function than the name tells; a check
+that a verdict and the earlier ones on similar claims go together.
+
+## D45. Judging a proposed change: two orders, one diff, the person's verdict (provisional strategy) — 2026-12-12
+
+**Context.** The guided review (D41, D44) judges a *finding*: is this claim right? A *proposed change*
+asks something else: should this be made? It needs the change itself on the screen, as people know it
+from review pages, and the reasons beside it. People differ in what they want to see first.
+
+**Decision.** A provisional strategy, to be judged by using it. The screens say so too.
+1. **Two kinds of subject.** A proposed change has *Approve*, *Request changes* and *Comment*, the last
+   two with a note. A finding keeps the Lenses review of D44; moving it to these steps is for later
+   (done: D50).
+2. **Two orders.** *Change first*: Change, Reason, Evidence, Doubt, Verdict. *Reasons first*: Reason,
+   Evidence, Change, Doubt, Verdict. Doubt comes just before the verdict in both. The person chooses; it
+   is remembered, and it can be changed at any step without losing the place.
+3. **Nothing blocks.** First, Previous, Next, Final, and every step's name. Final says which steps were not
+   seen. The order and the steps seen are saved with the verdict.
+4. **An introduction first:** what is judged, how large and where, and what the verdict does. It is a
+   recommendation; nothing is merged.
+5. **Red and green mean removed and added, and nothing else.** Evidence and doubt are a bar in the margin
+   (whole, broken) and a word. Signs and words always say what a colour says. A setting
+   (`change_colours`) has orange and blue instead.
+6. **One column,** as on the usual review pages: file headers with a *Viewed* box, hunk headers, both line
+   numbers, the changed words stronger, links for more lines. Comments stand under their line, on its side.
+7. **No opinion in the first look.** Evidence is marked in the diff from its step on, doubt from its own.
+8. **The subject is a file** in a folder the source names (`changes`). Its text is data: no HTML, links or
+   pictures of its are used. Verdicts are lines in files beside it, with the fingerprint of the diff
+   they are about.
+9. **Only the person's press writes a verdict.** An agent may choose the order, go through the steps and point
+   at any line (`change:src/a.h;new=49`). It can wait for the verdict (`guide_ask` with `until_verdict`);
+   then there is no button for it, and the callout goes when the verdict is given.
+10. **Room for the code.** The property panel stays away while code or a change is on the screen. The talk
+    panel also steps aside for the place where the verdict is given.
+
+**Play-pen.** With the setting `play_pen` the window says that it is only for trying things out, and every
+verdict and log line says `play_pen: true`.
+
+**Where it lives.** `graphkit_core.review` (files, steps, pages, verdicts), `graphkit_core.exhibit.change*`
+(git's diff as an exhibit, its page, its places and comments), `qt_graphkit.widgets.change` (drawing), the
+Review panel in the host.
+
+**Not yet.** Side by side; findings in these steps; an agent's own verbs to read a diff and comment on it
+(it points, and reads the commits by itself); more than one change on the screen.
+
+**After use** (2026-12-13). A callout about a line of code never covers the words in the panel beside it: it looks
+for a free place beside the window, then one within the code over nothing that is marked, and only then one over
+another marked line. The change's title is written once: the line of stages (D47) has it, the folded list says
+`Change 1 of 1` (D46), and the head of the diff says its size and its commits.
+
+## D46. Lists that fold once something is picked (experimental) — 2026-12-12
+
+**Context.** The Lenses panel drills down by position: the lenses, the members, the page. Once a member is
+picked the two lists still took half the height, and the page with the claim was what one had to scroll.
+
+**Decision.**
+1. **Picking folds a list to one title line** and opens the next one; after the last, the page has all the
+   room. One list is open at a time, and one in which nothing is picked stays open.
+2. **The title keeps what matters:** the name, the review state, which of how many, a filter that is on. Only
+   the name is shortened, at its front, and the whole line is in the tool tip. *Previous* and *next* stand
+   beside the members' title, so that a sample can be walked with the list folded.
+3. **A click on the title, or Enter,** opens the list again in place and folds the other. Picking or Escape
+   folds it.
+4. **Nothing folds under the hand.** A pick is done on the mouse's release, on Enter, or when the focus leaves
+   the list; not while an arrow key goes through it, and not with Ctrl or Shift held, when more may be picked.
+   The second half of a double click picks nothing in the list that has just opened.
+5. **The guide opens the list its target is in.** `lenses.members:<name>` keeps working, and
+   `guide_targets` says that the list is folded.
+
+**Where it lives.** `graphkit_core.fold` (the rule and the titles), `qt_graphkit.widgets.accordion`. The
+Review panel's list of changes uses the same (D45).
+
+**Not yet.** A movement: lists open and fold at once.
+
+## D47. One stage at a time, and the way back (experimental) — 2026-12-12
+
+**Context.** The graph shown at startup stayed behind a review like a screenshot. It had nothing to do with
+what was being judged, and it took a part of the window that the change could have used.
+
+**Decision.** A provisional strategy, like D45, to be judged by using it.
+1. **What the window is about is its stage:** the graph, a proposed change, or the code of a lens's member.
+   One at a time. A new subject takes the stage and the old one leaves the view whole, with its buttons,
+   its count, its windows and its property panel. Behind the panels is one plain ground.
+2. **Browsing a lens keeps the graph,** as its members are nodes. The code of the picked member takes the
+   stage. Closing that code, or *Show in view*, brings the graph back.
+3. **Nothing is cleared and no query runs again.** The graph is covered and shown again: positions, zoom,
+   middle, selection, highlights and open windows are as they were.
+4. **What needs the graph brings it back by itself:** loading, expanding, selecting, framing, a journey,
+   another source. The guide's targets that are off the stage say so, and pointing at one returns to it.
+5. **Not tied to making room** (D43): the rule is about clutter, not sizes, and holds with that setting off.
+6. **The way back is a line of stages** at the top, in a height of its own, shown from the second stage on.
+   A click, or Alt+Left and Alt+Right, goes to a stage. The later ones stay, dimmed, until something new is
+   opened. Long titles are shortened in the middle; past eight pieces the rest is in a "..." menu.
+
+**Why not the trail** (D25). The trail records the operations on the graph. Going back takes the last step off
+it, so there is no way forward; it restores how nodes look, not what was loaded; and it knows nothing of
+panels. A stage is left and entered, never undone. So the path of stages is kept apart, holds no operations,
+and is not saved. The trail stays the one record of what was done.
+
+**Where it lives.** `graphkit_core.stage` (whose stage it is, the path, the pieces of the line),
+`GraphWidget.set_aside` and `EvidenceWindows.rest` (leaving and coming back), `qt_graphkit.widgets.stage`
+(the ground, the line), and the host, which says what is open.
+
+**Not yet.** One graph is one stage: another perspective or query does not make a new piece. Console and
+Cypher cards that are open stay over any stage. Of two reviews opened after each other, the first comes back
+at its step, but its diff from the top.
+
+## D48. How much of itself a panel shows (experimental) — 2026-12-12
+
+**Context.** The talk panel is used for a moment and stood in the way all the time, over the diff's lower right.
+
+**Decision.** Panels have **traits** and a small number of **states**, as data. Only the talk panel uses them now.
+1. **States:** hidden, *resting* (small, saying what matters), *near* (the person is at it: all of it) and
+   *presented* (a guide points at something in it: all of it, until the guide moves on).
+2. **Traits:** what wakes it (pointer, guide, key), whether it opens over the others or they make room, after
+   how long it recedes, what holds it open, and what it always shows.
+3. **Types** give the defaults: *tool* (beside the work), *workspace* (the work), *reference* (looked up),
+   *signal* (says something by itself). Their numbers are a first guess.
+4. **The talk panel rests as one line in the status bar:** speaking, listening, and the voice's name while
+   speaking is on. It opens when the pointer comes within 40 px, over the others and moving none of them, and
+   recedes 1.5 s after the pointer left. A held button, an open menu or the keyboard in it holds it open.
+5. **A pin keeps it open,** and is remembered. Alt+T opens it and moves the keyboard into it; Escape sends it to
+   rest. Where the person dragged it is its place in both sizes.
+
+This keeps the rule of D43 that a pointer passing over never moves a panel: coming near changes only the
+panel's own size, over the others.
+
+**Where it lives.** `graphkit_core.presence` (states, traits, types; it is told the time),
+`qt_graphkit.widgets.receding` (the line and the panel).
+
+**Not yet.** The other panels; switching speaking off in the line itself, as the panel opens before the
+click could land.
+
+## D49. Sequences: one cursor, a strip of steps, a presenter's window, guide scripts (PROPOSED) — 2026-12-12
+
+**Context.** The second screen so far has only the backstage window. A demo needs a place that shows the one
+who presents where they are, what comes next and the words. Separately, a guided display (D39) should be something
+that can be written down, shown again, and checked.
+
+**Proposal,** not decided; a prototype to try. [sequences.md](sequences.md) has the reasons.
+1. **A sequence** has a start, steps, key steps, an end and one cursor, which the core owns. However many
+   windows show it, either moves it and all follow.
+2. **The line says its kind,** order or clock. Steps without times are never drawn as if they had them.
+3. **Lanes say who acts.** Done means that it happened, wherever the cursor is.
+4. **The presenter's window** is for the second screen: the strip, the present step with its words, what comes
+   next, the voice's words, the time, the last press. It moves the main window's review, has no button for a verdict,
+   and is never drawn on the main window. Nothing of it exists until it is opened.
+5. **A guide script** is a file of steps that a guide follows, with no more rights than a guide: presented to a
+   person, or run as a hidden test that checks what each step expects.
+6. **In a test** a stand-in plays the person, in a play-pen only. An app cannot do that.
+
+7. **A script in the app** (2026-12-13) comes from the folder `scripts` of the source's entry and runs over that
+   source. The person starts it, leaves it at any step, and takes it up again at the step in view. It follows when they
+   move the review by hand, and says so if it has no step for that place. Its recordings are made ahead on request.
+8. **The person accepts who leads.** While a script leads, an agent may look but take no step, not answer, and not
+   end it. Once the script is left, it asks with `guide_start`.
+
+**Where it lives.** `graphkit_core.sequence`, `graphkit_core.review.track`, `qt_graphkit.widgets.sequence` and
+`.presenter`; the host opens the window and names the scripts.
+
+**To decide after trying it.** Whether it is a component (what the two uses share is in the note), and the open
+questions there.
+
+## D50. Findings on the same steps as a proposed change (provisional strategy) — 2026-12-13
+
+**Context.** D45 gave a proposed change an introduction, steps with names, two orders and a verdict that says what
+was not seen. A finding (a claim about the code, in the Lenses panel) still had the older review of D41 and D44: two
+ways to learn for one and the same act.
+
+**Decision.** Provisional, like D45.
+1. **A finding is judged like a proposed change:** the introduction ("You judge a finding. Is this true?"), a
+   button for each step, First, Previous, Next, Final, and the verdict at its own step.
+2. **Two orders, with names of their own.** *Claim first*: Claim, Evidence, Doubt, Verdict. *Evidence first*:
+   Evidence, Claim, Doubt, Verdict. The order is remembered, apart from that of proposed changes.
+3. **The verdicts are Right, Wrong and Partly right,** with the claim in one line just above them (D44). Stored
+   are accepted, rejected and corrected as before.
+4. **No step is closed,** to the person or to a guide. D41 opened the doubt only after the code had been seen, and only
+   for the person. Now the verdict says what was not
+   seen, as for a change. Evidence opens the code by itself.
+5. **Saved with the verdict:** the order, the steps seen and those not seen, in fields that are new. Older lines are
+   read as before, and an older reader passes over the new fields.
+6. **The kinds differ in data only** (`review/kinds.py`): what is asked, orders, steps, questions, verdicts. The
+   walk, the frame of a page, the panel, the targets and the steps of a guide script are one set of code.
+7. **The lists stay** as they were: filters, sorting, folding (D46), and the next member after a verdict.
+
+**Where it lives.** `graphkit_core.review` (`kinds`, `steps`, `frame`), `graphkit_core.lens.finding`; in the app
+`judging.py`, used by both panels.
+
+**Not yet.** The presenter's window (D49) shows no finding. Every finding starts at its introduction, which may be
+one press too many when judging a long list: to be seen in use.
+
+## D51. The capture window: the person's words wait in a line for Go (provisional) — 2026-12-13
+
+**Context.** Listening (D40) had its rules and no recogniser. Speech is heard wrong now and then, and people stop in the
+middle of a sentence. So nothing heard should act before the person has seen it.
+
+**Decision.** A first, simple version, to be changed by using it.
+1. **One line low in the window,** half as wide as it (480 to 900 px), with microphone and discard on the left and
+   Go on the right. It is there while the app listens or the line holds words. The guide's callouts stand above it; it
+   stands above the talk panel while that is open, and above the row of buttons at the graph's bottom.
+2. **The words appear while one speaks.** A word is settled when two looks in a row at the same sound agree on it,
+   or after a pause. The others are fainter. The last word of a look is held back, as it may be cut in half.
+3. **It is an ordinary text field.** What the person edits is never overwritten; words heard later come at the end.
+   Enter is Go, Escape discards and asks nothing.
+4. **Nothing leaves the line without Go.** A pause only settles words. Go waits for what was already said, for three
+   seconds at most. It answers the guide's question if that expects words; else it reaches the agent that listens
+   (9); else it copies the line.
+5. **The recogniser is a command and a server:** a recorder that writes plain sound, and a server with the Wyoming
+   protocol, which gets the stretch so far again and again. Stretches are cut at pauses by loudness; silence is not sent,
+   because a recogniser invents words in it.
+6. **The app does not hear itself:** nothing is heard while it speaks, and it does not speak while the person does
+   (D40).
+7. **Each Go is logged** on this computer: what was heard, what was sent, when. Text only; no sound is kept.
+8. **The buttons are the person's.** An agent can point at them and press none.
+9. **An agent hears only while it listens** (second round, same day: the person asked the app something, and nobody was
+   there). `guide_heard` waits for the next sentence, and gives it with the time, the person's marks and what is shown.
+   An agent listens while such a call waits and for a minute after one; up to ten sentences are kept for it. It only
+   reads: to show something, the agent still asks with `guide_start`.
+10. **The line says who listens and what became of a sentence:** before one speaks, whether an agent listens or Go
+   copies; after Go, that it was sent, until a callout or an offer comes, or that nobody listens and it was copied. What
+   was only copied is not given to an agent later.
+
+**Where it lives.** `graphkit_core.talk` (`hearing`, `capture`) and `graphkit_core.heard`; `qt_graphkit.widgets.capture`.
+
+**Not yet.** Other readings of a word, names the recogniser should know, spoken commands, a choice of microphone in the
+app, a line over other programs; the app's own chat as the one who listens.
+
+## D52. A trigger word: sending by voice alone (provisional) — 2026-12-13
+
+**Context.** Go (D51) needs a hand. Someone who speaks wants to send the line by speaking, but "go" is also an
+ordinary word.
+
+**Decision.**
+1. **A trigger counts only when it is said by itself:** a whole stretch between two pauses, capitals and punctuation
+   ignored. "Go back to the evidence" sends nothing. The word is never part of what is sent. After a short pause the
+   recogniser often writes one stretch, "Tell me about Part. Go.": at the end of a finished stretch, a last sentence
+   that is only the trigger word counts too. The recogniser's own full stop decides; a comma, or no mark, before the
+   word is not enough.
+2. **It does what pressing Go does,** and goes to the same place. With an empty line it does nothing.
+3. **What the person has just changed by hand is not sent by voice.** The line says so; Go is pressed, or more is said
+   first.
+4. **Off at first.** The switch and the word (one to three words) are beside Listening in the talk panel, are the
+   person's alone, and are remembered.
+5. **A small table** (`graphkit_core.talk.triggers`) has each trigger's phrase, what it does and its switch. Answers to
+   the callout on the screen joined it (D54); menu items may, later. **A verdict never will.**
+6. **The log says** whether Go was pressed or spoken.
+
+**Seen so far.** With made-up voices, four of five were understood saying "go"; one was heard as "goals". "Send it" was
+understood from all five. A real voice decides.
+
+A real voice then said "Tell me about Part ... go" with a shorter pause, and twice nothing was sent: hence the last
+sentence (point 1). With made-up voices and silences of 0.2, 0.35 and 0.5 s, 8, 9 and 9 of 10 were sent, none of them by
+a whole stretch. Three misses were "goals" again, one had a comma. "Tell me where it should go.", "Ready, set, go.",
+"Where should this go?" and "Go back to the evidence." sent nothing, from five voices each.
+
+## D53. Cues: a narration that points as it speaks (provisional) — 2026-12-13
+
+**Context.** An explanation names several things ("thirteen other modules build on it"), while the guide points at one.
+The listener has to find the others by themselves.
+
+**Decision.** A first, simple version, to be changed by using it.
+1. **A cue ties words to nodes:** a phrase of what is spoken, the nodes it shows, and whether their links to the
+   callout's own target show too. `guide_ask`, `guide_point` and a script's step take a list of them. A phrase that is
+   not spoken, or a node that is not there, is refused by name. Lines of code and panels may follow.
+2. **One cue is strong at a time.** The rest of the graph steps back; what was named before stays faintly lit until
+   the callout ends. The callout's target keeps its ring.
+3. **It is drawn over the graph, not in it:** a veil with holes, a glow, the links. Opacity, colours, selection,
+   highlight, lenses and places are never touched, so there is nothing to put back.
+4. **The view moves only when nothing of a cue is in it,** once, no farther than needed, and it does not zoom in. It is
+   not moved back afterwards: that would be a second movement.
+5. **The voice says when.** A speech server that tells when each word begins (`/dev/captioned_speech`) is asked for
+   that; the times are kept with the recording, and follow the pace. Other voices are estimated from the characters before
+   the phrase. A voice that costs money is never asked twice for this.
+6. **Without sound they come at reading pace,** those of the rest included, as nothing offers More then.
+7. **Speech that is stopped stops them,** and what is lit stays. More goes on with the cues of the rest.
+
+**Seen so far.** With a local voice that tells the times, a cue begins 0.14 to 0.21 s before its word is heard and is
+full about 0.1 s after: the player needs 0.12 s to start, and the voice gives a word's beginning a little early. It was
+left so, since a light just before the word reads as together with it. Estimated, a cue came up to 0.6 s late.
+Measured without a sound card, whose own delay would add to the lead.
+
+**Where it lives.** `graphkit_core.cues` (what, and when to begin), `graphkit_core.talk.timing` (when a word is said),
+`qt_graphkit.widgets.cues` (the drawing), `ViewSync.bring`.
+
+## D54. Spoken answers: the callout on the screen answered by voice (provisional) — 2026-12-13
+
+**Context.** At "would like to show you: ..." it is natural to say "yes", but only the Start button counted.
+
+**Decision.** The second kind in the triggers table (D52), with a switch of its own beside Trigger word.
+1. **Off at first, remembered, the person's alone.** Only words from the microphone count: never a tool's, never typed
+   ones.
+2. **What counts.** At an offer "yes", "yes please", "start" and "okay" accept; "no", "not now" and "no thanks"
+   decline. At a question with choices, exactly the words of one of them, so "next" where Next is offered, and "yes"
+   only if there is such a choice. "More" while the rest can be read aloud. Two choices that sound the same are for the
+   hand.
+3. **A whole stretch between two pauses,** and no trigger word after it. The words do not stay in the line; anything
+   else does, as before. While the line holds earlier words it is dictation, and nothing is answered.
+4. **A stretch that began before the callout appeared does not answer it.** It was meant for what was there before.
+5. **Never a verdict,** whatever its button is called. Nothing is answered while a verdict, or a press in a review, is
+   waited for; a choice called like a verdict (Approve, Right, ...) is for the hand; and at a review's last step only
+   Next can be said. An answer presses a callout's button and nothing else in the window.
+6. **It is said back:** the line shows "Yes: Start" for a while. An offer's callout says that it can be answered so,
+   while the switch is on and the microphone is open.
+
+The rules are `graphkit_core.spoken_answers`. While the app itself speaks it hears nothing, so an answer waits for the
+end of the sentence, or for the button.
+
+**Seen so far.** With made-up voices and a real recogniser, 45 of 50 answers were understood ("okay" came as "low K",
+"no" as "now"). The other five answered nothing, and none was taken for another answer. A misheard word stays in the
+line, so the line has to be emptied before the answer is said again. "Approve" and "Right" answered nothing.
+
+## D55. Our own connections and viewer: no pictures kept of lines (provisional) — 2026-12-13
+
+**Context.** Most of the time of a pan or a selection went to the lines. NodeGraphQt lets Qt keep a picture of every
+item, so that it need not be painted again. A line's picture is the whole rectangle between its ends; a few hundred long
+lines need hundreds of MB, and Qt's store holds 10. So every line was painted each time, and its picture made as well.
+And each reset of a pipe found the arrow's place along the curve again, changed or not.
+
+**Decision.** `view/lines.py` holds our pipe, `GraphkitLine`, and the viewer that makes it, `GraphkitViewer`, which is
+given to `NodeGraph` when it is made. NodeGraphQt offers that way in; no file of it is changed.
+1. **No picture is kept of a line.** Nodes keep theirs: without them, panning was slower.
+2. **A line remembers the styling it has** and leaves its pens alone when nothing changed.
+3. **The arrow is placed when the path is drawn,** not at each reset.
+4. **Orientation (D37) and labels (D37) are methods of the line.** They were patched onto each pipe after it was made.
+
+`ViewSync` makes its own graph and no longer takes one (nobody passed any): the lines have to be ours.
+
+**Seen so far** (off screen, 300 nodes, 900 edges between nodes at random, ms, before and after): restyle 50 and 9;
+selecting a node, painting included, 155 and 43; a small pan 100 and 30, zoomed in 329 and 149; dragging a node one
+step 326 and 144. The pictures are the same to the pixel as NodeGraphQt's with its stored pictures switched off.
+Against the stored pictures, lines can lie a fraction of a pixel elsewhere.
+
+**Upstream.** NodeGraphQt's issue 443 asks for a way to name another class for the pipes; with it, `GraphkitViewer`
+would not be needed. Whether to answer it is the owner's choice.
+
+## D56. Facts kept whole, or marked as incomplete (provisional) — 2026-12-13
+
+**Context.** The Neo4j adapter cut long texts and lists while it made a node, for the property panel's sake. Rules, ids
+taken from a property and edits then worked on cut values, and nothing said so. All labels but one were dropped, and how
+many neighbours were left out was known for a moment and forgotten.
+
+**Decision.**
+1. **A node keeps what the source said:** whole values and every label (`Node.labels`).
+2. **What is not there is named.** `Node.missing` holds the names of the properties the source has and did not give;
+   `None` means some, not known which. `Node.computed` says that a query made the node.
+3. **An incomplete or computed node never takes facts away.** Merged into the graph it adds to what was known. A
+   complete one replaces: what it does not have is gone in the source too.
+4. **Left-out neighbours.** `Graph.left_out(node)` answers from the total the source gave when the node was expanded,
+   for that direction and those edge types, and stays right as neighbours come and go. Before anything was asked it is
+   `None`, not 0.
+5. **Cutting is for showing.** `brief` cuts in the property panel, tooltips, cards and what the `node` tool returns. A
+   cell that can be edited shows the whole value, because that is what is written back.
+6. **No objects in between.** The queries ask for id, labels and properties, so the driver makes no node objects. A
+   mapping's own query may still return the node itself.
+
+A node that came and went within one batch was reported as added, and stayed drawn. That is mended too.
+
+**Seen so far.** Old and new code gave the same nodes, edges and order for every named query, the neighbourhoods and a
+walk on the live graph, apart from the values that are now whole.
+
+**Not yet.** Every property is still fetched. Asking only for the fields that rules and forms need belongs to the feeder.
+
+## D57. Live nodes and the first rules, in the core (provisional) — 2026-12-13
+
+**Context.** `perspective.resolve` works out every node's distance, tier and look again after each change, however small.
+We want rules that ask only the nodes a change reached.
+
+**Decision.** `graphkit_core.live`, with no Qt and not yet used by a host.
+1. **A live node refers to its edges, and they to their ends.** It holds the graph's own `Node` as its facts, not a
+   copy, and conclusions beside them. Rules write conclusions, never facts.
+2. **A rule says what it needs** of a node (its facts, its edges, whether it is in the focus, another rule's conclusion)
+   and what it uses of the situation. The order of the rules follows from that, and rules that need each other are
+   refused.
+3. **Only what a change reached is asked,** and a conclusion that comes out the same stops there.
+4. **One message per change,** naming the nodes it reached and what is different about each. Nothing different, no
+   message.
+5. **The first rules are distance and tier.** The tier's groups are `resolve`'s own function, not a second one. Another
+   focus moves most distances, so they are then worked out afresh. After a change of edges only what it reaches is:
+   first whatever no longer leads to the focus loses its distance, so that a circle cannot keep itself alive, and then
+   the shortest ways are found from what is left.
+6. **The graph's events are not replayed.** They do not say in which order things happened, so each node and edge they
+   name is made as the graph has it now.
+
+**Seen so far.** The same distances and tiers as `resolve`, after each of 150 steps in 60 random histories (circles,
+loops, removals, batches, other directions, edge types and focuses), and from every third node of three class views of
+the live graph. In ms, for 300 nodes and 900 edges: another focus 0.27, one more edge 0.02. Working out just these two
+afresh takes 0.21, so for another focus they gain nothing by themselves; the gain is that the rules after them, and the
+painting, are asked only where the outcome differs. `resolve` takes 6.5 for all it does, looks included.
+
+**Next.** Looks as the third rule, and painted nodes and lines that read them.
+
+## D58. Painted nodes and lines read the live objects (provisional) — 2026-12-13
+
+**Context.** After each change the view resolved the whole perspective and went over every node and line, comparing each
+colour with a copy that NodeGraphQt keeps. Most of the time nothing about them had changed.
+
+**Decision.**
+1. **A look is a rule's conclusion** (D57), for a node and for an edge. An edge's rule goes by the edge's own facts and
+   the opacity of its ends. `resolve` works from the same functions, so there is one answer.
+2. **A painted node reads its three colours from its live node** while it paints, and a line its colour and style from
+   the first of its live edges. NodeGraphQt's own record of a node's colour is no longer written; `color()` and
+   `get_property` on a scene node answer from the look.
+3. **What Qt must know beforehand is handed over,** when it changed: form, text lines, emphasis, size, depth, scale and
+   opacity. They decide how large an item is or where it lies, so they cannot wait until it paints.
+4. **The view visits what the live graph names.** All of them only when it has to: another perspective, rolling out, the
+   view's own settings, and arranged views, where each node has its place.
+5. **`ViewSync.looks` is put together when asked for,** and kept until something changes.
+
+**Seen so far** (off screen, 300 nodes, 900 edges, a perspective with five rules; ms, before and after): another target
+20 and 4, its painting included 70 and 48; one node's facts 16 and 0.2; the highlight 16 and 0.2; setting the
+perspective 16 and 5. Painting is now nearly all of it. Panning and dragging are as they were.
+
+The drawn state and the pictures are the same as before in 14 situations of that graph, and in 128 of nine real
+perspectives (arranged, posed, nested, with and without animation). Where only a part of the view is painted again, the
+soft edges of lines can differ a little from a whole repaint, as they did before; NodeGraphQt repainted the whole scene
+at each change of a colour, and that is gone.
+
+**Not yet.** Arranged views still go over every node. Looks are worked out at once for all nodes, not first for those in
+view.
+
+## D59. How a walkthrough advances: step by step or continuous, with one Pause (provisional) — 2026-12-13
+
+**Context.** A guide script (D49) waited for Next at every step. That gives room to think and to ask, but a longer
+walkthrough became a row of presses. The person wanted a second way: it runs, and one simple control stops it.
+
+**Decision.**
+1. **The advance is the person's choice, not the script's:** *step by step* (each step waits for Next) or *continuous*
+   (a step that only tells something goes on by itself). It is kept between runs, and can be changed at any step. The
+   set can grow; stopping at key steps only is a likely third.
+2. **Continuous goes by the words.** A step is over when its words were said and a short rest has passed. If nobody
+   speaks there is time to read. More, or the person's own voice, holds it.
+3. **It never acts for the person.** A step with a question, a press or a verdict waits in either way, and so does the
+   last step.
+4. **One control, Pause,** on the marker (Escape does the same), also while a question is open. A click in the window
+   pauses as before. The callout stays, with the ways on below it: carry on, back, ask, the other way to advance, stop.
+5. **Carrying on begins at the sentence that was being said,** where the voice can begin there, else at the start of what
+   was being read.
+6. **What the person asks during a script pauses it, and the agent may answer in the window** until they carry on: it
+   may point, ask and mark, not press, start or stop. A pause alone lets no agent in. This changes D49, point 8, under
+   which the agent could not answer at all.
+
+7. **A script gets the view it needs.** The perspectives in the folder `perspectives` beside a script can be pressed
+   (`perspective:<file>`), and a button that stays down can be let up (`"panel.lenses off"`). What is so already is not
+   pressed again, so carrying on undoes nothing. The guide waits up to two seconds for a target to come into view.
+
+**Where it lives.** `graphkit_core.sequence.advance` (the rules), `sequence.run`, `guide` (`pause`, `aside`,
+`may_answer`), `talk` (`hold`, `go_on_at`, `over`); the marker's button in `widgets.guide`; the choice in the app's
+Journey menu and the presenter's Script menu.
+
+**In a review.** The introduction, the claim and the evidence can run; the doubt and the verdict wait. The same script
+is the hidden test, in both ways (`script_check --continuous`).
+
+**Not yet tried** with a person, a real voice or a real question to an agent.

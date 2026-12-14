@@ -190,6 +190,7 @@ version = "0.0.1"
 source = { editable = "../graphkit-core" }
 dependencies = [
     { name = "keyring" },
+    { name = "pygments" },
     { name = "pyyaml" },
     { name = "tomli-w" },
 ]
@@ -204,6 +205,7 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'claude'", specifier = ">=2.16.0" },
     { name = "keyring", specifier = ">=25" },
     { name = "neo4j", marker = "extra == 'neo4j'", specifier = ">=6.4" },
+    { name = "pygments", specifier = ">=2.18" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "tomli-w", specifier = ">=1.0" },
 ]

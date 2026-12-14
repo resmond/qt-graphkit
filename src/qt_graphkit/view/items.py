@@ -2,13 +2,16 @@
 
 ``GraphkitNodeItem`` draws a node in one of the forms: **dot** (a small circle, no text),
 **name** (NodeGraphQt's own look), **name-type** and **card** (the name, then text lines the
-core made). ``style_pipe`` sets a connection's colour, line style and opacity so that they
-survive NodeGraphQt's hover and selection resets.
+core made). Connections are drawn by ``lines.GraphkitLine``.
+
+The item reads its colours from its live node (``graphkit_core.live``, D58) while it paints, and
+keeps none of its own. What decides its size or what Qt must know beforehand (form, lines,
+emphasis, shape, depth, scale, opacity) is handed to it when it changed.
 """
 
 from __future__ import annotations
 
-from graphkit_core.model import SHOW_AT_SCALE
+from graphkit_core.live import LiveNode
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
@@ -17,13 +20,6 @@ DOT = 18.0  # diameter of a node drawn as a dot
 LINE_PAD = 6.0
 EDGE_BAND = 12.0  # NodeGraphQt's band along a vertical node's top and bottom edges, and a gap
 _NodeItem = NodeGraphQt.qgraphics.node_base.NodeItem
-_Pipe = NodeGraphQt.constants.PipeEnum
-PIPE_STYLE = {
-    "solid": _Pipe.DRAW_TYPE_DEFAULT.value,
-    "dashed": _Pipe.DRAW_TYPE_DASHED.value,
-    "dotted": _Pipe.DRAW_TYPE_DOTTED.value,
-}
-PIPE_COLOR = tuple(_Pipe.COLOR.value)
 VERTICAL = NodeGraphQt.constants.LayoutDirectionEnum.VERTICAL.value
 HORIZONTAL = NodeGraphQt.constants.LayoutDirectionEnum.HORIZONTAL.value
 # a node type's fixed port sides (style "port_sides", D37) -> NodeGraphQt's direction
@@ -54,8 +50,41 @@ def desaturated(color: tuple, amount: float) -> tuple[int, int, int, int]:
     return c.red(), c.green(), c.blue(), c.alpha()
 
 
+def _from_look(channel: str) -> property:
+    """A colour read from the live node's look. NodeGraphQt's own (what it wrote when it made
+    the item) shows where the look says nothing."""
+
+    def read(item: GraphkitNodeItem) -> tuple[int, int, int, int]:
+        own = item._properties[channel]
+        look = item.live.look if item.live is not None else None
+        if look is None:
+            return own
+        value = getattr(look, channel)
+        return desaturated(rgba(value) if value else own, look.desaturate)
+
+    def write(item: GraphkitNodeItem, color) -> None:
+        item._properties[channel] = tuple(color)
+
+    return property(read, write)
+
+
 class GraphkitNodeItem(_NodeItem):
     """NodeGraphQt's node item, with the model's tooltip and the perspective's forms."""
+
+    live: LiveNode | None = None
+    _seen: tuple | None = None  # the colours it was last told to paint
+    color = _from_look("color")
+    border_color = _from_look("border_color")
+    text_color = _from_look("text_color")
+
+    def look_changed(self) -> None:
+        """Paint again if the live node's colours are others than before (Qt asks for a paint
+        only when told to)."""
+        colors = (self.color, self.border_color, self.text_color)
+        if colors != self._seen:
+            self._seen = colors
+            self._set_text_color(colors[2])  # the name and port labels are Qt's text items
+            self.update()
 
     graphkit_tooltip: str = ""
     graphkit_form: str = "name"
@@ -433,112 +462,3 @@ class GraphkitNodeItem(_NodeItem):
             painter.drawText(QtCore.QPointF(LINE_PAD, y + fm.ascent()), line)
             y += fm.height()
         painter.restore()
-
-
-def style_pipe(pipe, color: str | None, style: str, opacity: float) -> None:
-    """Colour, line style and opacity of one drawn connection; kept through hover resets
-    (NodeGraphQt's ``reset()`` restores ``pipe.color`` and ``pipe.style``)."""
-    pipe.color = rgba(color) if color else PIPE_COLOR
-    pipe.style = PIPE_STYLE.get(style, PIPE_STYLE["solid"])
-    pipe.setOpacity(opacity)
-    if not (pipe.active() or pipe.highlighted()):
-        pipe.reset()
-
-
-def orient_pipe(pipe) -> None:
-    """Curve ``pipe`` to suit its ends: when both nodes put their ports on the same sides
-    (a type with fixed port sides, D37), the pipe leaves and enters on those sides;
-    otherwise it follows the view's direction (NodeGraphQt's pipes only know the view's)."""
-    base = type(pipe).viewer_layout_direction
-
-    def direction(self):
-        a, b = self.output_port, self.input_port
-        if a is not None and b is not None:
-            da, db = a.node.layout_direction, b.node.layout_direction
-            if da == db:
-                return da
-        return base(self)
-
-    pipe.viewer_layout_direction = direction.__get__(pipe)
-    if pipe.input_port is not None and pipe.output_port is not None:
-        pipe.draw_path(pipe.input_port, pipe.output_port)
-
-
-class PipeText(QtWidgets.QGraphicsItem):
-    """An edge's label at the middle of its pipe (D37), at the same size on screen whatever
-    the zoom. Off by default: drawn when the pipe is hovered or selected, when the view is
-    zoomed in to ``SHOW_AT_SCALE`` or more, or always (``always``: a count, a walk step)."""
-
-    PAD = 3.0
-
-    def __init__(self, pipe, text: str, always: bool) -> None:
-        super().__init__(pipe)
-        self.setFlag(QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations)
-        self.setAcceptedMouseButtons(QtCore.Qt.MouseButton.NoButton)
-        self.setZValue(2)
-        self.pipe = pipe
-        self.text, self.always = text, always
-        self._rect = QtCore.QRectF()
-        self.set_text(text, always)
-
-    def set_text(self, text: str, always: bool) -> None:
-        self.prepareGeometryChange()
-        self.text, self.always = text, always
-        fm = QtGui.QFontMetricsF(QtGui.QFont())
-        w, h = fm.horizontalAdvance(text) + 2 * self.PAD, fm.height() + self.PAD
-        self._rect = QtCore.QRectF(-w / 2, -h / 2, w, h)
-        self.update()
-
-    def place(self) -> None:
-        path = self.pipe.path()
-        if not path.isEmpty():
-            self.setPos(path.pointAtPercent(0.5))
-
-    def shown(self) -> bool:
-        if not self.text:
-            return False
-        if self.always or self.pipe.active() or self.pipe.highlighted():
-            return True
-        views = self.scene().views() if self.scene() is not None else []
-        return bool(views) and views[0].transform().m11() >= SHOW_AT_SCALE
-
-    def boundingRect(self) -> QtCore.QRectF:  # noqa: N802 - Qt's name
-        return self._rect
-
-    def paint(self, painter, option, widget=None) -> None:
-        if not self.shown():
-            return
-        painter.save()
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(QtGui.QColor(30, 30, 30, 190))
-        painter.drawRoundedRect(self._rect, 3, 3)
-        painter.setPen(QtGui.QColor(210, 210, 210))
-        painter.drawText(self._rect, QtCore.Qt.AlignmentFlag.AlignCenter, self.text)
-        painter.restore()
-
-
-def label_pipe(pipe, text: str, always: bool) -> None:
-    """Give ``pipe`` this label (D37), kept at its middle as it is redrawn and redrawn as it
-    is hovered, selected or let go."""
-    label = getattr(pipe, "graphkit_label", None)
-    if label is not None:
-        label.set_text(text, always)
-        label.place()
-        return
-    label = pipe.graphkit_label = PipeText(pipe, text, always)
-    cls = type(pipe)
-
-    def after(name: str, then) -> None:
-        method = getattr(cls, name)
-
-        def wrapped(self, *args, **kwargs):
-            out = method(self, *args, **kwargs)
-            then()
-            return out
-
-        setattr(pipe, name, wrapped.__get__(pipe))
-
-    after("draw_path", label.place)
-    for name in ("activate", "highlight", "reset"):
-        after(name, label.update)
-    label.place()

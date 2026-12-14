@@ -42,6 +42,7 @@ from graphkit_core.sources import (
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
+from qt_graphkit.widgets.guide import png_bytes
 from qt_graphkit.widgets.overlays import (
     MARGIN,
     ActionRing,
@@ -49,8 +50,10 @@ from qt_graphkit.widgets.overlays import (
     ButtonRow,
     FloatingCard,
     MessageBubble,
+    _port,
 )
 from qt_graphkit.widgets.property_panel import PropertyPanel
+from qt_graphkit.widgets.stage import Ground
 
 GLIDE_MS = 180  # opacity and scale glide when the focus moves (perspectives, D25)
 
@@ -95,6 +98,8 @@ class GraphWidget(QtWidgets.QWidget):
     properties_mode_changed = Signal(str)  # "docked" or "floating", after the person switches
     action_chosen = Signal(str, str)  # node id, action name: a button around a node (D30)
 
+    needed = Signal()  # something is about to be shown in the graph: it must be on stage (D47)
+
     def __init__(
         self,
         source: GraphSource | None = None,
@@ -118,6 +123,7 @@ class GraphWidget(QtWidgets.QWidget):
         # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
         self.status = MessageBubble(view, "no source", host=self)
         self.properties_mode = "docked"
+        self._held = False
         # buttons down the top right edge that show a host's panels (D28)
         self.panel_buttons = ButtonColumn(view, host=self)
         # choices along the bottom edge that a host offers (a journey's guesses; D29)
@@ -125,12 +131,15 @@ class GraphWidget(QtWidgets.QWidget):
         # after each change the view moves to fit what is shown, clear of the button row
         self.sync.auto_fit = True
         self.sync.fit_bottom = self.choices.reserved
+        self.sync.fit_sides = self.card_sides  # and clear of a tall panel over a side
         # actions around the selected node, from a host's provider (D30)
         self.actions = ActionRing(view, host=self)
         self.actions.locate = self.node_rect
         self.actions.chosen.connect(self.action_chosen)
         self.action_provider: Callable[[str], list[tuple[str, str, str, bool]]] | None = None
         self.cards: list[FloatingCard] = []
+        self.aside = False  # the graph is off stage
+        self._view_was: tuple[float, QtCore.QPointF] | None = None  # when it left
         self.properties_card = self.add_card("Properties")
         self.properties_card.dock_requested.connect(lambda: self.set_properties_mode("docked"))
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="graphkit-query")
@@ -178,6 +187,10 @@ class GraphWidget(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split, 1)
+        self.ground = Ground(self, split)
+        # what leaves with the graph and comes back with it; a host adds its own
+        self.own = [self.status, self.choices, self.panel_buttons, self.properties_card]
+        self.graph.subscribe(lambda _change: setattr(self, "_view_was", None))
         self.graph.subscribe(lambda _change: self.status.dismiss())  # the view changed
         self.set_properties_mode(properties_mode)
 
@@ -226,11 +239,13 @@ class GraphWidget(QtWidgets.QWidget):
     # ---- actions -----------------------------------------------------------------------
     def load(self, seeds: Iterable[str] = (), **kwargs) -> Subgraph:
         """Show a query's result (see Explorer.load for the keyword arguments)."""
+        self._need_stage()
         sub = self._need_explorer().load(seeds, **kwargs)
         self._after_load(sub)
         return sub
 
     def expand(self, node_id: str, **kwargs) -> Expansion:
+        self._need_stage()
         exp = self._need_explorer().expand(node_id, **kwargs)
         self._after_expand(exp)
         return exp
@@ -242,6 +257,7 @@ class GraphWidget(QtWidgets.QWidget):
 
     def load_async(self, seeds: Iterable[str] = (), **kwargs) -> bool:
         """As ``load``, off the GUI thread; ``loaded`` fires when shown. False if busy."""
+        self._need_stage()
         ex = self._need_explorer()
         replace = kwargs.get("replace", True)
         q = ex.load_query(seeds, **kwargs)
@@ -253,6 +269,7 @@ class GraphWidget(QtWidgets.QWidget):
 
     def expand_async(self, node_id: str, **kwargs) -> bool:
         """As ``expand``, off the GUI thread; ``expanded`` fires when shown. False if busy."""
+        self._need_stage()
         ex = self._need_explorer()
         q = ex.expand_query(node_id, **kwargs)
         if q is None:  # nothing more: no need for the worker
@@ -359,6 +376,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.expanded.emit(exp)
 
     def hide(self, node_ids: Iterable[str]) -> None:
+        self._need_stage()
         self._need_explorer().hide(node_ids)
         self.status.setText(shown_text(len(self.graph)))
 
@@ -366,13 +384,65 @@ class GraphWidget(QtWidgets.QWidget):
         self.hide(self.selected_ids())
 
     def select(self, node_ids: Iterable[str], replace: bool = True) -> None:
+        if self.aside:
+            self.needed.emit()
         self.sync.select(node_ids, replace)
 
     def selected_ids(self) -> list[str]:
         return self.sync.selected_ids()
 
     def layout_graph(self) -> None:
+        self._need_stage()
         self.sync.layout()
+
+    # ---- off stage and back (D47) -------------------------------------------------------
+    def _need_stage(self) -> None:
+        if self.aside:
+            self.needed.emit()
+        self._view_was = None  # what comes now decides what is in view
+
+    def set_aside(self, on: bool) -> None:
+        """Off stage: the graph and everything in ``own`` leave the view, a plain ground stands in
+        their place. Nothing is cleared, and it comes back as it was: places, zoom, selection."""
+        if on == self.aside:
+            return
+        self.aside = on
+        view = self.sync.node_graph.viewer()
+        if on:
+            middle = view.mapToScene(view.viewport().rect()).boundingRect().center()
+            self._view_was = view.transform().m11(), middle
+            view.clearFocus()
+            self.ground.setGeometry(self.splitter.geometry())
+        for part in (*self.own, self.actions):
+            part.set_aside(on)
+        self._fit_card()
+        self.ground.setVisible(on)
+        if on:
+            self.ground.raise_()
+            for card in self.cards:
+                card.raise_()
+            return
+        self.layout().activate()
+        self._view_again()
+        QtCore.QTimer.singleShot(0, self, self._view_again)  # its size may settle only now
+
+    def _view_again(self) -> None:
+        if self._view_was is None or self.aside:
+            return
+        scale, middle = self._view_was
+        view = self.sync.node_graph.viewer()
+        port = view.viewport().rect().adjusted(2, 2, -2, -2)  # fitInView leaves that free
+        wide, high = port.width() / scale, port.height() / scale
+        x, y = middle.x() - wide / 2, middle.y() - high / 2
+        for _ in range(2):  # the second time by what whole pixels made of the first
+            view.set_scene_rect([x, y, wide, high])
+            got = view.mapToScene(view.viewport().rect()).boundingRect().center()
+            x, y = x + middle.x() - got.x(), y + middle.y() - got.y()
+
+    def off_stage(self, widget: QtWidgets.QWidget) -> bool:
+        """Whether ``widget`` is the graph, or something that left with it."""
+        mine = [self.splitter, *self.own]
+        return self.aside and any(w is widget or w.isAncestorOf(widget) for w in mine)
 
     # ---- perspectives (D25) ------------------------------------------------------------
     def set_perspective(
@@ -381,6 +451,7 @@ class GraphWidget(QtWidgets.QWidget):
         """Show what ``perspective`` selects (its named query or its lenses' members, if it
         has a selection; synchronous; not with ``fetch=False``) and draw it; None goes back to
         the types' styles. ``params`` fill its placeholders."""
+        self._need_stage()
         bound = perspective.bind(**params) if perspective is not None else None
         self.status.dismiss()  # the view changes
         sel = bound.selection if bound is not None else None
@@ -409,13 +480,18 @@ class GraphWidget(QtWidgets.QWidget):
             self.properties_box.hide()
         else:
             self._box_layout.addWidget(self.properties, 1)
-            self.properties_box.show()
             self.properties_card.hide()
         changed = mode != self.properties_mode
         self.properties_mode = mode
         self._fit_card()
         if changed:
             self.properties_mode_changed.emit(mode)
+
+    def hold_properties(self, on: bool) -> None:
+        """Keep the property panel away while something else needs its room (code, a change);
+        afterwards it is as the selection and the mode say."""
+        self._held = on
+        self._fit_card()
 
     def add_card(self, title: str, **options) -> FloatingCard:
         """A card over the view (``FloatingCard`` options: anchor, size, dock_icon, dock_tip,
@@ -465,6 +541,21 @@ class GraphWidget(QtWidgets.QWidget):
         view = self.sync.node_graph.viewer()
         return view.mapFromScene(item.sceneBoundingRect()).boundingRect()
 
+    def card_sides(self) -> tuple[int, int]:
+        """The width that tall cards cover at the view's left and right edge, so that what is
+        fitted stays beside them; nothing when they would leave it under a quarter of the view."""
+        port = _port(self.status, self.sync.node_graph.viewer())
+        left = right = 0
+        for card in self.cards:
+            box = card.geometry().intersected(port)
+            if not card.isVisible() or box.height() < port.height() / 2:
+                continue
+            if box.left() - port.left() <= port.right() - box.right():
+                left = max(left, box.right() + 1 - port.left())
+            else:
+                right = max(right, port.right() + 1 - box.left())
+        return (left, right) if left + right <= port.width() * 3 / 4 else (0, 0)
+
     def _card_insets(self) -> None:
         column = self.panel_buttons
         right = column.sizeHint().width() + MARGIN if column.buttons else 0
@@ -477,9 +568,11 @@ class GraphWidget(QtWidgets.QWidget):
 
     def _fit_card(self) -> None:
         card = self.properties_card
+        held = self._held or self.aside
+        self.properties_box.setVisible(self.properties_mode == "docked" and not held)
         if self.properties_mode != "floating":
             return
-        if self.properties.node is None:
+        if self.properties.node is None or self._held:
             card.hide()
             return
         table = self.properties
@@ -517,6 +610,7 @@ class GraphWidget(QtWidgets.QWidget):
 
     def frame(self, node_ids: Iterable[str] = ()) -> None:
         """Fit these nodes in the view (none given: everything shown, as ``fit_all``)."""
+        self._need_stage()
         if any(i in self.graph for i in node_ids):
             self.sync.frame(node_ids)
         else:
@@ -525,10 +619,12 @@ class GraphWidget(QtWidgets.QWidget):
     def fit_all(self) -> bool:
         """Zoom and pan so that everything shown fills the view, a small margin from its
         edges and clear of the button row along the bottom; False when nothing is shown."""
+        self._need_stage()
         return self.sync.fit_all()
 
     def set_camera(self, camera: Camera) -> bool:
         """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""
+        self._need_stage()
         return self.sync.set_camera(camera)
 
     def viewpoint(self, name: str) -> bool:
@@ -554,6 +650,7 @@ class GraphWidget(QtWidgets.QWidget):
     def show_text(self, node_ids: Iterable[str], inside: bool | None = None) -> dict[str, str]:
         """Show the text of each node that has some, in a viewer beside it or (``inside``)
         in the node itself (None: ``text_inside``); returns why not for the rest."""
+        self._need_stage()
         if inside is None:
             inside = self.text_inside
         refused = {}
@@ -583,18 +680,7 @@ class GraphWidget(QtWidgets.QWidget):
     def screenshot(self, max_side: int = 1280) -> bytes:
         """The graph view as the user sees it, as PNG bytes, scaled so its longer side is at
         most ``max_side`` pixels (for a model that looks at the view)."""
-        image = self.sync.node_graph.viewer().viewport().grab().toImage()
-        if max(image.width(), image.height()) > max_side:
-            image = image.scaled(
-                max_side,
-                max_side,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        buf = QtCore.QBuffer()
-        buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
-        image.save(buf, "PNG")
-        return bytes(buf.data())
+        return png_bytes(self.sync.node_graph.viewer().viewport().grab().toImage(), max_side)
 
     def _reread_texts(self, change) -> None:
         shown = set(self.sync.texts_shown())

@@ -15,7 +15,8 @@ does not reach them, and they are drawn in the application's colours.
   inside the view when the view is resized. ``set_opacity`` below 1 lets the graph show through.
   Other panels use it too: ``anchor`` names the corner it keeps to, ``size`` its first size as
   fractions of the view, ``add_controls`` puts the panel's own controls in its title row, and
-  ``closable`` adds a close button (``closed``).
+  ``closable`` adds a close button (``closed``). ``grant`` gives it another place for a while
+  (``room``), and its own again afterwards; ``by_hand`` says that the person placed it.
 - ``ButtonColumn``: medium buttons down the view's top right edge, each on its own (not a
   toolbar), that show and hide panels; a host greys out one that cannot be used now.
 - ``ButtonRow``: text buttons along the bottom edge, centred, one of them checked: choices a
@@ -31,15 +32,62 @@ from collections.abc import Callable
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
+CAPTURE = "capture"  # the capture window's object name
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
 MESSAGE_WIDTH = 0.6  # of the view's width, at most
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
-def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QAbstractScrollArea) -> QtCore.QRect:
-    """The view's viewport, in the overlay's parent's coordinates."""
-    vp = view.viewport()
+def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
+    """Where panels over a window may stand: a main window's menu bar, the line of stages below
+    it and the status bar stay uncovered; all of any other widget."""
+    rect = window.rect()
+    if isinstance(window, QtWidgets.QMainWindow):
+        tops = [window.menuWidget()]
+        tops += [b for b in window.findChildren(QtWidgets.QToolBar) if window is b.parentWidget()]
+        for w in tops:
+            if w is not None and w.isVisibleTo(window) and w.width() >= w.height():
+                rect.setTop(max(rect.top(), w.geometry().bottom() + 1))
+        find = Qt.FindChildOption.FindDirectChildrenOnly
+        for bar in window.findChildren(QtWidgets.QStatusBar, "", find):
+            if bar.isVisibleTo(window) and bar.y() > rect.top():
+                rect.setBottom(min(rect.bottom(), bar.y() - 1))
+    return rect
+
+
+def room_above(window: QtWidgets.QWidget) -> QtCore.QRect:
+    """``window_room`` without the strip of the capture window, while that is there (D51)."""
+    rect = window_room(window)
+    bar = window.findChild(QtWidgets.QFrame, CAPTURE, Qt.FindChildOption.FindDirectChildrenOnly)
+    if bar is not None and bar.isVisible():
+        rect.setBottom(min(rect.bottom(), bar.y() - 1))
+    return rect
+
+
+class Aside:
+    """For what belongs to the graph: away while the graph is off stage (D47), and afterwards as
+    it would be if the graph had been there all the time."""
+
+    _aside = False
+    _wanted = False
+
+    def setVisible(self, on: bool) -> None:  # noqa: N802 - Qt's name
+        self._wanted = bool(on)
+        super().setVisible(self._wanted and not self._aside)
+
+    def set_aside(self, on: bool) -> None:
+        if on != self._aside:
+            self._aside = on
+            super().setVisible(self._wanted and not on)
+
+
+def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QWidget) -> QtCore.QRect:
+    """The view's viewport (all of a view that has none; of a main window its
+    ``window_room``), in the overlay's parent's coordinates."""
+    if isinstance(view, QtWidgets.QMainWindow) and overlay.parentWidget() is view:
+        return window_room(view)
+    vp = view.viewport() if isinstance(view, QtWidgets.QAbstractScrollArea) else view
     parent = overlay.parentWidget()
     if parent is vp or parent is None:
         origin = QtCore.QPoint(0, 0)
@@ -50,7 +98,7 @@ def _port(overlay: QtWidgets.QWidget, view: QtWidgets.QAbstractScrollArea) -> Qt
     return QtCore.QRect(origin, vp.size())
 
 
-class MessageBubble(QtWidgets.QLabel):
+class MessageBubble(Aside, QtWidgets.QLabel):
     def __init__(
         self,
         view: QtWidgets.QAbstractScrollArea,
@@ -122,6 +170,7 @@ class _TitleBar(QtWidgets.QWidget):
         super().__init__(card)
         self.card = card
         self._grab: QtCore.QPoint | None = None
+        self._dragged = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
@@ -134,19 +183,26 @@ class _TitleBar(QtWidgets.QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._grab is not None:
+            self.card.keep_grant()
+            self._dragged = True
             self.card.move_to(event.globalPosition().toPoint() - self._grab, moved=True)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._grab = None
+        if self._dragged:
+            self._dragged = False
+            self.card.by_hand.emit()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
 
 ANCHORS = ("top-right", "top-left", "bottom-left", "bottom-right")
 
 
-class FloatingCard(QtWidgets.QFrame):
+class FloatingCard(Aside, QtWidgets.QFrame):
     dock_requested = Signal()
     closed = Signal()  # the close button (``closable``)
+    share_changed = Signal(float, float)  # the person resized it: its shares of the view
+    by_hand = Signal()  # the person moved or resized it, and let go
 
     def __init__(
         self,
@@ -205,7 +261,9 @@ class FloatingCard(QtWidgets.QFrame):
         grip_row = QtWidgets.QHBoxLayout()
         grip_row.setContentsMargins(0, 0, 0, 0)
         grip_row.addStretch(1)
-        grip_row.addWidget(QtWidgets.QSizeGrip(self))
+        self.grip = QtWidgets.QSizeGrip(self)
+        self.grip.installEventFilter(self)
+        grip_row.addWidget(self.grip)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(1, 1, 1, 1)
         layout.setSpacing(0)
@@ -213,8 +271,10 @@ class FloatingCard(QtWidgets.QFrame):
         layout.addLayout(self.body, 1)
         layout.addLayout(grip_row)
         self.moved = False  # the person moved it: it no longer keeps to its corner
-        self._sized = size is None  # the first size from ``size`` is set when first placed
+        self._sized = size is None  # else its size follows the view's until the person resizes it
         self.opacity = 1.0
+        self._granted: QtCore.QRect | None = None  # a place for a while, instead of its own
+        self._own = QtCore.QRect()  # where it was before that
         self.resize(320, 260)
         view.installEventFilter(self)
         self.hide()
@@ -243,9 +303,11 @@ class FloatingCard(QtWidgets.QFrame):
 
     def place(self, height: int | None = None) -> None:
         """In its corner (until moved), ``height`` tall if given, inside the view."""
+        if self._granted is not None:
+            self.setGeometry(self._granted)
+            return
         port = _port(self, self.view)
         if not self._sized and port.width() > 1:
-            self._sized = True
             w, h = self.size_share or (0, 0)
             self.resize(max(int(port.width() * w), 240), max(int(port.height() * h), 140))
         if height is not None:
@@ -262,6 +324,45 @@ class FloatingCard(QtWidgets.QFrame):
             self.move(x, y)
         self.move_to(self.pos())
 
+    def set_share(self, width: float, height: float) -> None:
+        """Its size, as shares of the view's, kept as the view is resized."""
+        self.size_share = (min(max(width, 0.1), 1.0), min(max(height, 0.1), 1.0))
+        self._sized = False
+        self.place()
+
+    def grant(self, rect: QtCore.QRect | None) -> None:
+        """Another place for a while, in the parent's coordinates; None: its own again."""
+        if rect is not None:
+            if self._granted is None:
+                self._own = self.geometry()
+            self._granted = QtCore.QRect(rect)
+            self.setGeometry(rect)
+            self.raise_()
+        elif self._granted is not None:
+            self._granted = None
+            self.setGeometry(self._own)
+            self.place()
+
+    def keep_grant(self) -> None:
+        """The person takes it from where it is now: that is its own place and size."""
+        if self._granted is not None:
+            self._granted = None
+            at, port = self.pos(), _port(self, self.view)
+            self.set_share(
+                self.width() / max(port.width(), 1), self.height() / max(port.height(), 1)
+            )
+            self.move_to(at)
+
+    def _resized(self) -> None:
+        """The person let go of the grip: that share of the view, from now on."""
+        self.keep_grant()
+        port = _port(self, self.view)
+        if port.width() > 1 and port.height() > 1:
+            share = (self.width() / port.width(), self.height() / port.height())
+            self.set_share(*share)
+            self.share_changed.emit(*self.size_share)
+            self.by_hand.emit()
+
     def move_to(self, pos: QtCore.QPoint, moved: bool = False) -> None:
         port = _port(self, self.view)
         x = min(max(pos.x(), port.left()), max(port.right() - self.width() + 1, port.left()))
@@ -271,13 +372,15 @@ class FloatingCard(QtWidgets.QFrame):
         self.moved = self.moved or moved
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if obj is self.grip and event.type() == QtCore.QEvent.Type.MouseButtonRelease:
+            QtCore.QTimer.singleShot(0, self, self._resized)
         if obj is self.view and event.type() in _VIEW_GEOMETRY:
             # the viewport takes its new size after the view's resize event: place again then
             QtCore.QTimer.singleShot(0, self, self.place)
         return False
 
 
-class ButtonColumn(QtWidgets.QWidget):
+class ButtonColumn(Aside, QtWidgets.QWidget):
     """Medium buttons down the view's top right edge, a small gap between them, each with a
     frame of its own. ``add`` makes one (checkable: checked while its panel shows)."""
 
@@ -346,7 +449,7 @@ class ButtonColumn(QtWidgets.QWidget):
         return False
 
 
-class ButtonRow(QtWidgets.QWidget):
+class ButtonRow(Aside, QtWidgets.QWidget):
     """Text buttons along the view's bottom edge, centred, a small gap between them; at most
     one is checked. ``set_choices`` replaces them; ``chosen`` says which was pressed."""
 
@@ -463,6 +566,7 @@ class ActionRing(QtCore.QObject):
         )
         self.opacity = 0.0
         self.target = 0.0
+        self.aside = False  # the graph is off stage
         self.resting = False  # after a choice: hidden until the cursor leaves and returns
         self._anim = QtCore.QVariantAnimation(self)
         self._anim.valueChanged.connect(lambda v: self._set_opacity(float(v)))
@@ -516,6 +620,13 @@ class ActionRing(QtCore.QObject):
         self._anim.stop()
         self._drop_buttons()
         self.node_id, self.opacity, self.target, self.resting = None, 0.0, 0.0, False
+
+    def set_aside(self, on: bool) -> None:
+        self.aside = on
+        if on:
+            self._anim.stop()
+            self.target = 0.0
+            self._set_opacity(0.0)
 
     def _drop_buttons(self) -> None:
         for b in self.buttons:
@@ -603,7 +714,7 @@ class ActionRing(QtCore.QObject):
         if node is None:
             self._fade(0.0)
             return
-        near = self.near(self.cursor(), node)
+        near = not self.aside and self.near(self.cursor(), node)
         if not near:
             self.resting = False  # it left: the next return brings the buttons back
         self._fade(1.0 if near and not self.resting else 0.0)

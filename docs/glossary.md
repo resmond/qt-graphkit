@@ -102,6 +102,43 @@ When a new term is agreed, add it here.
 | **mapping** | The file that says how a source's records become nodes and edges. | | D13 |
 | **node text** | Read-only text belonging to a node (a function's source at the graph's revision, a node's configuration lines, a property table), shown as Markdown. | | plan, text viewers |
 | **text viewer** | Where node text is shown: a node of its own beside its owner, or inside the owner. | editor, preview | plan, text viewers |
+| **rendered page** | HTML made from data by a script and a template, shown in a page widget; what each kind of widget can do is in `rendered-pages.md`. Markdown is a text format, not this. | Markdown (for this) | rendered-pages.md |
+| **exhibit** | Something shown so that a person and an agent can look at it, point at it and comment on it, never changing it. Working name. | viewer (for this) | D41, exhibits.md |
+| **evidence window** | The floating window an exhibit is shown in during a review. | code window | D41, exhibits.md |
+| **desk** | The exhibits open now, with their numbers, shades and comments; windows draw it and an agent's tools work on it. | session, manager | D41 |
+| **origin line** | The line that says where an exhibit came from: file, lines, revision, and how the graph's revision compares. | status line | D41 |
+| **shade** | A colour behind a place, for a role: evidence, doubt or focus. | highlight (a lens's) | D41 |
+| **detached** | Of a comment: the text it is about is not found any more, so it has no line. | orphaned, stale | D41 |
+| **other opinion** | Another collection of the same job, one a model, compared with the claim. Agreement is not proof. | vote, second judge | D41 |
+| **place** | An address in an exhibit: lines, a word, a cell, a rectangle, an element. | location, anchor (for this) | D41, exhibits.md |
+| **comment** | A saved note on a place, kept apart from the thing. Not a mark (temporary) and not a verdict (a decision). | annotation | D41, exhibits.md |
+| **claim** | One checkable statement; an answer may hold several. | assertion | D41, exhibits.md |
+| **doubt** | A stated reason why a claim may be wrong, and who or what raised it. | uncertainty score | D41, exhibits.md |
+| **rule** (of a claim) | The instructions the model was given, which its claim is judged by. Shown only when the text's hash matches the record. | prompt (on the page), guideline | D44 |
+| **similar claim** | A claim of the same collection on the same kind of function with the same kind of answer, by stated facts. Not the same case. | duplicate, related | D44 |
+| **guided review** | Claim, evidence, doubt, then the person's verdict, shown in steps. | | D41, D45, D50 |
+| **subject** | What a review is about: a proposed change or a finding. Provisional. | item | D45 |
+| **proposed change** | A subject: two commits and the reasons for going from one to the other. The question is whether it should be made. Provisional. | patch, pull request (for this) | D45 |
+| **finding** | A subject: something stated about what is there (a claim about a function). The question is whether it is right. Provisional. | result | D45 |
+| **change first**, **reasons first** | The two orders of a review's steps: Change, Reason, Evidence, Doubt, Verdict; or Reason, Evidence, Change, Doubt, Verdict. Provisional. | | D45 |
+| **claim first**, **evidence first** | The same for a finding: Claim, Evidence, Doubt, Verdict; or Evidence, Claim, Doubt, Verdict. Provisional. | | D50 |
+| **kind** (of a review) | What makes a review one of a proposed change or of a finding, as data: the question, the orders, the verdicts. Provisional. | type | D50 |
+| **play-pen** | A copy of the app for trying things out: it says so, and so does all it writes. | sandbox | D45 |
+| **title line** | The one line a folded list leaves: what it is, what is picked, and what must not be hidden. | header | D46 |
+| **stage** | What the window is about now: the graph, a proposed change, a member's code. One at a time; the others are out of view, as they were. Provisional. | page, mode, scene | D47 |
+| **path** | The stages opened one after the other, with the present one. Not the *trail*: it holds no operations and nothing in it is undone. Provisional. | history, trail (for this) | D47 |
+| **line of stages** | The path drawn at the top of the window, to go back and forward. Provisional. | breadcrumbs (in documents) | D47 |
+| **off stage** | Of a target: it belongs to a stage that is not in view; pointing at it returns there. | hidden | D47 |
+| **resting**, **near**, **presented** | The states of a panel that is not hidden: small with what matters; all of it because the person is at it; all of it because a guide points at it. Provisional. | collapsed, expanded (nodes) | D48 |
+| **traits** | Data that say what changes a panel's state: what wakes it, how it opens, when it recedes, what holds it, what it always shows. Provisional. | settings | D48 |
+| **tool**, **workspace**, **reference**, **signal** (of a panel) | Kinds of panels, each with default traits. Provisional. | | D48 |
+| **sequence** | Something that goes step by step: a start, steps, an end, one cursor. Provisional. | workflow, timeline | D49 (proposed) |
+| **sequence strip** | A sequence drawn as a line, with Start, Previous, Next and End. Not the *trace strip* (D35). Provisional. | progress bar, timeline, stepper | D49 (proposed) |
+| **key step** | A step worth finding again at a glance, drawn larger. Provisional. | milestone, marker | D49 (proposed) |
+| **cursor** (of a sequence) | Where one is in it. There is one, in the core, however many windows show it. Provisional. | position, playhead | D49 (proposed) |
+| **lane** | A row of a sequence strip: who acts. Provisional. | track, swimlane | D49 (proposed) |
+| **presenter's window** | A private window for the second screen: the steps, the words, what comes next. Provisional. | speaker view, second screen | D49 (proposed) |
+| **stand-in** | What plays the person in a script's test, in a play-pen only. Provisional. | robot, user | D49 (proposed) |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |
@@ -109,7 +146,39 @@ When a new term is agreed, add it here.
 | **tuning** | One change to the app's state made in a backstage window, checked by the core and logged in the trail. | tweak | D32 |
 | **tuning set** | A named, saved collection of tunings. | preset | D32 |
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
+| **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
+| **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
+| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. | popup, tooltip | D39 |
+| **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
+| **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
+| **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |
+| **Speaking** | The app reads an agent's callouts aloud. From the app's side, as are the next two. | TTS, reading mode | D40 |
+| **Listening** | The app hears the person. Chosen is not hearing: what it does now is its activity. | recording, voice input | D40 |
+| **capture window** | The line low in the window where what the person said waits for Go. Provisional. | dictation box, input box | D51 |
+| **settled** (of a word heard) | It does not change any more by itself: two looks at the sound agree, or its stretch has ended. Provisional. | final, committed | D51 |
+| **stretch** | What is said between two pauses. Provisional. | utterance, segment | D51 |
+| **trigger word** | A word that does something when it is said by itself, between two pauses or as a last sentence of its own: it sends the line. Provisional. | wake word (that starts the listening), command | D52 |
+| **spoken answer** | A callout's button said instead of pressed: yes, no, a choice, next, more. Never a verdict. Provisional. | voice command, trigger word (that sends the line) | D54 |
+| **Selecting** | The person's plain clicks mark things instead of working them. | pick mode; selection (a node's) | D40 |
+| **off, on, once** | The choices for each of the three. **Once**: one callout, one remark or one click, then off. | single, one-shot | D40 |
+| **activity** | What Speaking or Listening is doing now: idle, talking, hearing or working. Apart from the choice. | state, status | D40 |
+| **spoken text** | What is said for a callout when it differs from the text shown. | caption, transcript | D40 |
+| **summary**, **rest** | The two tiers of what is said for a callout: one sentence that is enough by itself, and what goes on from it when the person asks for more. | tldr, part two | D42 |
+| **cue** | Words of what is spoken, tied to nodes of the graph: when the voice comes to them, the nodes light up. Provisional. | highlight (the person's and the lenses'), animation | D53 |
+| **pace** | How fast every voice speaks: 1 is its own speed. Applied when playing, so it never makes a new recording. | rate, speed (in the app) | D42 |
+| **recording** | A sound file a voice made of one spoken text, kept to be played again. | clip, cache entry | D42 |
+| **remote voice** | A voice that the text leaves this computer (or network) for. It is given only text written to be spoken. | cloud voice | D42 |
+| **form** (of a panel) | One way a panel can show itself: full, part, map, strip or hidden. | state, mode | D43 |
+| **bid** | What a panel asks for in one form: the least size that works, the size it would like, how useful it is. | claim (that is under review) | D43 |
+| **grant** | The place and size a panel gets for a while, instead of its own. | allocation | D43 |
+| **interest** | How much a panel matters now: most for the focus, less for what is tied to it. | priority, weight | D43 |
+| **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
+| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. Provisional; how it and the *help script* join is open. | macro, walkthrough, tour | D49 (proposed) |
+| **advance** | How a walkthrough goes from step to step: the person's choice, *step by step* or *continuous*. | pace (that is the voice's), mode | D59 |
+| **step by step** | An advance: every step waits for Next. | milestones | D59 |
+| **continuous** | An advance: a step that only tells something goes on by itself; what needs the person still waits. | autoplay | D59 |
+| **Pause**, **Carry on** | The one control of a walkthrough that runs, and the way on from it, at the sentence that was being said. | resume, hold | D39, D59 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |
 | **chop** | The points on some code-path between two points: reachable forward from the first and backward from the second (Jackson and Reps). Planned. | | cadcam-kg roadmap 24 |

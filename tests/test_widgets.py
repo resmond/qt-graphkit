@@ -167,6 +167,16 @@ def test_result_after_a_source_switch_is_dropped(qtbot):
 # ---- editing -----------------------------------------------------------------------------
 
 
+def test_long_values_are_cut_unless_they_can_be_edited(qapp):
+    long = "x" * 500
+    p = PropertyPanel()
+    p.set_can_edit(lambda node, prop: prop == "note")
+    p.show_node(Node("n", "Function", "n", {"doc": long, "note": long}))
+    shown = dict(p.rows())
+    assert shown["doc"] == "x" * 200 + "..."
+    assert shown["note"] == long  # an edit writes back the whole value
+
+
 @pytest.mark.parametrize(
     "old,text,new",
     [(True, "no", False), (1, " 42 ", 42), (1.0, "2.5", 2.5), ("a", " b ", " b ")],
@@ -537,3 +547,42 @@ def test_few_nodes_with_room_show_their_properties(widget, qtbot):
     widget.sync.detail = Detail(max_nodes=1)  # now too many for the policy: names again
     widget.sync.layout()
     assert not widget.sync._rolled_out and hub.graphkit_lines == ()
+
+
+def test_what_is_fitted_stays_beside_a_tall_card(qtbot):
+    w = GraphWidget()
+    qtbot.addWidget(w)
+    w.resize(1200, 800)
+    card = w.add_card("Panel", anchor="top-left", size=(0.3, 0.8), closable=True)
+    w.show()
+    qtbot.waitExposed(w)
+    for i in range(6):
+        w.graph.add_node(Node(f"n{i}", "Part", f"node {i}"))
+    assert w.card_sides() == (0, 0)
+    card.show()
+    card.place()
+    left, right = w.card_sides()
+    assert left > 300 and right == 0
+    for frame in (w.fit_all, lambda: w.frame(["n0"])):
+        frame()
+        assert w.node_rect("n0").left() >= left
+    card.resize(1000, 700)
+    assert w.card_sides() == (0, 0)  # too little would be left: the card covers some
+
+
+@pytest.mark.parametrize("mode", ["docked", "floating"])
+def test_the_property_panel_is_held_back_and_comes_again(widget, qtbot, mode):
+    widget.resize(900, 600)
+    widget.show()
+    widget.set_properties_mode(mode)
+    widget.load(["hub"], depth=0)
+    widget.select(["hub"])
+    part = widget.properties_box if mode == "docked" else widget.properties_card
+    assert part.isVisible()
+    widget.hold_properties(True)
+    assert not part.isVisible()
+    widget.select([])
+    widget.select(["hub"])
+    assert not part.isVisible()  # a selection does not bring it while something needs the room
+    widget.hold_properties(False)
+    assert part.isVisible()

@@ -5,6 +5,9 @@ Values are read-only unless the source accepts edits to that property
 the value had (bool, int, float, str; lists stay read-only) and offered as ``edit_requested``;
 the widget writes it back and redisplays the node, so a refused edit shows the old value again.
 
+Long values are shown cut (``graphkit_core.model.brief``), except in a cell that can be edited:
+what is edited there is what is written back, so it is the whole value.
+
 Overlay values (D26: a results collection's answers, named by job) follow the node's own, in
 italics and never editable: they are not the node's facts. A job's values judged at another
 revision than the graph's (``<job>.stale``) are greyed.
@@ -15,9 +18,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from graphkit_core.model import Node
+from graphkit_core.model import Node, brief
 
-from qt_graphkit._qt import Qt, QtGui, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 FIXED = ("id", "type", "label")
 EDITABLE_TYPES = (bool, int, float, str)
@@ -78,7 +81,10 @@ class PropertyPanel(QtWidgets.QTableWidget):
         overlay: Mapping[str, Any] = {}
         if node is not None:
             rows = [("id", node.id), ("type", node.type), ("label", node.label)]
-            rows += [(k, str(v)) for k, v in sorted(node.properties.items())]
+            rows += [
+                (k, str(v if self.editable(k) else brief(v)))
+                for k, v in sorted(node.properties.items())
+            ]
             overlay = self.overlay_of(node.id)
         own = len(rows)
         rows += [(k, str(v)) for k, v in overlay.items()]
@@ -93,7 +99,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
                 if r >= own:  # an overlay value
                     job = key.split(".", 1)[0]
                     for item in (name, cell):
-                        font = item.font()
+                        font = self._item_font()
                         font.setItalic(True)
                         item.setFont(font)
                         item.setToolTip(
@@ -104,7 +110,7 @@ class PropertyPanel(QtWidgets.QTableWidget):
                             item.setForeground(QtGui.QBrush(QtGui.QColor("#888")))
                     cell.setFlags(cell.flags() & ~_EDITABLE)
                 elif self.editable(key):
-                    font = cell.font()
+                    font = self._item_font()
                     font.setUnderline(True)  # a hint that it can be edited
                     cell.setFont(font)
                     cell.setToolTip("double-click to edit (written back to the source)")
@@ -115,6 +121,18 @@ class PropertyPanel(QtWidgets.QTableWidget):
         finally:
             self._filling = False
         self.resizeColumnToContents(0)
+
+    def _item_font(self) -> QtGui.QFont:
+        return QtGui.QFont(self.font())  # an item's own font would be the application's size
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.FontChange:  # rows as tall as the text needs
+            height = self.fontMetrics().height() + 8
+            self.verticalHeader().setMinimumSectionSize(1)
+            self.verticalHeader().setDefaultSectionSize(height)
+            if hasattr(self, "node"):
+                self.show_node(self.node)
 
     def rows(self) -> list[tuple[str, str]]:
         return [(self.item(r, 0).text(), self.item(r, 1).text()) for r in range(self.rowCount())]

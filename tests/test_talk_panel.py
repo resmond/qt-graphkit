@@ -1,0 +1,432 @@
+"""The talk panel, and Selecting: through the window's real events. The voice is a fake."""
+
+import pytest
+from graphkit_core.guide import DRIVING, GuideError
+from graphkit_core.talk import (
+    ALL,
+    CHOICES,
+    LISTENING,
+    OFF,
+    ON,
+    ONCE,
+    ROWS,
+    SELECTING,
+    SPEAKING,
+    SUMMARY,
+    Preferences,
+    read_voices,
+)
+from PySide6.QtTest import QTest
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets import GraphWidget, GuideDisplay
+from qt_graphkit.widgets.marks import COLOUR
+
+NONE = Qt.KeyboardModifier.NoModifier
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+HELD = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+
+
+class FakeVoice:
+    name, settings = "fake", {}
+
+    def __init__(self):
+        self.why, self.said, self.stops = "", [], 0
+
+    def available(self):
+        return self.why
+
+    def speak(self, text, done):
+        self.said.append(text)
+        self.done = done
+
+    def stop(self):
+        self.stops += 1
+
+
+class Window(QtWidgets.QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.pressed = []
+        body = QtWidgets.QWidget()
+        box = QtWidgets.QVBoxLayout(body)
+        self.button = QtWidgets.QPushButton("Accept")
+        self.button.clicked.connect(lambda: self.pressed.append(1))
+        self.rows = QtWidgets.QListWidget()
+        self.rows.addItems(["first", "second", "third"])
+        self.empty = QtWidgets.QWidget()
+        for w in (self.button, self.rows, self.empty):
+            box.addWidget(w)
+        self.setCentralWidget(body)
+        self.resize(1100, 800)
+
+
+@pytest.fixture
+def window(qtbot):
+    w = Window()
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    w.display = GuideDisplay(w)
+    w.display.glide_ms = 0
+    w.display.add("accept", "Accept", w.button)
+    w.talk = w.display.guide.talk
+    w.talk.voice = FakeVoice()
+    w.panel = w.display.talk_panel
+    w.panel.refresh()
+    w.panel.show()
+    QtWidgets.QApplication.processEvents()
+    yield w
+    w.talk.choose(SELECTING, OFF)
+    w.display.guide.marks.clear()
+    assert QtWidgets.QApplication.overrideCursor() is None
+
+
+def click(window, widget, at=None, held=NONE, do=QTest.mouseClick):
+    at = widget.mapTo(window, at or widget.rect().center())
+    do(window.windowHandle(), Qt.MouseButton.LeftButton, held, at)
+
+
+def press(window, name, choice):
+    click(window, window.panel.buttons[name, choice])
+
+
+def titles(window):
+    return [m["title"] for m in window.display.guide.marked()["marks"]]
+
+
+# ---- the panel --------------------
+def test_each_row_shows_choice_activity_and_readiness_apart(window):
+    panel = window.panel
+    press(window, SPEAKING, ON)
+    press(window, SPEAKING, ON)  # again: it stays pressed
+    assert panel.buttons[SPEAKING, ON].isChecked() and not panel.buttons[SPEAKING, OFF].isChecked()
+    assert panel.activities[SPEAKING].text() == "idle"
+    assert panel.statuses[SPEAKING].text() == "ready"
+    window.talk.callout("Hello.")
+    assert "talking" in panel.activities[SPEAKING].text() and window.talk.voice.said == ["Hello."]
+    window.talk.voice.why = "spd-say is not installed"
+    panel.refresh()
+    assert panel.statuses[SPEAKING].text() == "not connected: spd-say is not installed"
+
+
+def test_listening_without_a_recogniser_never_looks_as_if_it_hears(window):
+    press(window, LISTENING, ON)
+    panel = window.panel
+    assert window.talk.row(LISTENING).choice == ON and panel.buttons[LISTENING, ON].isChecked()
+    assert panel.activities[LISTENING].text() == "idle"
+    assert panel.statuses[LISTENING].text() == "no recogniser yet"
+    assert panel.buttons[LISTENING, ON].property("look") == "waiting"  # outlined, not filled
+
+
+def test_it_is_dragged_stays_inside_and_says_where_it_was_put(window, qtbot):
+    panel, placed = window.panel, []
+    panel.placed.connect(lambda x, y: placed.append((x, y)))
+    native, left = window.windowHandle(), Qt.MouseButton.LeftButton
+    start = panel.names[SPEAKING].mapTo(window, QtCore.QPoint(3, 3))  # a label drags it too
+    QTest.mousePress(native, left, NONE, start)
+    QTest.mouseMove(native, start - QtCore.QPoint(300, 200))
+    QTest.mouseMove(native, QtCore.QPoint(-50, -50))
+    QTest.mouseRelease(native, left, NONE, QtCore.QPoint(-50, -50))
+    assert placed == [(0.0, 0.0)] and window.rect().contains(panel.geometry())
+    panel.set_share(1, 1)
+    window.resize(600, 500)
+    QtWidgets.QApplication.processEvents()
+    assert window.rect().contains(panel.geometry())
+    window.resize(1200, 900)
+    QtWidgets.QApplication.processEvents()
+    assert panel.geometry().right() > 1150 and panel.geometry().bottom() > 850  # its corner
+
+
+def test_its_text_follows_the_panels_size(window):
+    before = window.panel.size()
+    window.display.set_text_scale(2.0)
+    size = window.panel.font().pointSizeF()
+    assert all(b.font().pointSizeF() == size for b in window.panel.buttons.values())
+    assert window.panel.width() > before.width() * 1.5
+    assert window.rect().contains(window.panel.geometry())
+
+
+def test_an_agent_can_point_at_the_buttons_and_never_press_them(window):
+    d = window.display
+    d.guide.start("x")
+    d.callout_box.buttons["Start"].click()
+    for name in ROWS:
+        for choice in CHOICES:
+            with pytest.raises(GuideError, match="only the person"):
+                d.guide.press(f"talk.{name}.{choice}")
+    done = []
+    d.guide.ask("Turn Speaking on.", "talk.speaking.on", until_pressed=True).then(
+        lambda value, error: done.append(value)
+    )
+    assert not d.callout_box.geometry().intersects(d.talk_panel.geometry())
+    press(window, SPEAKING, ON)
+    assert done == [{"pressed": "talk.speaking.on"}]
+    press(window, SPEAKING, OFF)
+    assert d.guide.state == DRIVING  # working the panel is not using the window
+
+
+def test_stop_silences_and_turns_listening_off(window):
+    d = window.display
+    d.guide.start("x")
+    d.callout_box.buttons["Start"].click()
+    press(window, SPEAKING, ON)
+    press(window, LISTENING, ON)
+    d.guide.point(text="A **long** story.")
+    assert window.talk.voice.said == ["A long story."]
+    click(window, d.marker_bar.stop)
+    assert window.talk.voice.stops == 1
+    assert [r.choice for r in window.talk.rows()] == [ON, OFF, OFF]
+    assert window.panel.isVisible()
+
+
+# ---- selecting --------------------
+def test_selecting_marks_with_plain_clicks_that_reach_nothing(window):
+    press(window, SELECTING, ON)
+    click(window, window.button)
+    click(window, window.rows.viewport(), QtCore.QPoint(10, 8), SHIFT)
+    assert titles(window) == ["Accept", "List"] and not window.pressed
+    assert window.rows.currentRow() == -1
+    press(window, SELECTING, OFF)
+    click(window, window.button)
+    assert window.pressed == [1] and len(titles(window)) == 2
+
+
+def test_the_panel_and_the_guides_parts_work_while_selecting_and_are_not_marked(window):
+    d = window.display
+    press(window, SELECTING, ON)
+    press(window, SPEAKING, ON)
+    click(window, window.panel.names[SPEAKING])
+    click(window, window.panel.buttons[SPEAKING, ONCE], held=HELD)
+    d.guide.start("x")
+    click(window, d.callout_box.buttons["Start"])
+    assert d.guide.state == DRIVING and not titles(window)
+    click(window, window.button, QtCore.QPoint(20, 10))  # beside the driving marker
+    assert titles(window) == ["Accept"] and d.guide.state == DRIVING
+
+
+def test_once_marks_one_thing_also_when_it_is_double_clicked(window):
+    press(window, SELECTING, ONCE)
+    click(window, window.button, do=QTest.mouseDClick)
+    assert titles(window) == ["Accept"] and not window.pressed
+    assert window.talk.row(SELECTING).choice == OFF
+    click(window, window.button)
+    assert window.pressed == [1]
+
+
+def test_escape_turns_selecting_off_first_and_then_clears_the_marks(window):
+    native = window.windowHandle()
+    press(window, SELECTING, ON)
+    click(window, window.button)
+    QTest.keyClick(native, Qt.Key.Key_Escape)
+    assert window.talk.row(SELECTING).choice == OFF and titles(window) == ["Accept"]
+    assert window.panel.buttons[SELECTING, OFF].isChecked()
+    QTest.keyClick(native, Qt.Key.Key_Escape)
+    assert not titles(window)
+
+
+def test_the_old_gesture_still_marks(window):
+    click(window, window.button, held=HELD)
+    assert titles(window) == ["Accept"] and not window.pressed
+
+
+def test_selecting_looks_different(window):
+    edge, app = window.display.mark_layer.edge, QtWidgets.QApplication
+    native = window.windowHandle()
+    assert not edge.isVisible()
+    press(window, SELECTING, ON)
+    assert edge.isVisible() and app.overrideCursor() is None  # over the panel: the usual one
+    QTest.mouseMove(native, window.empty.mapTo(window, QtCore.QPoint(20, 20)))
+    assert app.overrideCursor().shape() == Qt.CursorShape.CrossCursor
+    image = window.grab().toImage()
+    middle = QtCore.QPoint(2, window.height() // 2)
+    ratio = image.devicePixelRatio()
+    assert image.pixelColor((QtCore.QPointF(middle) * ratio).toPoint()).name() == COLOUR
+    QTest.mouseMove(native, window.panel.geometry().center())
+    assert app.overrideCursor() is None
+    press(window, SELECTING, OFF)
+    assert not edge.isVisible()
+
+
+# ---- how it speaks (D42) --------------------
+def voices(window):
+    """Two voices in the settings; nothing can be played, so this computer's speaks."""
+    table = {"kind": "command", "command": ["no-such-program"]}
+    found = read_voices({"narrator": table | {"title": "Narrator"}, "workshop": table})
+    window.talk.speaker.set_voices(found, ["narrator", "workshop"])
+    window.panel.refresh()
+
+
+def test_the_part_under_speaking_folds_away_and_sets_how_it_speaks(window):
+    panel, talk, seen = window.panel, window.talk, []
+    panel.how_shown.connect(seen.append)
+    folded = panel.height()
+    assert not panel.how.isVisible() and not panel.voice.isVisible()
+    click(window, panel.fold)
+    assert panel.how.isVisible() and panel.height() > folded and seen == [True]
+    assert window.rect().contains(panel.geometry())
+    assert not panel.voice.isVisible()  # there is only one voice
+    panel.pace.setValue(131)
+    assert talk.speaker.pace == 1.3 and panel.pace_text.text() == "1.30 ×"
+    click(window, panel.details[ALL])
+    click(window, panel.details[ALL])
+    assert talk.detail == ALL and panel.details[ALL].isChecked()
+    assert not panel.details[SUMMARY].isChecked()
+    click(window, panel.questions)
+    assert talk.questions and panel.questions.isChecked()
+    click(window, panel.fold)
+    assert panel.height() == folded and seen == [True, False]
+
+
+def test_the_switch_of_the_spoken_answers_and_the_offers_hint(window, monkeypatch):
+    panel, talk, guide = window.panel, window.talk, window.display.guide
+    box = window.display.callout_box
+    monkeypatch.setattr(type(talk), "listens", property(lambda t: True))
+    assert not panel.answers.isChecked() and not window.display.target("talk.answers").safe
+    guide.start("A look")
+    assert not box.aloud.isVisible()
+    click(window, panel.answers)
+    assert talk.triggers["answer"].on and panel.answers.isChecked()
+    assert box.aloud.isVisible() and box.rect().contains(box.aloud.geometry())
+    click(window, box.buttons["Start"])
+    assert not box.aloud.isVisible()
+    guide.ask("Seen?")
+    assert not box.aloud.isVisible()  # only an offer says so
+    click(window, panel.answers)
+    assert not talk.triggers["answer"].on
+
+
+def test_a_pace_kept_from_before_is_not_changed_by_being_shown(window):
+    window.talk.set_pace(0.835)
+    assert window.talk.speaker.pace == 0.835 and window.panel.pace.value() in (83, 84)
+
+
+def test_the_menus_list_the_voices_and_comparing_works_from_the_panel(window, tmp_path):
+    panel, talk = window.panel, window.talk
+    talk.preferences = Preferences(tmp_path / "liked.jsonl")
+    voices(window)
+    panel.show_how(True)
+    assert panel.voice.text() == "Narrator ▾" and not panel.again.isEnabled()
+
+    def menu(button):
+        button.menu().aboutToShow.emit()
+        return {a.text(): a for a in button.menu().actions()}
+
+    assert list(menu(panel.voice)) == ["Narrator", "workshop", "This computer"]
+    menu(panel.voice)["workshop"].trigger()
+    assert talk.speaker.first == "workshop" and panel.voice.text() == "workshop ▾"
+    press(window, SPEAKING, ON)
+    talk.callout("Hello.")
+    assert talk.voice.said == ["Hello."] and "workshop is missing" in panel.because.text()
+    assert list(menu(panel.again)) == ["Narrator", "workshop"]
+    assert not panel.prefer.isEnabled()
+    talk.pair = ("narrator", "computer")  # as if another voice had said it before
+    panel.refresh()
+    click(window, panel.prefer)
+    assert panel.prefer.text() == "Noted: This computer" and not panel.prefer.isEnabled()
+    assert "narrator" in talk.preferences.path.read_text()
+
+
+# ---- the rest of a callout --------------------
+@pytest.fixture
+def told(window):
+    """A guide is driving, and its callout has a summary being read and a rest."""
+    d = window.display
+    d.guide.start("x")
+    d.callout_box.buttons["Start"].click()
+    press(window, SPEAKING, ON)
+    d.guide.point("accept", "It saves.", "It saves.", "And there is more to it.")
+    window.box = d.callout_box
+    return window
+
+
+def space(window, do=QTest.keyClick):
+    do(window.windowHandle(), Qt.Key.Key_Space)
+
+
+def test_space_and_the_button_read_the_rest_and_stop_it(told):
+    said = told.talk.voice.said
+    assert told.box.more.isVisible() and told.box.more.text() == "More (Space)"
+    told.button.setFocus()
+    space(told)
+    assert told.box.more.text() == "Stop (Space)" and said == ["It saves."]
+    space(told)
+    assert told.talk.voice.stops == 1 and told.box.more.text() == "More (Space)"
+    click(told, told.box.more)
+    assert said == ["It saves.", "And there is more to it."]
+    assert not told.pressed and told.display.guide.state == DRIVING  # no button, no pause
+
+
+def test_held_down_space_asks_once(told):
+    told.button.setFocus()
+    space(told, QTest.keyPress)
+    held = QtGui.QKeyEvent(QtCore.QEvent.Type.KeyPress, Qt.Key.Key_Space, NONE, " ", True)
+    QtWidgets.QApplication.sendEvent(told.button, held)
+    assert told.box.more.text() == "Stop (Space)"
+    space(told, QTest.keyRelease)
+    assert not told.pressed
+
+
+def test_space_is_a_space_in_a_box_for_typing_and_itself_when_there_is_no_more(told):
+    line = QtWidgets.QLineEdit(told.centralWidget())
+    line.show()
+    line.setFocus()
+    space(told)
+    assert line.text() == " " and told.box.more.text() == "More (Space)"
+    told.display.guide.carry_on()
+    told.display.guide.point("accept", "Only this.")
+    assert not told.box.more.isVisible()
+    told.button.setFocus()
+    space(told)
+    assert told.pressed == [1]
+
+
+def test_space_on_the_graph_is_for_the_rest(told):
+    graph = GraphWidget()
+    told.setCentralWidget(graph)
+    QtWidgets.QApplication.processEvents()
+    view = graph.sync.node_graph.viewer()
+    view.setFocus()
+    space(told)
+    assert told.box.more.text() == "Stop (Space)"
+
+
+def test_space_works_on_the_offer_before_the_guide_started(window):
+    press(window, SPEAKING, ON)
+    window.display.guide.start("x", "why", "Shall I?", spoken_more="It takes a minute.")
+    window.button.setFocus()
+    space(window)
+    window.talk.voice.done("")
+    assert window.talk.voice.said == ["Shall I?", "It takes a minute."] and not window.pressed
+
+
+def test_more_comes_and_goes_with_speaking(told):
+    press(told, SPEAKING, OFF)
+    assert not told.box.more.isVisible() and told.box.isVisible()
+    press(told, SPEAKING, ON)
+    assert told.box.more.isVisible()
+
+
+def test_a_question_stands_apart_from_its_explanation(window):
+    d = window.display
+    d.guide.start("x")
+    d.callout_box.buttons["Start"].click()
+    press(window, SPEAKING, ON)
+    d.guide.ask("This **saves** it.", "accept", ["Yes", "No"], question="Shall we go on?")
+    box = d.callout_box
+    assert box.question.isVisible() and "go on" in box.question.text()
+    assert box.line.isVisible() and box.question.y() > box.text.geometry().bottom()
+    assert "go on" not in box.text.text() and window.talk.voice.said[-1] == "This saves it."
+    box.buttons["Yes"].click()
+    d.guide.ask(question="Only this?")
+    assert box.question.isVisible() and not box.text.isVisible() and not box.line.isVisible()
+    assert len(window.talk.voice.said) == 1
+    box.buttons["Next"].click()
+    d.guide.point(text="Good.")
+    assert not box.question.isVisible()
+
+
+def test_a_menu_of_the_panel_is_the_guides_own(told):
+    voices(told)
+    told.panel.voice.menu().aboutToShow.emit()
+    assert told.display._own(told.panel.voice.menu()) and not told.display._own(told.button)
