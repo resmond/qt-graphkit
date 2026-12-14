@@ -583,6 +583,7 @@ class _Entry:
     safe: bool
     widget: QtWidgets.QWidget
     press: Callable[[], None] | None = None
+    checked: Callable[[], bool] | None = None  # whether it is so already; else the button says
 
 
 class GuideDisplay(QtCore.QObject):
@@ -659,14 +660,16 @@ class GuideDisplay(QtCore.QObject):
         safe: bool = False,
         press: Callable[[], None] | None = None,
         kind: str = "",
+        checked: Callable[[], bool] | None = None,
     ) -> None:
         """``widget`` as the target ``name``. ``safe``: pressing it only changes what is shown.
-        ``press``: how (default: a button is clicked; anything else cannot be pressed)."""
+        ``press``: how (default: a button is clicked; anything else cannot be pressed).
+        ``checked``: whether what it does is so already (default: a button that stays down)."""
         button = isinstance(widget, QtWidgets.QAbstractButton)
         if press is None and button:
             press = widget.click
         kind = kind or ("button" if button else "area")
-        entry = _Entry(name, title, kind, safe and press is not None, widget, press)
+        entry = _Entry(name, title, kind, safe and press is not None, widget, press, checked)
         self._entries[name] = entry
 
     def remove(self, name: str) -> None:
@@ -891,7 +894,7 @@ class GuideDisplay(QtCore.QObject):
             entry.safe,
             on,
             w.isEnabled(),
-            w.isChecked() if down else None,
+            entry.checked() if entry.checked is not None else w.isChecked() if down else None,
             note,
         )
 

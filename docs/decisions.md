@@ -1868,6 +1868,10 @@ walkthrough became a row of presses. The person wanted a second way: it runs, an
    may point, ask and mark, not press, start or stop. A pause alone lets no agent in. This changes D49, point 8, under
    which the agent could not answer at all.
 
+7. **A script gets the view it needs.** The perspectives in the folder `perspectives` beside a script can be pressed
+   (`perspective:<file>`), and a button that stays down can be let up (`"panel.lenses off"`). What is so already is not
+   pressed again, so carrying on undoes nothing. The guide waits up to two seconds for a target to come into view.
+
 **Where it lives.** `graphkit_core.sequence.advance` (the rules), `sequence.run`, `guide` (`pause`, `aside`,
 `may_answer`), `talk` (`hold`, `go_on_at`, `over`); the marker's button in `widgets.guide`; the choice in the app's
 Journey menu and the presenter's Script menu.
