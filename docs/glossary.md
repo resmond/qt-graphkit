@@ -175,6 +175,10 @@ When a new term is agreed, add it here.
 | **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
 | **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. Provisional; how it and the *help script* join is open. | macro, walkthrough, tour | D49 (proposed) |
+| **advance** | How a walkthrough goes from step to step: the person's choice, *step by step* or *continuous*. | pace (that is the voice's), mode | D59 |
+| **step by step** | An advance: every step waits for Next. | milestones | D59 |
+| **continuous** | An advance: a step that only tells something goes on by itself; what needs the person still waits. | autoplay | D59 |
+| **Pause**, **Carry on** | The one control of a walkthrough that runs, and the way on from it, at the sentence that was being said. | resume, hold | D39, D59 |
 | **trace-point** | A named, addressable point on a code's flow, with properties, that can log when it fires (tick time, its id, values). Planned. | anchor, pin, marker, checkpoint | cadcam-kg roadmap 24 |
 | **code-path** | A route through branching, looping flow; a term of art for code, with aliases for other uses. Planned. | path, pathway (and not a walk) | cadcam-kg roadmap 24 |
 | **chop** | The points on some code-path between two points: reachable forward from the first and backward from the second (Jackson and Reps). Planned. | | cadcam-kg roadmap 24 |

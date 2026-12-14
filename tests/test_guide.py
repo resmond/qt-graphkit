@@ -328,3 +328,18 @@ def test_a_callout_covers_no_words_while_there_is_room(window, display):
     assert not any(
         box.intersects(r) for r in [*words, *(w.geometry() for w in (above, title, other))]
     )
+
+
+def test_a_callout_that_changes_on_the_screen_has_room_for_all_of_it(qtbot, display):
+    """D59: a pause puts buttons and a line under words that are there already."""
+    box = display.callout_box
+    display.callout("Some words that stand here.", None, (), False, None)
+    qtbot.wait(20)
+    before = box.height()
+    choices = ("Carry on", "Back", "Ask", "Step by step", "Stop")
+    display.callout("Some words that stand here.", None, choices, False, None, "Paused")
+    qtbot.wait(20)
+    assert box.height() > before + box.buttons["Ask"].height()
+    assert box.question.geometry().top() >= box.text.geometry().bottom()
+    for b in box.buttons.values():
+        assert b.width() >= b.sizeHint().width() and box.rect().contains(b.geometry())

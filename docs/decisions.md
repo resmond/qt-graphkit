@@ -1846,3 +1846,33 @@ at each change of a colour, and that is gone.
 
 **Not yet.** Arranged views still go over every node. Looks are worked out at once for all nodes, not first for those in
 view.
+
+## D59. How a walkthrough advances: step by step or continuous, with one Pause (provisional) — 2026-12-13
+
+**Context.** A guide script (D49) waited for Next at every step. That gives room to think and to ask, but a longer
+walkthrough became a row of presses. The person wanted a second way: it runs, and one simple control stops it.
+
+**Decision.**
+1. **The advance is the person's choice, not the script's:** *step by step* (each step waits for Next) or *continuous*
+   (a step that only tells something goes on by itself). It is kept between runs, and can be changed at any step. The
+   set can grow; stopping at key steps only is a likely third.
+2. **Continuous goes by the words.** A step is over when its words were said and a short rest has passed. If nobody
+   speaks there is time to read. More, or the person's own voice, holds it.
+3. **It never acts for the person.** A step with a question, a press or a verdict waits in either way, and so does the
+   last step.
+4. **One control, Pause,** on the marker (Escape does the same), also while a question is open. A click in the window
+   pauses as before. The callout stays, with the ways on below it: carry on, back, ask, the other way to advance, stop.
+5. **Carrying on begins at the sentence that was being said,** where the voice can begin there, else at the start of what
+   was being read.
+6. **What the person asks during a script pauses it, and the agent may answer in the window** until they carry on: it
+   may point, ask and mark, not press, start or stop. A pause alone lets no agent in. This changes D49, point 8, under
+   which the agent could not answer at all.
+
+**Where it lives.** `graphkit_core.sequence.advance` (the rules), `sequence.run`, `guide` (`pause`, `aside`,
+`may_answer`), `talk` (`hold`, `go_on_at`, `over`); the marker's button in `widgets.guide`; the choice in the app's
+Journey menu and the presenter's Script menu.
+
+**In a review.** The introduction, the claim and the evidence can run; the doubt and the verdict wait. The same script
+is the hidden test, in both ways (`script_check --continuous`).
+
+**Not yet tried** with a person, a real voice or a real question to an agent.

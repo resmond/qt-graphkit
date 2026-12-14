@@ -426,6 +426,7 @@ class Callout(_Part):
             b.pressed.connect(self._choice_pressed)
             b.clicked.connect(lambda _=False, c=choice: self._chosen(c))
             self.row.addWidget(b)
+            b.show()  # now: in a callout that is on the screen it has no size else
             self.buttons[choice] = b
         self._fit()
 
@@ -517,28 +518,33 @@ class Callout(_Part):
 
 
 class Marker(_Part):
-    """Says that an agent is driving, with the person's way to stop it and to let it go on."""
+    """Says that an agent is driving, with the person's way to stop it and to let it go on, and to
+    pause a guide script (D59)."""
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window, "guide-marker")
         self.label = QtWidgets.QLabel()
         self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.pause = QtWidgets.QPushButton("Pause")
+        self.pause.setToolTip("Stop here for a while, to look or to ask (Esc)")
         self.carry_on = QtWidgets.QPushButton("Carry on")
         self.stop = QtWidgets.QPushButton("Stop")
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(12, 4, 6, 4)
         row.addWidget(self.label)
-        for b in (self.carry_on, self.stop):
+        for b in (self.pause, self.carry_on, self.stop):
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             row.addWidget(b)
 
-    def show_state(self, state: str, title: str, by: str = AN_AGENT) -> None:
+    def show_state(
+        self, state: str, title: str, by: str = AN_AGENT, can_pause: bool = False
+    ) -> None:
         paused = state == PAUSED
-        self.label.setText(
-            f"Paused while you use the window: {title}" if paused else f"{by} is driving: {title}"
-        )
+        why = "Paused while you use the window" if by == AN_AGENT else "Paused"
+        self.label.setText(f"{why}: {title}" if paused else f"{by} is driving: {title}")
+        self.pause.setVisible(can_pause)
         self.carry_on.setVisible(paused)
-        for part in (self.label, self.carry_on, self.stop):
+        for part in (self.label, self.pause, self.carry_on, self.stop):
             part.setFont(self.font())
         self.layout().activate()
         self.resize(self.sizeHint())
@@ -641,6 +647,7 @@ class GuideDisplay(QtCore.QObject):
         self.guide.talk.watch(self._offer_more)
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
+        self.marker_bar.pause.clicked.connect(lambda: self.guide.pause())
 
     # ---- what can be pointed at (the host registers it) --------------------------------------
     def add(
@@ -835,8 +842,7 @@ class GuideDisplay(QtCore.QObject):
         self.receding.set_font(font)
         self.mark_layer.font = font
         if self.marker_bar.isVisible():
-            self.marker_bar.show_state(self.guide.state, self.guide.title)
-            self._place_marker()
+            self._show_marker(self.guide.state, self.guide.title)
         if self.callout_box.isVisible():
             self.callout_box._fit()
             self._place_callout()
@@ -1129,10 +1135,13 @@ class GuideDisplay(QtCore.QObject):
         return lambda: signal.disconnect(heard)
 
     def marker(self, state: str, title: str) -> None:
-        self.marker_bar.show_state(state, title, self.guide.by)
-        self._place_marker()
+        self._show_marker(state, title)
         self.marker_bar.raise_()
         self._listen(state not in (IDLE, STOPPED))
+
+    def _show_marker(self, state: str, title: str) -> None:
+        self.marker_bar.show_state(state, title, self.guide.by, self.guide.can_pause)
+        self._place_marker()
 
     def after(self, seconds: float, call: Callable[[], None]) -> Callable[[], None]:
         timer = QtCore.QTimer(self)
@@ -1482,6 +1491,14 @@ class GuideDisplay(QtCore.QObject):
             self.guide.talk.more()
         return self._space
 
+    def _pauses(self, obj: QtWidgets.QWidget, event: QtGui.QKeyEvent) -> bool:
+        """Escape in the window is a script's Pause, and reaches nothing else."""
+        mine = obj.window() is self.window.window() and not typed_into(obj)
+        if event.key() != Qt.Key.Key_Escape or not mine or not self.guide.can_pause:
+            return False
+        self.guide.pause()
+        return True
+
     def own_part_at(self, pos: QtCore.QPoint) -> QtWidgets.QWidget | None:
         return next(
             (p for p in self._own_parts() if p.isVisible() and p.geometry().contains(pos)), None
@@ -1502,6 +1519,13 @@ class GuideDisplay(QtCore.QObject):
             and event.key() == Qt.Key.Key_Space
             and isinstance(obj, QtWidgets.QWidget)
             and self._space_key(obj, event)
+        ):
+            return True
+        elif (
+            self._listening
+            and kind == QtCore.QEvent.Type.KeyPress
+            and isinstance(obj, QtWidgets.QWidget)
+            and self._pauses(obj, event)
         ):
             return True
         elif (
