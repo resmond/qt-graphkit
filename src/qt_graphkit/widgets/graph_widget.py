@@ -507,6 +507,13 @@ class GraphWidget(QtWidgets.QWidget):
         self._card_insets()
         return button
 
+    def set_panel_bar(self, bar: QtWidgets.QWidget) -> None:
+        """An MWidget bar (``MWidgets.bar``, a column) holds the panel buttons from now on;
+        offer each button to it as a part, ``<bar id>/<name>``."""
+        self.panel_buttons.adopt(bar)
+        bar.rebuilt.connect(self._card_insets)
+        self._card_insets()
+
     def set_choices(self, choices: Iterable[tuple[str, str, str]]) -> None:
         """Buttons along the bottom edge: (name, text, tool tip) each; none removes them.
         ``choices.chosen`` says which was pressed; ``choices.check`` marks the current one."""

@@ -9,7 +9,8 @@ publishing authority, then **offers** the parts the items stand for, by ``<mwidg
   checkable, checked);
 - a ``part`` or ``status`` item: a ``QWidget`` the host keeps up to date.
 
-``bar(id)`` gives the row to put in a slot of the window (the bottom bar, a strip). An item
+``bar(id)`` gives the bar to put in a slot of the window: a row (the bottom bar) or, when the
+spec's ``direction`` is ``column``, a column (the strip down the graph's top right edge). An item
 whose part is not offered shows as a greyed button that says so. Right-click a bar, or call
 ``edit(id)``, for the editor (the bar's expanded state): move, hide, rename, send to another
 bar; reset the person's own layout; publish it to the defaults, with authority.
@@ -53,6 +54,7 @@ class MWidgets(QtCore.QObject):
         self.actions: dict[str, QtGui.QAction] = {}
         self.parts: dict[str, Part] = {}
         self.bars: dict[str, MWidgetBar] = {}
+        self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
     # ---- what the host offers
     def offer(self, ref: str, part: QtGui.QAction | Part) -> None:
@@ -64,7 +66,12 @@ class MWidgets(QtCore.QObject):
             self.actions[ref] = part
         else:
             self.parts[ref] = part
+            self._tips[ref] = part.toolTip()
         self._rebuild()
+
+    def tip_of(self, ref: str) -> str:
+        """A part's own tool tip, as the host gave it (a renamed part shows its new name)."""
+        return self._tips.get(ref, "")
 
     # ---- layers
     def own(self, mwidget: str) -> Layout:
@@ -135,17 +142,25 @@ class MWidgets(QtCore.QObject):
     def _rebuild(self) -> None:
         for b in self.bars.values():
             b.rebuild()
+        shown = {w for b in self.bars.values() for w in b.shown.values()}
+        for part in self.parts.values():
+            if part not in shown:
+                part.hide()  # hidden by a layer, or its bar is not drawn: not left where it was
         self.changed.emit()
 
 
 class MWidgetBar(QtWidgets.QWidget):
-    """One bar-shaped MWidget as a row of buttons and parts."""
+    """One bar-shaped MWidget as a row (or a column) of buttons and parts."""
+
+    rebuilt = Signal()  # drawn again: what holds the bar may need to place it again
 
     def __init__(self, mw: MWidgets, mwidget: str, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.mw, self.id = mw, mwidget
         self.setObjectName(f"mwidget:{mwidget}")
-        self.row = QtWidgets.QHBoxLayout(self)
+        column = mw.specs[mwidget].direction == "column"
+        Box = QtWidgets.QBoxLayout.Direction
+        self.row = QtWidgets.QBoxLayout(Box.TopToBottom if column else Box.LeftToRight, self)
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(4)
         self.shown: dict[str, QtWidgets.QWidget] = {}  # ref -> what stands for it now
@@ -174,14 +189,18 @@ class MWidgetBar(QtWidgets.QWidget):
                 self.row.addWidget(w)
                 w.show()
                 self.shown[p.ref] = w
+        self.rebuilt.emit()
 
     def _make(self, p: Placed) -> QtWidgets.QWidget | None:
         full = f"{p.home}/{p.item.key}"
         tip = p.item.tip
         if p.item.kind in ("part", "status"):
             part = self.mw.parts.get(full)
-            if part is not None and p.width:
-                part.setFixedWidth(p.width)
+            if part is not None:
+                if p.width:
+                    part.setFixedWidth(p.width)
+                own = self.mw.tip_of(full)
+                part.setToolTip(own if p.label == p.item.label else p.label)
             return part
         button = QtWidgets.QToolButton()
         button.setAutoRaise(True)

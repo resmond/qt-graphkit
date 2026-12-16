@@ -428,6 +428,14 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
         self.place()
         return b
 
+    def adopt(self, bar: QtWidgets.QWidget) -> None:
+        """Let an MWidget bar (a column, qt-graphkit D63) hold the buttons: the host offers
+        them to it as parts, and the person moves, hides or renames them there."""
+        self.column.addWidget(bar)
+        bar.show()
+        bar.rebuilt.connect(self.place)
+        self.place()
+
     def set_available(self, name: str, available: bool, why: str = "") -> None:
         """Grey out a button whose panel cannot be used now (``why`` joins its tool tip)."""
         b = self.buttons[name]

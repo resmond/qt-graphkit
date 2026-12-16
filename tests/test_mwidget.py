@@ -123,3 +123,63 @@ def test_a_card_is_not_a_bar(tmp_path):
     m = MWidgets({"c": Spec("c", "Card")}, Store(tmp_path / "a"), Defaults(tmp_path / "b"))
     with pytest.raises(ValueError, match="not a bar"):
         m.bar("c")
+
+
+def test_a_column_bar_runs_down_and_a_part_hidden_by_a_layer_is_not_left_showing(qtbot, tmp_path):
+    from qt_graphkit._qt import QtWidgets
+
+    column = Spec(
+        "panels",
+        "Panel buttons",
+        "bar",
+        "top-right",
+        (Item("cypher", "Cypher", "part"), Item("lenses", "Lenses", "part")),
+        direction="column",
+    )
+    m = MWidgets({"panels": column}, Store(tmp_path / "own.json"), Defaults(tmp_path / "r.json"))
+    holder = QtWidgets.QWidget()
+    qtbot.addWidget(holder)
+    buttons = {k: QtWidgets.QToolButton(holder) for k in ("cypher", "lenses")}
+    for k, b in buttons.items():
+        b.setToolTip(f"{k} panel")
+        m.offer(f"panels/{k}", b)
+    bar = m.bar("panels", holder)
+    bar.show()
+    holder.show()
+    assert bar.row.direction() == bar.row.Direction.TopToBottom
+    assert list(bar.shown) == ["cypher", "lenses"]
+    m.set_hidden("panels", "lenses", True)
+    assert list(bar.shown) == ["cypher"] and not buttons["lenses"].isVisible()
+    m.rename("panels", "cypher", "Queries")
+    assert buttons["cypher"].toolTip() == "Queries"  # an icon button shows its new name as a tip
+    m.reset("panels")
+    assert buttons["cypher"].toolTip() == "cypher panel" and buttons["lenses"].isVisible()
+
+
+def test_the_graph_widgets_panel_buttons_stand_in_an_mwidget_column(qtbot, tmp_path):
+    from qt_graphkit._qt import QtWidgets
+    from qt_graphkit.widgets import GraphWidget
+
+    gw = GraphWidget()
+    qtbot.addWidget(gw)
+    gw.resize(800, 600)
+    gw.show()
+    style = QtWidgets.QApplication.style()
+    icon = style.standardIcon(style.StandardPixmap.SP_ArrowUp)
+    made = {k: gw.add_panel_button(k, icon, k) for k in ("a", "b")}
+    column = Spec(
+        "panels",
+        "Panel buttons",
+        "bar",
+        "top-right",
+        (Item("a", "A", "part"), Item("b", "B", "part")),
+        direction="column",
+    )
+    m = MWidgets({"panels": column}, Store(tmp_path / "own.json"), Defaults(tmp_path / "r.json"))
+    for k, b in made.items():
+        m.offer(f"panels/{k}", b)
+    gw.set_panel_bar(m.bar("panels"))
+    m.move("panels", "b", -1)
+    assert list(m.bar("panels").shown) == ["b", "a"]
+    assert made["b"].isVisible() and made["b"].y() < made["a"].y()
+    assert gw.panel_buttons.isAncestorOf(made["a"])
