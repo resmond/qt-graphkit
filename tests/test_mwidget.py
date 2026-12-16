@@ -1,0 +1,125 @@
+"""MWidget bars and their editor (D63), offscreen."""
+
+import pytest
+from graphkit_core.mwidget import Defaults, Item, Spec, Store
+
+from qt_graphkit._qt import QtGui
+from qt_graphkit.widgets import MWidgets
+
+
+def specs():
+    bottom = Spec(
+        "bottom",
+        "Bottom bar",
+        "bar",
+        "bottom",
+        (
+            Item("console", "Console", "action"),
+            Item("count", "Count", "status"),
+            Item("fit", "Fit all", "action", hidden=True),
+            Item("missing", "Missing", "action"),
+        ),
+    )
+    strip = Spec("strip", "Top strip", "bar", "top-right", (Item("filter", "Filter", "action"),))
+    return {"bottom": bottom, "strip": strip}
+
+
+@pytest.fixture
+def mw(qtbot, tmp_path):
+    m = MWidgets(specs(), Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    m.console = QtGui.QAction("Console", m)
+    m.console.setCheckable(True)
+    m.offer("bottom/console", m.console)
+    m.fit = QtGui.QAction("Fit", m)
+    m.offer("bottom/fit", m.fit)
+    from qt_graphkit._qt import QtWidgets
+
+    m.count = QtWidgets.QLabel("4 nodes shown")
+    m.offer("bottom/count", m.count)
+    m.offer("strip/filter", QtGui.QAction("Filter", m))
+    for b in ("bottom", "strip"):
+        qtbot.addWidget(m.bar(b))
+    return m
+
+
+def texts(bar):
+    return [getattr(w, "text", lambda: "?")() for w in bar.shown.values()]
+
+
+def test_a_bar_shows_its_items_in_order_hidden_ones_left_out(mw):
+    bar = mw.bar("bottom")
+    assert list(bar.shown) == ["console", "count", "missing"]
+    assert bar.shown["count"] is mw.count  # the host's own part, placed in the bar
+
+
+def test_an_item_not_offered_is_greyed_and_says_so(mw):
+    b = mw.bar("bottom").shown["missing"]
+    assert not b.isEnabled() and "not offered" in b.toolTip()
+
+
+def test_a_button_follows_and_triggers_its_action(mw):
+    b = mw.bar("bottom").shown["console"]
+    assert b.isCheckable()
+    b.click()
+    assert mw.console.isChecked() and b.isChecked()
+    mw.console.setEnabled(False)
+    assert not b.isEnabled()
+
+
+def test_moving_hiding_renaming_are_the_persons_own_and_kept(mw, tmp_path):
+    mw.move("bottom", "missing", -2)
+    mw.set_hidden("bottom", "fit", False)
+    mw.rename("bottom", "console", "Python")
+    bar = mw.bar("bottom")
+    assert list(bar.shown) == ["console", "missing", "count", "fit"]
+    assert bar.shown["console"].text() == "Python"
+    again = Store(tmp_path / "own.json").state("bottom").layout
+    assert again.labels == {"console": "Python"} and "fit" not in (again.hidden or [])
+    assert mw.rules.layout("bottom").is_empty()  # the rules are untouched
+
+
+def test_an_item_sent_to_another_bar_stands_there_and_comes_back(mw):
+    placed = next(p for p in mw.arranged()["bottom"] if p.ref == "console")
+    mw.send(placed, "strip")
+    assert "console" not in mw.bar("bottom").shown
+    assert list(mw.bar("strip").shown) == ["filter", "bottom/console"]
+    mw.bar("strip").shown["bottom/console"].click()
+    assert mw.console.isChecked()  # still the same action
+    moved = next(p for p in mw.arranged()["strip"] if p.ref == "bottom/console")
+    mw.send(moved, "bottom")
+    assert "console" in mw.bar("bottom").shown
+
+
+def test_publishing_asks_for_authority(mw, tmp_path):
+    mw.rename("bottom", "console", "Python")
+    with pytest.raises(PermissionError, match="no publishing authority"):
+        mw.publish("bottom")
+    mw.allowed = lambda: (True, "may")
+    mw.publish("bottom")
+    assert Defaults(tmp_path / "rules.json").layout("bottom").labels == {"console": "Python"}
+    assert mw.own("bottom").is_empty()
+    assert mw.bar("bottom").shown["console"].text() == "Python"  # now from the rules
+
+
+def test_the_editor_lists_rows_and_publish_follows_authority(mw, qtbot):
+    ed = mw.edit("bottom")
+    qtbot.addWidget(ed)
+    names = [
+        ed.grid.itemAtPosition(i, 0).widget().text()
+        for i in range(ed.grid.rowCount())
+        if ed.grid.itemAtPosition(i, 0)
+    ]
+    assert names == ["Console", "Count", "Fit all", "Missing"]
+    assert not ed.publish_button.isEnabled() and not ed.reset_button.isEnabled()
+    mw.allowed = lambda: (True, "may")
+    mw.rename("bottom", "count", "Nodes")
+    assert ed.publish_button.isEnabled() and ed.reset_button.isEnabled()
+    ed.reset_button.click()
+    assert mw.own("bottom").is_empty()
+    ed.close()
+
+
+def test_a_card_is_not_a_bar(tmp_path):
+    m = MWidgets({"c": Spec("c", "Card")}, Store(tmp_path / "a"), Defaults(tmp_path / "b"))
+    with pytest.raises(ValueError, match="not a bar"):
+        m.bar("c")

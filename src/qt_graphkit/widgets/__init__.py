@@ -4,7 +4,8 @@
 ``GuideDisplay`` (guided display: an agent points and explains), ``CaptureBar`` (what the person
 says waits there for Go, D51), ``MakeRoom`` (panels give way
 to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
-``Accordion`` (lists that fold once something is picked, D46). ``SequenceStrip`` (steps in a
+``Accordion`` (lists that fold once something is picked, D46), ``MWidgets`` (malleable bars
+the person rearranges in place, D63). ``SequenceStrip`` (steps in a
 line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49)."""
 
 from qt_graphkit.widgets.accordion import Accordion
@@ -14,6 +15,7 @@ from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
 from qt_graphkit.widgets.guide import GuideDisplay
+from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgets
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
 from qt_graphkit.widgets.room import MakeRoom
@@ -34,6 +36,9 @@ __all__ = [
     "EvidenceWindow",
     "Crumbs",
     "MakeRoom",
+    "MWidgetBar",
+    "MWidgetEditor",
+    "MWidgets",
     "EvidenceWindows",
     "describe_expansion",
     "describe_load",

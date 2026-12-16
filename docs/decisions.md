@@ -1908,3 +1908,29 @@ settled its words before it moved, as the promotion precedents ask.
 
 **Not yet:** the cards, tabs and phantoms the layout was made for (today's nodes stand in; phantoms are any nodes
 named as such); the choices around framing (after a choice, zoom floor, overview) stay presentation data.
+
+## D63. MWidgets: malleable widgets, in the core and as bars; their words (provisional) — 2026-12-16
+
+**Context.** The authoring-meld draft made forms that change shape in use: a few rows of editors standing in a corner,
+shrinking to a label, their layout changed by the person using them and kept, and made the defaults by someone allowed
+to. The owner chose to promote them and to make the window's own bars of the same kind, starting with the bottom bar,
+after dropping the row of journey buttons that sat there unused. The words were settled first (promotion precedent P2).
+
+**Decision.**
+1. **Words** (glossary, "Malleable widgets"): MWidget (card or bar); its states label, peek, open, expanded (not
+   D43's panel forms); in-presentation layer; publish to the defaults (not *promote*, which is for code); publishing
+   authority.
+2. **The model** (graphkit-core `graphkit_core.mwidget`, no Qt): a spec (YAML: id, title, shape, place, items,
+   summary); three layers, code < presentation rules (`Defaults`, a shared file) < in-presentation layer (`Store`, the
+   person's file); an item can be sent to another MWidget and back; publishing asks an authority check at that moment;
+   authorities come from a local roles file (`roles_path(app)`, TOML; no file, no authority).
+3. **Bars** (qt-graphkit `widgets.mwidget`): `MWidgets` holds a window's specs and layers; the host *offers* the parts
+   items stand for (`QAction` for actions and toggles, its own `QWidget` for parts and status texts) by
+   `<mwidget>/<key>`; `bar(id)` is a row for a slot; an item not offered shows greyed and says so. Right-click a bar for
+   its editor (its expanded state): move, show or hide, rename, send to another bar; reset; publish.
+4. **Written afresh, not copied** (ADR 0008).
+
+**Not yet (named parts):** cards (the draft's corner forms: label, peek, open, expanded, in qt-graphkit; a `c` part);
+re-aligning the core's other kept-state patterns with MWidgets (`projection.forms` for VS Code forms, `presence` for a
+panel's resting and near, D48; `d` parts); the top menu bar, the top-right strip and the talk panel as MWidgets.
+

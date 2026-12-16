@@ -106,6 +106,16 @@ When a new term is agreed, add it here.
 | **framing** | The rules that choose what the view shows next: the cursor and its phantoms, then the other rich cards, keeping the zoom if it fits, within a floor and a ceiling. Pictured as a magnifier over a stamp. | magnifier (as a name), auto-zoom | D62 |
 | **frame** | The rectangle and zoom the framing chose; the view glides to it. | viewport (for this) | D62 |
 
+## Malleable widgets
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **MWidget** | A malleable widget: items (sliders, choices, toggles, actions, status texts, the host's own parts) described by a spec, with values and a layout that last between runs, changed in place by the person using it. Drawn as a **card** (in a corner of a view) or a **bar** (a row in a slot of the window). | malleable form, form (D25 and D43 use it) | D63 |
+| **states** (of an MWidget) | How a card shows itself: **label** (its title and a few words), **peek** (grown while pointed at, not taking input), **open** (taking input), **expanded** (big, in the middle, its layout editable). A bar is open; its editor is its expanded state. | modes; *forms* (those are a panel's, D43) | D63 |
+| **in-presentation layer** | One person's own changes to an MWidget's layout, made while using it, over the presentation rules (which are over the code). | personal layer, own layout | D63 |
+| **publish** (to the defaults) | Make a person's in-presentation layer the presentation rules for everyone, with publishing authority. | promote (that is code moving from a draft, ADR 0008) | D63 |
+| **publishing authority** | Who may publish: held by a person in a local roles file. | publisher switch | D63 |
+
 ## The view
 
 | Term | Definition | Avoid | Source |
