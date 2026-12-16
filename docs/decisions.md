@@ -1960,7 +1960,7 @@ MWidget store. In qt-graphkit, `MWidgetCard` (`widgets.card`) is the receding ma
 and a body that places itself; `Receding` is the talk panel's card. `MWidgets.card(id, card)` keeps its pin and shows
 it expanded while its editor is open. This re-aligns presence for this panel (a `d` part): presence says when, the
 MWidget states name what is shown. The meaning of peek and open moved from the draft's (peek: not taking input) to
-this; the glossary says so, to be confirmed.
+this; the owner confirmed it the same day.
 
 **Amended the same day: cards built from a spec's items** (the draft's corner forms, the `c` part). `MWidgets.make_card(id,
 window)` builds a card's body from its items: a slider (lo to hi in steps, its value in words), a choice, a toggle and
