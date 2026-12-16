@@ -1880,3 +1880,25 @@ Journey menu and the presenter's Script menu.
 is the hidden test, in both ways (`script_check --continuous`).
 
 **Not yet tried** with a person, a real voice or a real question to an agent.
+
+## D62. Packed tree layout and framing, in the core; the words for authoring a query (provisional) — 2026-12-16
+
+**Context.** The authoring-meld draft builds a query one offer at a time from a cursor, with a few large rich cards
+among compact ones. A grid of equal cells pushed the rich cards far apart, and framing the whole query made every word
+unreadable. The owner chose this part as the first promotion from the drafts (the pathfinder, setting precedents), and
+settled its words before it moved, as the promotion precedents ask.
+
+**Decision.**
+1. **Packed tree layout** (`graphkit_core.model.packed.packed_tree`): children right of their parent, one row per
+   leaf; columns and rows sized to their own nodes; a child that leads to a rich card goes first among its siblings,
+   so rich cards stand in a row as a clause reads; room kept beside the cursor for its phantoms.
+2. **Framing** (`graphkit_core.model.framing.frame`): should (cursor, phantoms with room to grow, other rich cards),
+   only panning if that fits at the zoom now; else zoom to fit it if readable (the floor); else must (cursor and
+   phantoms); else the cursor alone, keeping the zoom. Never past the ceiling (1.1). *Whole* frames everything.
+3. **Words** (glossary, "Authoring a query"): cursor (of a query), offer, rich card and compact card (node forms),
+   phantom, framing and frame. *Focus* keeps its meaning (where a walk starts).
+4. **Written afresh, not copied** (ADR 0008): the draft stays as history. On its 20-variable query the new layout
+   gives the same positions as the draft.
+
+**Not yet:** the glide (drawing, in qt-graphkit) and the view that uses these; the choices around them (after a
+choice, zoom floor, overview) stay presentation data.

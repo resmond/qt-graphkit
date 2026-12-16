@@ -94,6 +94,18 @@ When a new term is agreed, add it here.
 | **mutation** | A change of what is in view, offered on a selected node: a perspective (often a pose or a nest) with parameters from the node. Experimental. | | D30 |
 | **action ring** | The buttons around a selected node that offer its mutations; they fade in while the cursor is near. | radial menu | D30 |
 
+## Authoring a query
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **cursor** (of a query) | The one variable of a query being built from which the schema's offers come, and which the view follows. Not the *focus*, which is where a walk starts. | focus, current node, cursor node | D62 |
+| **offer** | A step or filter the schema allows from the cursor, not yet in the query; **chosen** once it is. | suggestion, option | D62 |
+| **rich card** | A node form: a card with its tabs and editors, for the one to three nodes the presentation rules raise (most often the cursor alone). | rich node, elevated node, focus node | D62 |
+| **compact card** | A node form: a card showing only its title, for every other node of the query. | small node | D62 |
+| **phantom** | A faint node standing where a new variable would land if an offer were chosen, shaped by its kind. | ghost (only the pictures of a transition), preview node | D62 |
+| **framing** | The rules that choose what the view shows next: the cursor and its phantoms, then the other rich cards, keeping the zoom if it fits, within a floor and a ceiling. Pictured as a magnifier over a stamp. | magnifier (as a name), auto-zoom | D62 |
+| **frame** | The rectangle and zoom the framing chose; the view glides to it. | viewport (for this) | D62 |
+
 ## The view
 
 | Term | Definition | Avoid | Source |
