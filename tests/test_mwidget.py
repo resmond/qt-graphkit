@@ -183,3 +183,63 @@ def test_the_graph_widgets_panel_buttons_stand_in_an_mwidget_column(qtbot, tmp_p
     assert list(m.bar("panels").shown) == ["b", "a"]
     assert made["b"].isVisible() and made["b"].y() < made["a"].y()
     assert gw.panel_buttons.isAncestorOf(made["a"])
+
+
+def menu_window(qtbot, tmp_path):
+    from qt_graphkit._qt import QtWidgets
+
+    menu_spec = Spec(
+        "menu-bar",
+        "Menu bar",
+        "menu",
+        "top",
+        (Item("file", "File", "action"), Item("view", "View", "action")),
+    )
+    bottom = Spec("bottom", "Bottom bar", "bar", "bottom", (Item("fit", "Fit all", "action"),))
+    win = QtWidgets.QMainWindow()
+    qtbot.addWidget(win)
+    file_menu = win.menuBar().addMenu("&File")
+    file_menu.addAction("Open")
+    view_menu = win.menuBar().addMenu("&View")
+    fit = QtGui.QAction("Fit all", win)
+    m = MWidgets(
+        {"menu-bar": menu_spec, "bottom": bottom},
+        Store(tmp_path / "own.json"),
+        Defaults(tmp_path / "r.json"),
+    )
+    m.offer("menu-bar/file", file_menu.menuAction())
+    m.offer("menu-bar/view", view_menu.menuAction())
+    m.offer("bottom/fit", fit)
+    menus = m.menu_bar("menu-bar", win.menuBar())
+    win.statusBar().addPermanentWidget(m.bar("bottom"))
+    win.show()
+    return win, m, menus, file_menu, fit
+
+
+def test_the_menu_bar_is_drawn_from_its_mwidget_and_changes_in_place(qtbot, tmp_path):
+    win, m, menus, file_menu, fit = menu_window(qtbot, tmp_path)
+    texts = lambda: [a.text() for a in win.menuBar().actions()]  # noqa: E731
+    assert texts() == ["&File", "&View"]  # the host's own text, keyboard letters kept
+    assert win.menuBar().actions()[0].menu() is file_menu
+    m.move("menu-bar", "view", -1)
+    m.rename("menu-bar", "file", "&Documents")
+    assert texts() == ["&View", "&Documents"]
+    assert m.actions["menu-bar/file"].text() == "&File"  # the host's action keeps its name
+    file_menu.setEnabled(False)
+    assert not menus.shown["file"].isEnabled()
+    m.set_hidden("menu-bar", "view", True)
+    assert texts() == ["&Documents"]
+
+
+def test_a_command_goes_to_the_menu_bar_and_a_menu_to_a_bar_as_a_drop_down(qtbot, tmp_path):
+    win, m, menus, file_menu, fit = menu_window(qtbot, tmp_path)
+    placed = {p.ref: p for p in m.arranged()["bottom"]}
+    assert m.targets(placed["fit"]) == ["bottom", "menu-bar"]
+    m.send(placed["fit"], "menu-bar")
+    assert [a.text() for a in win.menuBar().actions()][-1] == "Fit all"
+    with qtbot.waitSignal(fit.triggered):
+        menus.shown["bottom/fit"].trigger()
+    file_item = next(p for p in m.arranged()["menu-bar"] if p.ref == "file")
+    m.send(file_item, "bottom")
+    button = m.bar("bottom").shown["menu-bar/file"]
+    assert button.menu() is file_menu and button.text() == "File"

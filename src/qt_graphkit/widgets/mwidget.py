@@ -10,7 +10,9 @@ publishing authority, then **offers** the parts the items stand for, by ``<mwidg
 - a ``part`` or ``status`` item: a ``QWidget`` the host keeps up to date.
 
 ``bar(id)`` gives the bar to put in a slot of the window: a row (the bottom bar) or, when the
-spec's ``direction`` is ``column``, a column (the strip down the graph's top right edge). An item
+spec's ``direction`` is ``column``, a column (the strip down the graph's top right edge).
+``menu_bar(id, bar)`` draws a ``menu``-shaped MWidget into the window's own ``QMenuBar``: its
+items are the host's menus (offered as ``menu.menuAction()``) and commands. An item
 whose part is not offered shows as a greyed button that says so. Right-click a bar, or call
 ``edit(id)``, for the editor (the bar's expanded state): move, hide, rename, send to another
 bar; reset the person's own layout; publish it to the defaults, with authority.
@@ -54,6 +56,7 @@ class MWidgets(QtCore.QObject):
         self.actions: dict[str, QtGui.QAction] = {}
         self.parts: dict[str, Part] = {}
         self.bars: dict[str, MWidgetBar] = {}
+        self.menus: dict[str, MWidgetMenuBar] = {}
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
     # ---- what the host offers
@@ -134,6 +137,23 @@ class MWidgets(QtCore.QObject):
             b = self.bars[mwidget] = MWidgetBar(self, mwidget, parent)
         return b
 
+    def menu_bar(self, mwidget: str, bar: QtWidgets.QMenuBar) -> MWidgetMenuBar:
+        """Draw a menu-shaped MWidget into ``bar`` (a window's menu bar): its items in order."""
+        if self.specs[mwidget].shape != "menu":
+            raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a menu")
+        m = self.menus.get(mwidget)
+        if m is None:
+            m = self.menus[mwidget] = MWidgetMenuBar(self, mwidget, bar)
+        return m
+
+    def targets(self, placed: Placed) -> list[str]:
+        """Where an item may be sent: the bars and menu bars that can hold it (its home first)."""
+        out = [placed.home]
+        for k, s in self.specs.items():
+            if k != placed.home and s.shape in ("bar", "menu") and s.accepts(placed.item):
+                out.append(k)
+        return out
+
     def edit(self, mwidget: str, parent: QtWidgets.QWidget | None = None) -> MWidgetEditor:
         dialog = MWidgetEditor(self, mwidget, parent)
         dialog.show()
@@ -142,6 +162,8 @@ class MWidgets(QtCore.QObject):
     def _rebuild(self) -> None:
         for b in self.bars.values():
             b.rebuild()
+        for m in self.menus.values():
+            m.rebuild()
         shown = {w for b in self.bars.values() for w in b.shown.values()}
         for part in self.parts.values():
             if part not in shown:
@@ -213,6 +235,8 @@ class MWidgetBar(QtWidgets.QWidget):
             button.setToolTip(f"{tip}\n(not offered here)".strip())
             return button
         button.setToolTip(tip or action.toolTip())
+        if p.label == p.item.label and action.menu() is not None:
+            button.setText(action.text().replace("&", ""))
 
         def follow() -> None:
             button.setEnabled(action.isEnabled())
@@ -222,7 +246,12 @@ class MWidgetBar(QtWidgets.QWidget):
         follow()
         action.changed.connect(follow)
         button.destroyed.connect(lambda *_: _quietly(action.changed.disconnect, follow))
-        button.clicked.connect(lambda _=False: action.trigger())
+        if action.menu() is not None:  # a menu sent here from the menu bar: a drop-down button
+            button.setMenu(action.menu())
+            button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+            button.setCheckable(False)
+        else:
+            button.clicked.connect(lambda _=False: action.trigger())
         return button
 
     def _menu(self, at: QtCore.QPoint) -> None:
@@ -231,6 +260,78 @@ class MWidgetBar(QtWidgets.QWidget):
             lambda _=False: self.mw.edit(self.id, self.window())
         )
         menu.exec(self.mapToGlobal(at))
+
+
+class MWidgetMenuBar(QtCore.QObject):
+    """A menu-shaped MWidget drawn into a window's ``QMenuBar``: a stand-in action for each item
+    shown (the host's own menu, or a command that triggers the host's action), so a rename is the
+    person's and never changes the host's action. Right-click the menu bar for its editor.
+
+    Qt makes a stand-in that carries a menu that menu's ``menuAction()`` while it lives: change a
+    menu through the menu itself (``setEnabled``, ``setTitle``), not through an action kept from
+    before."""
+
+    rebuilt = Signal()
+
+    def __init__(self, mw: MWidgets, mwidget: str, bar: QtWidgets.QMenuBar) -> None:
+        super().__init__(bar)
+        self.mw, self.id, self.bar = mw, mwidget, bar
+        self.shown: dict[str, QtGui.QAction] = {}
+        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        bar.customContextMenuRequested.connect(self._menu)
+        self.rebuild()
+
+    def rebuild(self) -> None:
+        offered = set(self.mw.actions.values())
+        for a in self.bar.actions():
+            if a in offered or a in self.shown.values():
+                self.bar.removeAction(a)
+        for a in self.shown.values():
+            a.deleteLater()
+        self.shown = {}
+        for p in self.mw.arranged()[self.id]:
+            if not p.hidden:
+                a = self._make(p)
+                self.bar.addAction(a)
+                self.shown[p.ref] = a
+        self.rebuilt.emit()
+
+    def _make(self, p: Placed) -> QtGui.QAction:
+        host = self.mw.actions.get(f"{p.home}/{p.item.key}")
+        a = QtGui.QAction(p.label, self)
+        if host is None:
+            a.setEnabled(False)
+            a.setToolTip(f"{p.item.tip}\n(not offered here)".strip())
+            return a
+        if p.label == p.item.label:
+            a.setText(host.text())  # the host's own text, with its keyboard letter
+        if host.menu() is not None:
+            a.setMenu(host.menu())
+        else:
+            a.triggered.connect(lambda _=False: host.trigger())
+
+        def follow() -> None:
+            a.setEnabled(host.isEnabled())
+            a.setCheckable(host.isCheckable() and host.menu() is None)
+            a.setChecked(host.isChecked())
+            a.setToolTip(p.item.tip or host.toolTip())
+
+        follow()
+        host.changed.connect(follow)
+        a.destroyed.connect(lambda *_: _quietly(host.changed.disconnect, follow))
+        return a
+
+    def _menu(self, at: QtCore.QPoint) -> None:
+        menu = QtWidgets.QMenu(self.bar)
+        menu.addAction(f"Edit {self.mw.specs[self.id].title.lower()}...").triggered.connect(
+            lambda _=False: self.mw.edit(self.id, self.bar.window())
+        )
+        window = self.bar.window()
+        if isinstance(window, QtWidgets.QMainWindow) and (own := window.createPopupMenu()):
+            menu.addSeparator()  # the window's own list of panels, as a right-click gave before
+            for a in own.actions():
+                menu.addAction(a)
+        menu.exec(self.bar.mapToGlobal(at))
 
 
 def _quietly(f: Callable[..., object], *args: object) -> None:
@@ -279,7 +380,6 @@ class MWidgetEditor(QtWidgets.QDialog):
             if w is not None:
                 w.hide()
                 w.deleteLater()
-        bars = [k for k, s in self.mw.specs.items() if s.shape == "bar"]
         rows = self.mw.arranged()[self.id]
         for i, p in enumerate(rows):
             name = QtWidgets.QLineEdit(p.label)
@@ -296,10 +396,11 @@ class MWidgetEditor(QtWidgets.QDialog):
             shown.setChecked(not p.hidden)
             shown.toggled.connect(lambda on, r=p.ref: self.mw.set_hidden(self.id, r, not on))
             where = QtWidgets.QComboBox()
+            bars = self.mw.targets(p)
             where.addItems([self.mw.specs[b].title for b in bars])
             where.setCurrentIndex(bars.index(self.id))
-            where.setToolTip("the bar it stands in")
-            where.activated.connect(lambda j, p=p: self.mw.send(p, bars[j]))
+            where.setToolTip("the bar it stands in (only those that can hold it)")
+            where.activated.connect(lambda j, p=p, bars=bars: self.mw.send(p, bars[j]))
             for col, w in enumerate((name, up, down, shown, where)):
                 self.grid.addWidget(w, i, col)
         ok, why = self.mw.allowed()
@@ -321,4 +422,4 @@ class MWidgetEditor(QtWidgets.QDialog):
             )
 
 
-__all__ = ["MWidgetBar", "MWidgetEditor", "MWidgets"]
+__all__ = ["MWidgetBar", "MWidgetEditor", "MWidgetMenuBar", "MWidgets"]
