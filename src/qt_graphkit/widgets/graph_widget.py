@@ -22,12 +22,12 @@ message). A result that arrives after ``set_source`` is dropped.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from graphkit_core.lens import combine
-from graphkit_core.model import Graph, Subgraph, TypeRegistry
+from graphkit_core.model import Graph, Subgraph, TypeRegistry, packed_placer
 from graphkit_core.node_text import MAX_LINES, NodeText, NoText, TextProvider, TextState
 from graphkit_core.perspective import VIEWPOINTS, Camera, Looks, Perspective
 from graphkit_core.sources import (
@@ -621,6 +621,36 @@ class GraphWidget(QtWidgets.QWidget):
         edges and clear of the button row along the bottom; False when nothing is shown."""
         self._need_stage()
         return self.sync.fit_all()
+
+    def follow(
+        self,
+        cursor: str,
+        phantoms: Iterable[str] = (),
+        rich: Iterable[str] = (),
+        *,
+        whole: bool = False,
+        ms: int | None = None,
+    ):
+        """Glide to the frame the core's framing chooses for the cursor (D62); see
+        ``ViewSync.follow``. The frame, or None when the cursor is not shown."""
+        self._need_stage()
+        return self.sync.follow(cursor, phantoms, rich, whole=whole, ms=ms)
+
+    def packed(
+        self,
+        root: str | None,
+        children: Mapping[str, Sequence[str]] | None = None,
+        *,
+        rich: Iterable[str] = (),
+        cursor: str | None = None,
+    ) -> None:
+        """Lay the shown nodes out as a packed tree (D62): ``children`` lists each node's
+        children in order from ``root``; leads to the ``rich`` cards go first. ``None``: back to
+        the layered layout. Used while no perspective is in use."""
+        self.sync.placer = (
+            None if root is None else packed_placer(root, children or {}, rich=rich, cursor=cursor)
+        )
+        self.sync.layout(glide=True)
 
     def set_camera(self, camera: Camera) -> bool:
         """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""

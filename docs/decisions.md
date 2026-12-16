@@ -1900,5 +1900,11 @@ settled its words before it moved, as the promotion precedents ask.
 4. **Written afresh, not copied** (ADR 0008): the draft stays as history. On its 20-variable query the new layout
    gives the same positions as the draft.
 
-**Not yet:** the glide (drawing, in qt-graphkit) and the view that uses these; the choices around them (after a
-choice, zoom floor, overview) stay presentation data.
+5. **In the view** (qt-graphkit): `ViewSync.follow(cursor, phantoms, rich)` asks the core for the frame and glides
+   there with the glide the view already had (`_glide_view`: ease in-out cubic, zoom even to the eye; the draft had
+   made the same again), over `follow_ms` (900 ms). `GraphWidget.packed(root, children, rich=, cursor=)` lays the
+   shown nodes out as a packed tree through the view's placer (`graphkit_core.model.packed_placer`); `packed(None)`
+   goes back to the layered layout. Both are on the session API (`gk.follow`, `gk.packed`).
+
+**Not yet:** the cards, tabs and phantoms the layout was made for (today's nodes stand in; phantoms are any nodes
+named as such); the choices around framing (after a choice, zoom floor, overview) stay presentation data.

@@ -241,6 +241,27 @@ class Graphkit:
         self._record("fit_all")
         return fitted
 
+    def follow(self, cursor: str, *phantoms: str, rich: Iterable[str] = (), whole: bool = False):
+        """Glide to what matters now around the cursor (D62's framing): the cursor, the nodes
+        standing for its phantoms, the other rich cards; the frame chosen, or None."""
+        cursor = self.canonical(cursor)
+        frame = self.widget.follow(cursor, self._known(phantoms), self._known(rich), whole=whole)
+        self._record("follow", cursor=cursor, phantoms=list(phantoms), rich=list(rich), whole=whole)
+        return frame
+
+    def packed(
+        self,
+        root: str | None,
+        children: Mapping[str, Iterable[str]] | None = None,
+        *,
+        rich: Iterable[str] = (),
+        cursor: str | None = None,
+    ) -> None:
+        """Lay the shown nodes out as a packed tree from ``root`` (D62); None: the usual layout."""
+        kids = {k: list(v) for k, v in (children or {}).items()}
+        self.widget.packed(root, kids, rich=tuple(rich), cursor=cursor)
+        self._record("packed", root=root, children=kids, rich=list(rich), cursor=cursor)
+
     # ---- text viewers ------------------------------------------------------------------
     def text_state(self, node_id: str) -> TextState:
         return self.widget.text_state(node_id)

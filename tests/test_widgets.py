@@ -586,3 +586,50 @@ def test_the_property_panel_is_held_back_and_comes_again(widget, qtbot, mode):
     assert not part.isVisible()  # a selection does not bring it while something needs the room
     widget.hold_properties(False)
     assert part.isVisible()
+
+
+def test_packed_lays_the_shown_nodes_out_as_a_tree(widget, qtbot):
+    widget.show()
+    widget.resize(1200, 800)
+    widget.load(["hub"], depth=1)
+    widget.sync.settle()
+    shown = sorted(n for n in widget.graph.nodes if n != "hub")
+    widget.packed("hub", {"hub": shown}, rich=[shown[-1]])
+    widget.sync.settle()
+    at = {n: widget.node_rect(n) for n in widget.graph.nodes}
+    first = shown[-1]  # leads to a rich card: first among its siblings, on its parent's row
+    assert abs(at[first].center().y() - at["hub"].center().y()) < 1
+    assert all(at[n].left() > at["hub"].right() for n in shown)
+    rows = sorted(at[n].center().y() for n in shown)
+    assert rows == sorted(set(rows))  # one row each
+    widget.packed(None)
+    assert widget.sync.placer is None
+
+
+def test_follow_only_pans_while_it_fits_and_centres_the_cursor(widget, qtbot):
+    widget.show()
+    widget.resize(1200, 800)
+    widget.load(["hub"], depth=1)
+    widget.sync.settle()
+    view = widget.sync.node_graph.viewer()
+    widget.sync._view_at(0.8, QtCore.QPointF(-3000, -3000))  # far off, at 0.8
+    frame = widget.follow("hub", ms=0)
+    assert frame.held == "should" and frame.panned_only
+    assert abs(view.transform().m11() - 0.8) < 1e-6
+    port = view.viewport().rect()
+    hub = view.mapFromScene(widget.sync.scene_node("hub").view.sceneBoundingRect()).boundingRect()
+    assert abs(hub.center().x() - port.center().x()) < 3
+    assert abs(hub.center().y() - port.center().y()) < 3
+
+
+def test_follow_whole_fits_everything_and_needs_the_cursor_shown(widget, qtbot):
+    widget.show()
+    widget.resize(1200, 800)
+    widget.load(["hub"], depth=1)
+    widget.sync.settle()
+    assert widget.follow("nobody", ms=0) is None
+    frame = widget.follow("hub", whole=True, ms=0)
+    assert frame.held == "whole"
+    view = widget.sync.node_graph.viewer()
+    shown = view.mapFromScene(widget.sync._shown_rect()).boundingRect()
+    assert view.viewport().rect().contains(shown)

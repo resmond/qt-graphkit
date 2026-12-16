@@ -50,6 +50,8 @@ from graphkit_core.model import (
     edge_label,
     layered_layout,
 )
+from graphkit_core.model.framing import FLOOR, Frame, Rect
+from graphkit_core.model.framing import frame as choose_frame
 from graphkit_core.perspective import (
     Camera,
     Detail,
@@ -92,6 +94,7 @@ FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
 # the view to fit them), then the new nodes fade in where they belong.
 PROXY_BELOW = 70.0  # NodeGraphQt's own threshold
+FOLLOW_MS = 900  # follow(): the glide to the next frame (D62)
 PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.phase_ms)
 # each step starts this far (a fraction of the step before) before the one before it ends, so
 # the change flows on rather than pausing while the last of a fade or a glide plays out
@@ -231,6 +234,7 @@ class ViewSync:
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
         self.rank_gap, self.node_gap = RANK_GAP, NODE_GAP
         self._look: QtCore.QVariantAnimation | None = None  # look_at's move
+        self.follow_ms = FOLLOW_MS  # follow's glide to the next frame (D62)
         # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
         self.proxy_below = PROXY_BELOW
         self._rolled_out = False
@@ -1167,6 +1171,62 @@ class ViewSync:
             to, centre = scale, viewer.mapToScene(port.center()) + by / scale
         self._glide_view(to, centre, ms)
         return True
+
+    def follow(
+        self,
+        cursor: str,
+        phantoms: Iterable[str] = (),
+        rich: Iterable[str] = (),
+        *,
+        whole: bool = False,
+        floor: float = FLOOR,
+        ms: int | None = None,
+    ) -> Frame | None:
+        """Glide to the frame the core's framing chooses (D62) for the ``cursor`` node, the
+        nodes standing for its ``phantoms`` and the other ``rich`` cards: only a pan while they
+        fit at the zoom now, else zoom out no further than ``floor``, the cursor winning last.
+        ``whole``: everything shown. Over ``ms`` (default ``follow_ms``); the frame, or None when
+        the cursor is not shown."""
+        if cursor not in self._scene:
+            return None
+
+        def rect(node_id: str) -> Rect | None:
+            scene = self._scene.get(node_id)
+            if scene is None:
+                return None
+            r = scene.view.sceneBoundingRect()
+            return Rect(r.x(), r.y(), r.width(), r.height())
+
+        def rects(ids: Iterable[str]) -> list[Rect]:
+            found = (rect(i) for i in ids if i != cursor)
+            return [r for r in found if r is not None]
+
+        everything = None
+        if whole:
+            r = self._shown_rect()
+            everything = Rect(r.x(), r.y(), r.width(), r.height())
+        viewer = self.node_graph.viewer()
+        chosen = choose_frame(
+            self._room(0),
+            viewer.transform().m11() or 1.0,
+            rect(cursor),
+            rects(phantoms),
+            rects(rich),
+            whole=everything,
+            floor=floor,
+        )
+        centre = self._centre_for(chosen.zoom, QtCore.QPointF(*chosen.centre), margin=0)
+        self._glide_view(chosen.zoom, centre, self.follow_ms if ms is None else ms)
+        return chosen
+
+    def _centre_for(self, scale: float, point: QtCore.QPointF, margin: int) -> QtCore.QPointF:
+        """The scene point at the viewport's centre that puts ``point`` at the room's centre
+        (the room: the viewport less the margins, the bottom strip and the side panels)."""
+        port = self.node_graph.viewer().viewport().rect()
+        room_w, room_h = self._room(margin)
+        top = point.y() - (margin + room_h / 2) / scale
+        left = point.x() - (self.fit_sides()[0] + margin + room_w / 2) / scale
+        return QtCore.QPointF(left + port.width() / scale / 2, top + port.height() / scale / 2)
 
     def edge_path(self, edge_id: str) -> QtGui.QPainterPath | None:
         """How a shown edge is drawn, in the scene's coordinates (None: it is not)."""
