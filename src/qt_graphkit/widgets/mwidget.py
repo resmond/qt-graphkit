@@ -151,6 +151,7 @@ class MWidgetBar(QtWidgets.QWidget):
         self.shown: dict[str, QtWidgets.QWidget] = {}  # ref -> what stands for it now
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
+        self.setToolTip(f"{mw.specs[mwidget].title}: right-click to change it")
         self.rebuild()
 
     def rebuild(self) -> None:
@@ -162,6 +163,7 @@ class MWidgetBar(QtWidgets.QWidget):
                 w.hide()
                 w.setParent(None)  # the host's part: kept alive by the host, placed again below
             else:
+                w.hide()  # gone now, not when the deferred delete comes
                 w.deleteLater()
         self.shown = {}
         for p in self.mw.arranged()[self.id]:
@@ -256,6 +258,7 @@ class MWidgetEditor(QtWidgets.QDialog):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w is not None:
+                w.hide()
                 w.deleteLater()
         bars = [k for k, s in self.mw.specs.items() if s.shape == "bar"]
         rows = self.mw.arranged()[self.id]
