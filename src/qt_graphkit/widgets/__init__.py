@@ -11,6 +11,7 @@ line, and where one is) and ``PresenterWindow`` (for the second screen) are prop
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.backstage import BackstageWindow
 from qt_graphkit.widgets.capture import CaptureBar
+from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
@@ -37,6 +38,7 @@ __all__ = [
     "Crumbs",
     "MakeRoom",
     "MWidgetBar",
+    "MWidgetCard",
     "MWidgetMenuBar",
     "MWidgetEditor",
     "MWidgets",

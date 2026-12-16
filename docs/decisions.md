@@ -1952,3 +1952,13 @@ label, hidden), now and after each change. Its lines (Speaking, Listening, the t
 order, each shown or left out; Voice goes with Speaking and Pin with Selecting; each can be renamed. A card's items
 stay in it. Its resting, dragging and place are unchanged (D48). Next: the card itself, with its four states, the talk
 panel the first, its resting line the label state.
+
+**Amended the same day: the card, the talk panel first.** A card's state is named from its presence (D48;
+`graphkit_core.mwidget.card`): resting is **label**, opened by itself (pointer, key, guide) is **peek**, pinned is
+**open**, its editor open is **expanded**; hidden is no state. Only label and open are kept: the pin, in the person's
+MWidget store. In qt-graphkit, `MWidgetCard` (`widgets.card`) is the receding machinery made general: a label widget
+and a body that places itself; `Receding` is the talk panel's card. `MWidgets.card(id, card)` keeps its pin and shows
+it expanded while its editor is open. This re-aligns presence for this panel (a `d` part): presence says when, the
+MWidget states name what is shown. The meaning of peek and open moved from the draft's (peek: not taking input) to
+this; the glossary says so, to be confirmed. Still to come: cards built from a spec's items (sliders, choices; the
+draft's corner forms, a `c` part).

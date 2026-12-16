@@ -122,3 +122,35 @@ def test_hidden_is_hidden(host):
     assert not host.receding.chip.isVisible() and not host.display.talk_panel.isVisible()
     host.receding.show(True)
     assert host.receding.chip.isVisible()
+
+
+def test_the_talk_panel_is_a_card_with_four_states_its_pin_kept(host, tmp_path):
+    from graphkit_core.mwidget import Defaults, Item, Spec, Store
+
+    from qt_graphkit.widgets import MWidgets
+
+    r, panel = host.receding, host.display.talk_panel
+    seen = []
+    r.state_changed.connect(seen.append)
+    spec = Spec(
+        "talk", "Talk panel", "card", "bottom-right", (Item("speaking", "Speaking", "part"),)
+    )
+    store = Store(tmp_path / "own.json")
+    mw = MWidgets({"talk": spec}, store, Defaults(tmp_path / "r.json"))
+    mw.card("talk", r)
+    assert r.state == "label"
+    by = r.chip.geometry().center()
+    look(host, by, 1)
+    assert r.state == "peek" and panel.isVisible()
+    look(host, QtCore.QPoint(5, 5), 2)
+    look(host, QtCore.QPoint(5, 5), 9)
+    assert r.state == "label"
+    panel.pin.setChecked(True)  # the person pins it: open, and kept so
+    assert r.state == "open" and Store(tmp_path / "own.json").state("talk").state == "open"
+    dialog = mw.edit("talk", host)
+    assert r.state == "expanded"
+    dialog.accept()
+    assert r.state == "open"
+    panel.pin.setChecked(False)
+    assert mw.kept_open("talk") is False
+    assert seen[:3] == ["peek", "label", "open"] and "expanded" in seen

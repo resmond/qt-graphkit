@@ -19,15 +19,26 @@ bar; reset the person's own layout; publish it to the defaults, with authority.
 
 A card that the host draws itself (the talk panel) is **followed**: ``follow(id, arrange)``
 calls ``arrange`` with its items in order, each ``(key, label, hidden)``, now and after every
-change; ``edit(id)`` is its editor too. A card's items stay in it. The card itself (its states,
-standing in a corner) is a later part.
+change; ``edit(id)`` is its editor too. A card's items stay in it. Its states (label, peek, open,
+expanded) are an ``MWidgetCard``'s (``widgets.card``); ``card(id, card)`` keeps its pin as the
+kept state (open or label) and shows it expanded while its editor is open.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from graphkit_core.mwidget import Defaults, Layout, Spec, Store, arranged, move_item
+from graphkit_core.mwidget import (
+    LABEL,
+    OPEN,
+    Defaults,
+    Layout,
+    Spec,
+    Store,
+    arranged,
+    move_item,
+    pinned_by,
+)
 from graphkit_core.mwidget.layout import HOME, Placed
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -60,6 +71,7 @@ class MWidgets(QtCore.QObject):
         self.parts: dict[str, Part] = {}
         self.bars: dict[str, MWidgetBar] = {}
         self.menus: dict[str, MWidgetMenuBar] = {}
+        self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
@@ -159,6 +171,23 @@ class MWidgets(QtCore.QObject):
     def _lines(self, mwidget: str) -> list[tuple[str, str, bool]]:
         return [(p.item.key, p.label, p.hidden) for p in self.arranged()[mwidget]]
 
+    def card(self, mwidget: str, card: QtCore.QObject) -> QtCore.QObject:
+        """Let ``card`` (an ``MWidgetCard``) be ``mwidget``'s: its pin is kept as its state
+        (open or label), and it is expanded while its editor is open."""
+        if self.specs[mwidget].shape != "card":
+            raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a card")
+        self.cards[mwidget] = card
+        card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
+        return card
+
+    def kept_open(self, mwidget: str) -> bool:
+        """Whether the card was left open (pinned) last time."""
+        return pinned_by(self.store.state(mwidget).state)
+
+    def _keep(self, mwidget: str, state: str) -> None:
+        self.store.set_state(mwidget, state)
+        self.store.save()
+
     def targets(self, placed: Placed) -> list[str]:
         """Where an item may be sent: the bars and menu bars that can hold it (its home first);
         a card's items stay in it (its host draws them)."""
@@ -172,6 +201,10 @@ class MWidgets(QtCore.QObject):
 
     def edit(self, mwidget: str, parent: QtWidgets.QWidget | None = None) -> MWidgetEditor:
         dialog = MWidgetEditor(self, mwidget, parent)
+        card = self.cards.get(mwidget)
+        if card is not None:  # expanded while its editor is open
+            card.set_editing(True)
+            dialog.finished.connect(lambda _=0: card.set_editing(False))
         dialog.show()
         return dialog
 
