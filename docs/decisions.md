@@ -1932,7 +1932,7 @@ after dropping the row of journey buttons that sat there unused. The words were 
 
 **Not yet (named parts):** cards (the draft's corner forms: label, peek, open, expanded, in qt-graphkit; a `c` part);
 re-aligning the core's other kept-state patterns with MWidgets (`projection.forms` for VS Code forms, `presence` for a
-panel's resting and near, D48; `d` parts); the talk panel as an MWidget.
+panel's resting and near, D48; `d` parts).
 
 **Amended the same day: the top-right strip.** A bar runs as a row or, with `direction: column` in its spec, a
 column. The graph widget's panel buttons stand in such a column once the host calls `set_panel_bar(bar)` and offers
@@ -1945,3 +1945,10 @@ home). `MWidgets.menu_bar(id, bar)` draws it into the window's own `QMenuBar`, o
 the person reorders, hides and renames menus (a stand-in action each, so the host's own is never renamed), sends a
 command from a bar into the menu bar, or a menu to a bar, where it is a drop-down button. The editor offers only the
 bars that can hold an item. Right-click the menu bar for its editor; the window's own list of panels follows below it.
+
+**Amended the same day: the talk panel's lines.** The owner chose its lines now and the card next. The talk panel is
+a `card`-shaped MWidget whose host draws it: `MWidgets.follow(id, arrange)` hands it the items in order as (key,
+label, hidden), now and after each change. Its lines (Speaking, Listening, the trigger-word line, Selecting) go in any
+order, each shown or left out; Voice goes with Speaking and Pin with Selecting; each can be renamed. A card's items
+stay in it. Its resting, dragging and place are unchanged (D48). Next: the card itself, with its four states, the talk
+panel the first, its resting line the label state.

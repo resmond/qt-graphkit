@@ -17,6 +17,10 @@ It is dragged by anything that is not a button, and keeps its place as a share o
 person has dragged it (``by_hand``) it may step aside for what it would cover (``aside``). Its own
 clicks never mark anything, and they do not pause a guide. Each button is a target
 (``talk.<row>.<choice>``) that is the person's alone to press.
+
+Its lines can be rearranged by the person (``arrange``, an MWidget card's items, qt-graphkit D63):
+Speaking, Listening, Selecting and the trigger-word line in any order, each shown or left out;
+Voice and Pin go with their lines; each can be renamed.
 """
 
 from __future__ import annotations
@@ -73,6 +77,8 @@ DETAIL_TIPS = {
 }
 AGAIN, PREFER = "Say it again as", "I prefer this one"
 COLOURS = {IDLE: "", TALKING: "#ff9f1c", HEARING: "#e5484d", WORKING: "#4c9be8"}
+TRIGGER, VOICE, PIN = "trigger", "voice", "pin"  # the parts ``arrange`` knows besides the rows
+LINES = (SPEAKING, LISTENING, TRIGGER, SELECTING)  # the lines, in their first order
 
 
 def _style(palette: QtGui.QPalette) -> str:
@@ -137,34 +143,29 @@ class TalkPanel(QtWidgets.QFrame):
         self.names: dict[str, QtWidgets.QLabel] = {}
         self.activities: dict[str, QtWidgets.QLabel] = {}
         self.statuses: dict[str, QtWidgets.QLabel] = {}
+        self.order: list[str] = list(LINES)  # the lines, top to bottom (``arrange``)
+        self.left_out: set[str] = set()  # lines and parts the person left out
+        self.pin_offered = False  # only where it recedes (``receding``)
         for name in ROWS:
-            # below Speaking: why another voice, and how it speaks; below Listening: its trigger
-            y = {SPEAKING: 0, LISTENING: 3, SELECTING: 5}[name]
-            title = self.names[name] = self._label(TITLES[name])
-            grid.addWidget(title, y, 0)
+            self.names[name] = self._label(TITLES[name])
             for x, choice in enumerate(CHOICES):
                 b = self._choice(choice.capitalize(), TIPS[name][x])
                 b.setAccessibleName(f"{TITLES[name]} {choice}")
                 b.clicked.connect(lambda _=False, n=name, c=choice: self._pressed(n, c))
-                grid.addWidget(b, y, x + 1)
                 self.buttons[name, choice] = b
             doing = self.activities[name] = self._label()
             doing.setTextFormat(Qt.TextFormat.RichText)  # only the words below
             doing.setIndent(8)
             self.statuses[name] = self._label()
             self.statuses[name].setWordWrap(True)
-            grid.addWidget(self.activities[name], y, 4)
-            grid.addWidget(self.statuses[name], y, 5)
         self.fold = self._small("Voice", "How it speaks: pace, detail and voice")
         self.fold.setCheckable(True)
         self.fold.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.fold.setArrowType(Qt.ArrowType.RightArrow)
         self.fold.clicked.connect(self._folded)
-        grid.addWidget(self.fold, 0, 6)
         self.pin = self._small("Pin", "Keep it open; else it rests as one line while you are away")
         self.pin.setCheckable(True)
-        self.pin.hide()  # only where it recedes (``receding``)
-        grid.addWidget(self.pin, 5, 6)
+        self.pin.hide()
         self.trigger = self._choice(
             "Trigger word", "Said by itself, after a pause, this word sends the line as Go does"
         )
@@ -175,7 +176,9 @@ class TalkPanel(QtWidgets.QFrame):
         self.word.setMaxLength(LONGEST)
         self.word.setCursor(Qt.CursorShape.IBeamCursor)
         self.word.editingFinished.connect(self._worded)
-        row = QtWidgets.QHBoxLayout()
+        self.trigger_line = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(self.trigger_line)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
         row.addWidget(self.trigger)
         row.addWidget(self.word)
@@ -187,18 +190,83 @@ class TalkPanel(QtWidgets.QFrame):
         self.answers.clicked.connect(lambda on: self.talk.set_trigger(ANSWER, on=on))
         row.addWidget(self.answers)
         row.addStretch(1)
-        grid.addLayout(row, 4, 1, 1, 6)
         self.how = self._how()
         self.how.hide()
-        grid.addWidget(self.how, 2, 0, 1, 7)
         self.because = self._label()  # why not the first voice
         self.because.setWordWrap(True)
         self.because.hide()
-        grid.addWidget(self.because, 1, 0, 1, 7)
+        self.titles = {**TITLES, TRIGGER: "Trigger word", VOICE: "Voice", PIN: "Pin"}
+        self._lay_out()
         window.installEventFilter(self)
         talk.watch(self.refresh)
         self.refresh()
         self.hide()
+
+    # ---- its lines, as the person arranged them (D63) -------------------------------------------
+    def arrange(self, lines: list[tuple[str, str, bool]]) -> None:
+        """(key, label, hidden) for its lines and parts, in order: ``LINES``, ``VOICE``, ``PIN``.
+        Keys it does not know are passed over; lines not named keep their place at the end."""
+        known = {*LINES, VOICE, PIN}
+        given = [k for k, _, _ in lines if k in LINES]
+        self.order = given + [k for k in LINES if k not in given]
+        self.left_out = {k for k, _, hidden in lines if hidden and k in known}
+        titles = {**TITLES, TRIGGER: "Trigger word", VOICE: "Voice", PIN: "Pin"}
+        self.titles = {**titles, **{k: label for k, label, _ in lines if k in known and label}}
+        self._lay_out()
+        self.refresh()
+
+    def _lay_out(self) -> None:
+        grid = self.layout()
+        parts = [
+            *self.names.values(),
+            *self.buttons.values(),
+            *self.activities.values(),
+            *self.statuses.values(),
+            *(self.fold, self.pin, self.trigger_line, self.how, self.because),
+        ]
+        for w in parts:
+            grid.removeWidget(w)
+        y = 0
+        for line in self.order:
+            shown = line not in self.left_out
+            if line == TRIGGER:
+                grid.addWidget(self.trigger_line, y, 1, 1, 6)
+                self.trigger_line.setVisible(shown)
+                self.trigger.setText(self.titles[TRIGGER])
+                y += 1
+                continue
+            self.names[line].setText(self.titles[line])
+            grid.addWidget(self.names[line], y, 0)
+            for x, choice in enumerate(CHOICES):
+                grid.addWidget(self.buttons[line, choice], y, x + 1)
+            grid.addWidget(self.activities[line], y, 4)
+            grid.addWidget(self.statuses[line], y, 5)
+            for w in (
+                self.names[line],
+                *(self.buttons[line, c] for c in CHOICES),
+                self.activities[line],
+                self.statuses[line],
+            ):
+                w.setVisible(shown)
+            if line == SPEAKING:  # its Voice, why another voice, and how it speaks, below it
+                grid.addWidget(self.fold, y, 6)
+                self.fold.setText(self.titles[VOICE])
+                self.fold.setVisible(shown and VOICE not in self.left_out)
+                grid.addWidget(self.because, y + 1, 0, 1, 7)
+                grid.addWidget(self.how, y + 2, 0, 1, 7)
+                self.how.setVisible(self.fold.isVisibleTo(self) and self.fold.isChecked())
+                y += 3
+                continue
+            if line == SELECTING:
+                grid.addWidget(self.pin, y, 6)
+                self.pin.setText(self.titles[PIN])
+                self.pin.setVisible(self.pin_offered and shown and PIN not in self.left_out)
+            y += 1
+
+    def offer_pin(self) -> None:
+        """Where it recedes, it has a pin (unless the person left it out)."""
+        self.pin_offered = True
+        self._lay_out()
 
     @staticmethod
     def _label(text: str = "") -> QtWidgets.QLabel:
@@ -289,7 +357,7 @@ class TalkPanel(QtWidgets.QFrame):
     def show_how(self, shown: bool) -> None:
         self.fold.setChecked(shown)
         self.fold.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
-        self.how.setVisible(shown)
+        self.how.setVisible(shown and self.fold.isVisibleTo(self))
         self._fit()
 
     def _folded(self, shown: bool) -> None:
@@ -369,7 +437,7 @@ class TalkPanel(QtWidgets.QFrame):
             self.statuses[row.name].setToolTip(row.why)
             if row.name == SPEAKING:
                 self.because.setText("" if row.why else row.because)
-                self.because.setVisible(bool(self.because.text()))
+                self.because.setVisible(bool(self.because.text()) and SPEAKING not in self.left_out)
         trigger = self.talk.triggers[SEND]
         self._look(self.trigger, trigger.on, "on")
         self._look(self.answers, self.talk.triggers[ANSWER].on, "on")

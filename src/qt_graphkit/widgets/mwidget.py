@@ -17,7 +17,10 @@ whose part is not offered shows as a greyed button that says so. Right-click a b
 ``edit(id)``, for the editor (the bar's expanded state): move, hide, rename, send to another
 bar; reset the person's own layout; publish it to the defaults, with authority.
 
-Cards (an MWidget standing in a corner) are a later part.
+A card that the host draws itself (the talk panel) is **followed**: ``follow(id, arrange)``
+calls ``arrange`` with its items in order, each ``(key, label, hidden)``, now and after every
+change; ``edit(id)`` is its editor too. A card's items stay in it. The card itself (its states,
+standing in a corner) is a later part.
 """
 
 from __future__ import annotations
@@ -57,6 +60,7 @@ class MWidgets(QtCore.QObject):
         self.parts: dict[str, Part] = {}
         self.bars: dict[str, MWidgetBar] = {}
         self.menus: dict[str, MWidgetMenuBar] = {}
+        self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
     # ---- what the host offers
@@ -146,9 +150,21 @@ class MWidgets(QtCore.QObject):
             m = self.menus[mwidget] = MWidgetMenuBar(self, mwidget, bar)
         return m
 
+    def follow(self, mwidget: str, arrange: Callable[[list[tuple[str, str, bool]]], None]) -> None:
+        """Let the host draw ``mwidget`` itself: ``arrange`` gets its items, now and after each
+        change, as (key, label, hidden) in order."""
+        self.followers.setdefault(mwidget, []).append(arrange)
+        arrange(self._lines(mwidget))
+
+    def _lines(self, mwidget: str) -> list[tuple[str, str, bool]]:
+        return [(p.item.key, p.label, p.hidden) for p in self.arranged()[mwidget]]
+
     def targets(self, placed: Placed) -> list[str]:
-        """Where an item may be sent: the bars and menu bars that can hold it (its home first)."""
+        """Where an item may be sent: the bars and menu bars that can hold it (its home first);
+        a card's items stay in it (its host draws them)."""
         out = [placed.home]
+        if self.specs[placed.home].shape == "card":
+            return out
         for k, s in self.specs.items():
             if k != placed.home and s.shape in ("bar", "menu") and s.accepts(placed.item):
                 out.append(k)
@@ -164,6 +180,9 @@ class MWidgets(QtCore.QObject):
             b.rebuild()
         for m in self.menus.values():
             m.rebuild()
+        for mwidget, arrangers in self.followers.items():
+            for arrange in arrangers:
+                arrange(self._lines(mwidget))
         shown = {w for b in self.bars.values() for w in b.shown.values()}
         for part in self.parts.values():
             if part not in shown:
@@ -401,6 +420,7 @@ class MWidgetEditor(QtWidgets.QDialog):
             where.setCurrentIndex(bars.index(self.id))
             where.setToolTip("the bar it stands in (only those that can hold it)")
             where.activated.connect(lambda j, p=p, bars=bars: self.mw.send(p, bars[j]))
+            where.setEnabled(len(bars) > 1)
             for col, w in enumerate((name, up, down, shown, where)):
                 self.grid.addWidget(w, i, col)
         ok, why = self.mw.allowed()

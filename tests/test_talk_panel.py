@@ -430,3 +430,33 @@ def test_a_menu_of_the_panel_is_the_guides_own(told):
     voices(told)
     told.panel.voice.menu().aboutToShow.emit()
     assert told.display._own(told.panel.voice.menu()) and not told.display._own(told.button)
+
+
+def test_its_lines_are_arranged_as_the_person_chose(window, tmp_path):
+    from graphkit_core.mwidget import Defaults, Item, Spec, Store
+
+    from qt_graphkit.widgets import MWidgets
+
+    panel = window.panel
+    keys = ("speaking", "voice", "listening", "trigger", "selecting", "pin")
+    items = tuple(Item(k, k.capitalize(), "part") for k in keys)
+    spec = Spec("talk", "Talk panel", "card", "bottom-right", items)
+    mw = MWidgets({"talk": spec}, Store(tmp_path / "own.json"), Defaults(tmp_path / "r.json"))
+    mw.follow("talk", panel.arrange)
+    grid = panel.layout()
+    row_of = lambda w: grid.getItemPosition(grid.indexOf(w))[0]  # noqa: E731
+    assert row_of(panel.names[SPEAKING]) < row_of(panel.names[LISTENING])
+    mw.move("talk", "selecting", -4)
+    mw.set_hidden("talk", "trigger", True)
+    mw.rename("talk", "listening", "Hearing")
+    assert row_of(panel.names[SELECTING]) < row_of(panel.names[SPEAKING])
+    assert not panel.trigger_line.isVisibleTo(panel)
+    assert panel.names[LISTENING].text() == "Hearing"
+    mw.set_hidden("talk", "speaking", True)
+    assert not panel.buttons[SPEAKING, ON].isVisibleTo(panel) and not panel.fold.isVisibleTo(panel)
+    press(window, LISTENING, ON)  # the rows left work as before
+    assert panel.buttons[LISTENING, ON].isChecked()
+    placed = next(p for p in mw.arranged()["talk"] if p.ref == "voice")
+    assert mw.targets(placed) == ["talk"]  # a card's items stay in it
+    mw.reset("talk")
+    assert panel.trigger_line.isVisibleTo(panel) and panel.names[LISTENING].text() == "Listening"

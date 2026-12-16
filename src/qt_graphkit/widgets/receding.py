@@ -74,7 +74,7 @@ class Receding(QtCore.QObject):
     def start(self, shown: bool = True, pinned: bool = False) -> None:
         """From now on the panel rests while it is not wanted."""
         self.on = True
-        self.panel.pin.show()
+        self.panel.offer_pin()
         self.aside, self.panel.aside = self.panel.aside, self._around
         self.presence.pin(pinned, self.clock())
         with QtCore.QSignalBlocker(self.panel.pin):
