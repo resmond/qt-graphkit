@@ -173,10 +173,14 @@ class MWidgetCard(QtCore.QObject):
             panel.place()
 
     def _around(self, home: QtCore.QRect) -> QtCore.QPoint:
-        """Where the open panel stands: over the chip, inside the window."""
+        """Where the open panel stands: over the chip, from the chip's corner nearest the
+        window's (a chip at the left grows rightwards, one at the top downwards), inside it."""
         room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        x = min(self.chip.geometry().right() + 1 - home.width(), room.right() - home.width())
-        y = min(self.chip.geometry().bottom() + 1 - home.height(), room.bottom() - home.height())
+        chip, middle = self.chip.geometry(), self.window.rect().center()
+        x = chip.left() if chip.center().x() < middle.x() else chip.right() + 1 - home.width()
+        y = chip.top() if chip.center().y() < middle.y() else chip.bottom() + 1 - home.height()
+        x = min(x, room.right() + 1 - home.width())
+        y = min(y, room.bottom() + 1 - home.height())
         return QtCore.QPoint(max(x, room.left()), max(y, room.top()))
 
     # ---- the person ----------------------------------------------------------------------------

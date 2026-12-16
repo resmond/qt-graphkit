@@ -298,3 +298,19 @@ def test_a_card_is_built_from_its_specs_items_rests_as_its_label_and_keeps_value
     assert m.kept_open("view")
     m.set_hidden("view", "shape", True)
     assert "shape" not in body.shown
+
+
+def test_a_card_at_the_left_opens_from_its_left_edge(qtbot, tmp_path):
+    from qt_graphkit._qt import QtWidgets
+
+    spec = Spec("c", "Card", "card", "bottom-left", (Item("a", "A long action name", "action"),))
+    win = QtWidgets.QMainWindow()
+    qtbot.addWidget(win)
+    win.setCentralWidget(QtWidgets.QWidget())
+    win.resize(800, 600)
+    win.show()
+    qtbot.waitExposed(win)
+    m = MWidgets({"c": spec}, Store(tmp_path / "o.json"), Defaults(tmp_path / "r.json"))
+    card = m.make_card("c", win)
+    m.bodies["c"].pin.setChecked(True)
+    assert m.bodies["c"].x() == card.chip.x()
