@@ -243,3 +243,58 @@ def test_a_command_goes_to_the_menu_bar_and_a_menu_to_a_bar_as_a_drop_down(qtbot
     m.send(file_item, "bottom")
     button = m.bar("bottom").shown["menu-bar/file"]
     assert button.menu() is file_menu and button.text() == "File"
+
+
+def test_a_card_is_built_from_its_specs_items_rests_as_its_label_and_keeps_values(qtbot, tmp_path):
+    from qt_graphkit._qt import QtWidgets
+
+    spec = Spec(
+        "view",
+        "View",
+        "card",
+        "bottom-left",
+        (
+            Item("inside", "Text inside", "toggle"),
+            Item("gap", "Gap", "slider", lo=0, hi=40, step=5, unit=" px", default=10),
+            Item("shape", "Shape", "choice", choices=("box", "round")),
+            Item("fit", "Fit all", "action"),
+            Item("note", "Note", "toggle", hidden=True),
+        ),
+        summary=("gap", "shape"),
+    )
+    win = QtWidgets.QMainWindow()
+    qtbot.addWidget(win)
+    win.setCentralWidget(QtWidgets.QWidget())
+    win.resize(800, 600)
+    win.show()
+    qtbot.waitExposed(win)
+    store = Store(tmp_path / "own.json")
+    m = MWidgets({"view": spec}, store, Defaults(tmp_path / "r.json"))
+    inside = QtGui.QAction("Text inside", win)
+    inside.setCheckable(True)
+    fit = QtGui.QAction("Fit", win)
+    m.offer("view/inside", inside)
+    m.offer("view/fit", fit)
+    card = m.make_card("view", win)
+    body = m.bodies["view"]
+    assert card.state == "label" and card.chip.isVisible() and not body.isVisible()
+    assert card.chip.text() == "View · gap 10 px · box"
+    assert card.chip.x() < win.width() // 2 and card.chip.y() > win.height() // 2  # its corner
+    assert list(body.shown) == ["inside", "gap", "shape", "fit"]  # the hidden one left out
+    changed = []
+    m.value_changed.connect(lambda *a: changed.append(a))
+    body.shown["gap"].slider.setValue(4)
+    body.shown["shape"].setCurrentIndex(1)
+    body.shown["shape"].activated.emit(1)
+    assert changed == [("view", "gap", 20.0), ("view", "shape", 1)]
+    assert card.chip.text() == "View · gap 20 px · round"
+    assert Store(tmp_path / "own.json").value("view", "gap") == 20.0
+    body.shown["inside"].click()
+    assert inside.isChecked() and m.value("view", "inside") is True
+    with qtbot.waitSignal(fit.triggered):
+        body.shown["fit"].click()
+    body.pin.setChecked(True)
+    assert card.state == "open" and body.isVisible()
+    assert m.kept_open("view")
+    m.set_hidden("view", "shape", True)
+    assert "shape" not in body.shown

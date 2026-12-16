@@ -22,6 +22,12 @@ calls ``arrange`` with its items in order, each ``(key, label, hidden)``, now an
 change; ``edit(id)`` is its editor too. A card's items stay in it. Its states (label, peek, open,
 expanded) are an ``MWidgetCard``'s (``widgets.card``); ``card(id, card)`` keeps its pin as the
 kept state (open or label) and shows it expanded while its editor is open.
+
+``make_card(id, window)`` builds a card from its spec's own items, over ``window``, in the corner
+its spec names (``place``): a slider, a choice, a toggle and an action each get their control; a
+status text or a part is the host's widget. Its label says its title and its ``summary`` values.
+Values not tied to the host's actions are kept in the person's store; ``value_changed`` says when
+the person changed one.
 """
 
 from __future__ import annotations
@@ -42,6 +48,8 @@ from graphkit_core.mwidget import (
 from graphkit_core.mwidget.layout import HOME, Placed
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.card import MWidgetCard
+from qt_graphkit.widgets.overlays import MARGIN, window_room
 
 Part = QtWidgets.QWidget  # what a part item stands for
 Allowed = Callable[[], tuple[bool, str]]
@@ -55,6 +63,7 @@ class MWidgets(QtCore.QObject):
     """A window's MWidgets: their specs, layers and the parts the host offers."""
 
     changed = Signal()  # some MWidget was re-arranged (its bars have been rebuilt)
+    value_changed = Signal(str, str, object)  # mwidget, key, value: the person changed it
 
     def __init__(
         self,
@@ -72,6 +81,7 @@ class MWidgets(QtCore.QObject):
         self.bars: dict[str, MWidgetBar] = {}
         self.menus: dict[str, MWidgetMenuBar] = {}
         self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
+        self.bodies: dict[str, MWidgetCardBody] = {}  # cards built from their spec's items
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
@@ -180,6 +190,41 @@ class MWidgets(QtCore.QObject):
         card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
         return card
 
+    def make_card(self, mwidget: str, window: QtWidgets.QWidget) -> MWidgetCard:
+        """A card built from ``mwidget``'s items, resting as its label in its corner of
+        ``window``; open if it was left open."""
+        if self.specs[mwidget].shape != "card":
+            raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a card")
+        body = self.bodies[mwidget] = MWidgetCardBody(self, mwidget, window)
+        card = SpecCard(self, mwidget, body)
+        self.card(mwidget, card)
+        card.start(True, self.kept_open(mwidget))
+        return card
+
+    # ---- values
+    def value(self, mwidget: str, key: str):
+        """An item's value: the host's action for a toggle it offered, else the person's kept
+        value, else the spec's default."""
+        item = self.specs[mwidget].item(key)
+        action = self.actions.get(f"{mwidget}/{key}")
+        if item.kind == "toggle" and action is not None:
+            return action.isChecked()
+        return self.store.value(mwidget, key, item.default)
+
+    def set_value(self, mwidget: str, key: str, value) -> None:
+        self.store.set_value(mwidget, key, value)
+        self.store.save()
+        self.value_changed.emit(mwidget, key, value)
+        card = self.cards.get(mwidget)
+        if isinstance(card, SpecCard):
+            card._say()
+
+    def card_text(self, mwidget: str) -> str:
+        """What a card's label says: its title and its summary values."""
+        spec = self.specs[mwidget]
+        words = spec.summary_text({k: self.value(mwidget, k) for k in spec.summary})
+        return f"{spec.title} · {words}" if words else spec.title
+
     def kept_open(self, mwidget: str) -> bool:
         """Whether the card was left open (pinned) last time."""
         return pinned_by(self.store.state(mwidget).state)
@@ -216,7 +261,9 @@ class MWidgets(QtCore.QObject):
         for mwidget, arrangers in self.followers.items():
             for arrange in arrangers:
                 arrange(self._lines(mwidget))
-        shown = {w for b in self.bars.values() for w in b.shown.values()}
+        for body in self.bodies.values():
+            body.rebuild()
+        shown = {w for b in (*self.bars.values(), *self.bodies.values()) for w in b.shown.values()}
         for part in self.parts.values():
             if part not in shown:
                 part.hide()  # hidden by a layer, or its bar is not drawn: not left where it was
@@ -386,6 +433,202 @@ class MWidgetMenuBar(QtCore.QObject):
         menu.exec(self.bar.mapToGlobal(at))
 
 
+CORNERS = {"top-left": (0.0, 0.0), "top-right": (1.0, 0.0), "bottom-left": (0.0, 1.0)}
+
+
+class MWidgetCardBody(QtWidgets.QFrame):
+    """A card's open body, built from its spec's items: its title, Pin and a button for its
+    editor, then a row for each item shown. It stands in its spec's corner of the window."""
+
+    sent_away = Signal()  # Escape in it
+
+    def __init__(self, mw: MWidgets, mwidget: str, window: QtWidgets.QWidget) -> None:
+        super().__init__(window)
+        self.mw, self.id = mw, mwidget
+        spec = mw.specs[mwidget]
+        self.share = CORNERS.get(spec.place, (1.0, 1.0))
+        self.by_hand = False
+        self.aside: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
+        self.setObjectName("mwidget-card")
+        self.setAutoFillBackground(True)
+        self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
+        self.setStyleSheet(
+            "QFrame#mwidget-card { background: palette(window); border: 1px solid palette(mid);"
+            " border-radius: 8px; }"
+        )
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(12, 8, 12, 10)
+        outer.setSpacing(6)
+        head = QtWidgets.QHBoxLayout()
+        self.title = QtWidgets.QLabel(spec.title)
+        bold = self.title.font()
+        bold.setBold(True)
+        self.title.setFont(bold)
+        head.addWidget(self.title)
+        head.addStretch(1)
+        self.edit_button = QtWidgets.QToolButton()
+        self.edit_button.setText("⋯")
+        self.edit_button.setAutoRaise(True)
+        self.edit_button.setToolTip(f"Change {spec.title.lower()}: its items, their order, names")
+        self.edit_button.clicked.connect(lambda _=False: mw.edit(mwidget, self.window()))
+        head.addWidget(self.edit_button)
+        self.pin = QtWidgets.QToolButton()
+        self.pin.setText("Pin")
+        self.pin.setCheckable(True)
+        self.pin.setToolTip("Keep it open; else it rests as one line while you are away")
+        self.pin.hide()
+        head.addWidget(self.pin)
+        outer.addLayout(head)
+        self.form = QtWidgets.QGridLayout()
+        self.form.setHorizontalSpacing(8)
+        self.form.setVerticalSpacing(5)
+        outer.addLayout(self.form)
+        self.shown: dict[str, QtWidgets.QWidget] = {}
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(lambda _at: mw.edit(mwidget, self.window()))
+        self.hide()
+        self.rebuild()
+
+    # ---- the card's body protocol (``widgets.card``)
+    def offer_pin(self) -> None:
+        self.pin.show()
+
+    def at_share(self, size: QtCore.QSize) -> QtCore.QPoint:
+        room = window_room(self.parentWidget()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        width, height = max(room.width() - size.width(), 0), max(room.height() - size.height(), 0)
+        x, y = self.share
+        return room.topLeft() + QtCore.QPoint(round(x * width), round(y * height))
+
+    def place(self) -> None:
+        self.adjustSize()
+        at = self.at_share(self.size())
+        self.move(self.aside(QtCore.QRect(at, self.size())))
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.key() == Qt.Key.Key_Escape:
+            self.sent_away.emit()
+            return
+        super().keyPressEvent(event)
+
+    # ---- its items
+    def rebuild(self) -> None:
+        while self.form.count():
+            w = self.form.takeAt(0).widget()
+            if w is None:
+                continue
+            w.hide()
+            if w in self.mw.parts.values():
+                w.setParent(None)  # the host's part: kept alive by the host
+            else:
+                w.deleteLater()
+        self.shown = {}
+        row = 0
+        for p in self.mw.arranged()[self.id]:
+            if p.hidden:
+                continue
+            control = self._control(p)
+            if control is None:
+                continue
+            if p.item.kind in ("action", "toggle"):
+                self.form.addWidget(control, row, 0, 1, 2)
+            else:
+                name = QtWidgets.QLabel(p.label)
+                name.setToolTip(p.item.tip)
+                self.form.addWidget(name, row, 0)
+                self.form.addWidget(control, row, 1)
+                name.show()
+            control.show()
+            self.shown[p.ref] = control
+            row += 1
+        if self.isVisible():
+            self.place()
+
+    def _control(self, p: Placed) -> QtWidgets.QWidget | None:
+        item, home, key = p.item, p.home, p.item.key
+        action = self.mw.actions.get(f"{home}/{key}")
+        if item.kind in ("part", "status"):
+            return self.mw.parts.get(f"{home}/{key}")
+        if item.kind in ("action", "toggle"):
+            b = QtWidgets.QPushButton(p.label)
+            b.setAutoDefault(False)
+            b.setToolTip(item.tip or (action.toolTip() if action else ""))
+            if item.kind == "toggle":
+                b.setCheckable(True)
+            if action is not None:
+
+                def follow() -> None:
+                    b.setEnabled(action.isEnabled())
+                    b.setChecked(action.isChecked())
+                    card = self.mw.cards.get(self.id)
+                    if isinstance(card, SpecCard):
+                        card._say()
+
+                follow()
+                action.changed.connect(follow)
+                b.destroyed.connect(lambda *_: _quietly(action.changed.disconnect, follow))
+                b.clicked.connect(lambda _=False: action.trigger())
+            elif item.kind == "toggle":
+                b.setChecked(bool(self.mw.value(home, key)))
+                b.toggled.connect(lambda on: self.mw.set_value(home, key, on))
+            else:
+                b.setEnabled(False)
+                b.setToolTip(f"{item.tip}\n(not offered here)".strip())
+            return b
+        if item.kind == "choice":
+            combo = QtWidgets.QComboBox()
+            combo.addItems(list(item.choices))
+            combo.setCurrentIndex(int(self.mw.value(home, key) or 0))
+            combo.activated.connect(lambda i: self.mw.set_value(home, key, i))
+            combo.setToolTip(item.tip)
+            return combo
+        # a slider: a number from lo to hi in steps, its value in words beside it
+        box = QtWidgets.QWidget()
+        line = QtWidgets.QHBoxLayout(box)
+        line.setContentsMargins(0, 0, 0, 0)
+        slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
+        steps = max(round((item.hi - item.lo) / item.step), 1)
+        slider.setRange(0, steps)
+        now = self.mw.value(home, key)
+        now = item.lo if now is None else float(now)
+        slider.setValue(round((now - item.lo) / item.step))
+        slider.setToolTip(item.tip)
+        said = QtWidgets.QLabel(f"{now:g}{item.unit}")
+
+        def moved(i: int) -> None:
+            v = round(item.lo + i * item.step, 6)
+            said.setText(f"{v:g}{item.unit}")
+            self.mw.set_value(home, key, v)
+
+        slider.valueChanged.connect(moved)
+        line.addWidget(slider, 1)
+        line.addWidget(said)
+        box.slider = slider  # type: ignore[attr-defined]
+        return box
+
+
+class SpecCard(MWidgetCard):
+    """A card built from its spec: its label says its title and summary values."""
+
+    def __init__(self, mw: MWidgets, mwidget: str, body: MWidgetCardBody) -> None:
+        chip = QtWidgets.QLabel(body.parentWidget())
+        chip.setObjectName("mwidget-card-label")
+        chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        chip.setStyleSheet(
+            "QLabel#mwidget-card-label { background: palette(window); color: palette(window-text);"
+            " border: 1px solid palette(mid); border-radius: 6px; padding: 1px 8px; }"
+        )
+        chip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        chip.customContextMenuRequested.connect(lambda _at: mw.edit(mwidget, chip.window()))
+        chip.hide()
+        super().__init__(body, chip, in_status_bar=False)
+        self.mw, self.id = mw, mwidget
+
+    def _say(self) -> None:
+        self.chip.setText(self.mw.card_text(self.id))
+        self.chip.adjustSize()
+        super()._say()
+
+
 def _quietly(f: Callable[..., object], *args: object) -> None:
     try:
         f(*args)
@@ -475,4 +718,11 @@ class MWidgetEditor(QtWidgets.QDialog):
             )
 
 
-__all__ = ["MWidgetBar", "MWidgetEditor", "MWidgetMenuBar", "MWidgets"]
+__all__ = [
+    "MWidgetBar",
+    "MWidgetCardBody",
+    "MWidgetEditor",
+    "MWidgetMenuBar",
+    "MWidgets",
+    "SpecCard",
+]

@@ -34,9 +34,14 @@ class MWidgetCard(QtCore.QObject):
     state_changed = Signal(str)  # label, peek, open, expanded; "" while hidden
 
     def __init__(
-        self, panel: QtWidgets.QWidget, chip: QtWidgets.QLabel, traits: Traits = CARD
+        self,
+        panel: QtWidgets.QWidget,
+        chip: QtWidgets.QLabel,
+        traits: Traits = CARD,
+        in_status_bar: bool = True,
     ) -> None:
         super().__init__(panel)
+        self.in_status_bar = in_status_bar  # its label rests there, else in its own corner
         self.panel, self.chip, self.window = panel, chip, panel.parentWidget()
         self.presence = Presence(traits)
         self.on = False  # whether the body recedes at all (``start``)
@@ -151,7 +156,8 @@ class MWidgetCard(QtCore.QObject):
         chip, panel = self.chip, self.panel
         if not self.on:
             return
-        if (bar := self._status_bar()) is not None:
+        bar = self._status_bar() if self.in_status_bar else None
+        if bar is not None:
             bar.setMinimumHeight(chip.height() + 4)  # so that it fits, whatever the text's size
         if panel.by_hand:
             chip.move(panel.at_share(chip.size()))
