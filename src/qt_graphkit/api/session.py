@@ -13,6 +13,7 @@
     gk.show_text("Function:...")                  # its source in a read-only viewer beside it
     gk.overlay(values); gk.highlight(*ids)        # results on nodes, a lens marked (D26)
     gk.load_schema(); gk.use_walk({"focus": {"label": "Function"}, "steps": [...]})   # D35
+    gk.rule_sets(); gk.show_rule_set("check-then-do")   # D65: an intent; composite rules run
 
 Every call goes through the wrapped ``GraphWidget`` (decision D10), so what a script does and
 what a user does in the window stay one and the same state.
@@ -48,13 +49,18 @@ from graphkit_core.node_text import NodeText, TextProvider, TextState
 from graphkit_core.perspective import (
     Camera,
     Looks,
+    Outcome,
     Perspective,
     PerspectiveStore,
+    RuleSet,
     Trail,
+    composed,
     load,
     parse,
+    show_in,
     to_dict,
 )
+from graphkit_core.perspective.compose_rules import copy as copy_graph
 from graphkit_core.schema import Schema, SchemaStore, parse_walk
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
 
@@ -89,6 +95,10 @@ class Graphkit:
         self._walk_again = False  # the walk changed while the view was busy: load it again
         self._backstage_listeners: list[Callable[[], None]] = []
         self._replaying = False
+        # D65: while a rule set's composite rules show the graph, the facts they started from
+        self._facts: Graph | None = None
+        self.outcome: Outcome | None = None  # what the chosen rule set's rules did
+        self._rule_set_listeners: list[Callable[[Outcome], None]] = []
         self.widget.loaded.connect(self._loaded)
         self.widget.schema_ready.connect(self._schema_ready)
         if source is not None:
@@ -137,6 +147,7 @@ class Graphkit:
     def open(self, source: GraphSource, text: TextProvider | None = None) -> Graphkit:
         """Show ``source``; ``text`` says which of its nodes have text (graphkit-core's
         ``node_text``; a source config entry's ``text`` builds one)."""
+        self._facts, self.outcome = None, None
         self.widget.set_source(source, text)
         self.schema, self.walk, self.rings = None, None, {}
         self._walk_pending = self._walk_again = False
@@ -312,10 +323,56 @@ class Graphkit:
                 perspective = load(perspective)
         elif isinstance(perspective, Mapping):
             perspective = parse(perspective)
+        self._back_to_facts()
         looks = self.widget.set_perspective(perspective, fetch=fetch, **params)
         name = perspective.name if perspective is not None else None
         self._record("use", perspective=name, **params)
         return looks
+
+    # ---- rule sets (D65) ----------------------------------------------------------------
+    @property
+    def facts(self) -> Graph:
+        """The graph as its source gave it: while composite rules show it, what they started
+        from; otherwise the graph on screen."""
+        return self._facts if self._facts is not None else self.graph
+
+    def rule_sets(self) -> list[RuleSet]:
+        """The perspective's rule sets that fit what is shown (every node type each applies to
+        is present); the person chooses one (its intent)."""
+        p = self.perspective
+        types = {n.type for n in self.facts.nodes.values()}
+        return [s for s in (p.rule_sets if p is not None else ()) if s.fits(types)]
+
+    def show_rule_set(self, name: str | None) -> Outcome:
+        """Choose the rule set ``name`` of the perspective in use (None: none): its look rules
+        come into force and its composite rules show the facts, worked out on a copy (D56).
+        Returns what they did, near misses included; listeners (``on_rule_set``) hear it."""
+        p = self.perspective
+        if p is None:
+            raise RuntimeError("no perspective in use: no rule sets to choose from")
+        chosen = p.choose(name)
+        facts = self.facts if self._facts is not None else copy_graph(self.graph)
+        rules = chosen.composing
+        outcome = composed(facts, rules)
+        self._facts = facts if rules else None
+        show_in(self.graph, outcome.graph)
+        self.widget.set_perspective(chosen, fetch=False)
+        self.outcome = outcome
+        self._record("rule_set", name=name)
+        for listener in list(self._rule_set_listeners):
+            listener(outcome)
+        return outcome
+
+    def on_rule_set(self, callback: Callable[[Outcome], None]) -> Callable[[], None]:
+        """Call ``callback(outcome)`` after each ``show_rule_set``; returns an unsubscribe."""
+        self._rule_set_listeners.append(callback)
+        return lambda: self._rule_set_listeners.remove(callback)
+
+    def _back_to_facts(self) -> None:
+        """Show the facts again, if composite rules were showing them."""
+        if self._facts is not None:
+            facts, self._facts, self.outcome = self._facts, None, None
+            show_in(self.graph, facts)
 
     def viewpoint(self, name: str) -> bool:
         """Turn an arranged perspective to a named viewpoint: face-xy (x across, y down),

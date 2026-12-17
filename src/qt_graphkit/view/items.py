@@ -2,7 +2,10 @@
 
 ``GraphkitNodeItem`` draws a node in one of the forms: **dot** (a small circle, no text),
 **name** (NodeGraphQt's own look), **name-type** and **card** (the name, then text lines the
-core made). Connections are drawn by ``lines.GraphkitLine``.
+core made), and **repeat** (a composite rule's box with a row per member, D65). A node with an
+**outline** (box, cylinder, pill, diamond, hexagon; D65) is drawn as that outline around its
+name; its **note** shows below it when the view is zoomed in close or it is selected.
+Connections are drawn by ``lines.GraphkitLine``.
 
 The item reads its colours from its live node (``graphkit_core.live``, D58) while it paints, and
 keeps none of its own. What decides its size or what Qt must know beforehand (form, lines,
@@ -11,10 +14,24 @@ emphasis, shape, depth, scale, opacity) is handed to it when it changed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from graphkit_core.live import LiveNode
+from graphkit_core.model import NOTE_AT_SCALE
+from graphkit_core.perspective import Row
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
+from qt_graphkit.view.repeat import RepeatForm
+from qt_graphkit.view.shapes import (
+    CENTRE,
+    LEFT,
+    R,
+    outline_path,
+    outline_size,
+    text_area,
+    text_size,
+)
 
 DOT = 18.0  # diameter of a node drawn as a dot
 LINE_PAD = 6.0
@@ -26,6 +43,69 @@ HORIZONTAL = NodeGraphQt.constants.LayoutDirectionEnum.HORIZONTAL.value
 PORT_SIDES = {"top-bottom": VERTICAL, "left-right": HORIZONTAL}
 SLOT_LABEL_PAD = 4.0
 HALO = 7.0  # how far a halo reaches beyond the node
+SELECTED_EDGE = (254, 207, 42)  # an outline's edge while the node is selected
+CLICK = 4  # a press and release closer than this (px) is a click, not a drag
+
+
+def _scale_of(item: QtWidgets.QGraphicsItem) -> float:
+    """How far the first view of the item's scene is zoomed in (1: the scene's own size)."""
+    views = item.scene().views() if item.scene() is not None else []
+    return views[0].transform().m11() if views else 1.0
+
+
+class NoteItem(QtWidgets.QGraphicsItem):
+    """A node's note (D65), below it: shown when the view is zoomed in to ``NOTE_AT_SCALE`` or
+    the node is selected. It never takes a click."""
+
+    WIDE = 200.0
+
+    def __init__(self, node: GraphkitNodeItem) -> None:
+        super().__init__(node)
+        self.node = node
+        self.setZValue(6)
+        self.setAcceptedMouseButtons(QtCore.Qt.MouseButton.NoButton)
+        self.h = 0.0
+        self.fit()
+
+    def _font(self, bold: bool = False) -> QtGui.QFont:
+        font = QtGui.QFont(self.node._text_item.font())
+        font.setPointSizeF(max(6.0, font.pointSizeF() - 1.5))
+        font.setBold(bold)
+        return font
+
+    def fit(self) -> None:
+        self.prepareGeometryChange()
+        body = self.node.graphkit_note
+        self.h = 22 + (text_size(body, self._font(), self.WIDE - 16)[1] + 4 if body else 0)
+        self.setPos((self.node._width - self.WIDE) / 2, self.node._height + 5)
+
+    def shown(self) -> bool:
+        node = self.node
+        if not node.graphkit_note or node.live is None:
+            return False
+        return node.selected or _scale_of(self) >= NOTE_AT_SCALE
+
+    def shape(self) -> QtGui.QPainterPath:  # never in the way of a click
+        return QtGui.QPainterPath()
+
+    def boundingRect(self) -> QtCore.QRectF:  # noqa: N802 - Qt's name
+        return R(-1, -1, self.WIDE + 2, self.h + 2)
+
+    def paint(self, painter, option, widget=None) -> None:
+        if not self.shown():
+            return
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QtGui.QPen(QtGui.QColor(*self.node.border_color[:3]).lighter(135), 1))
+        painter.setBrush(QtGui.QColor(24, 25, 27, 240))
+        painter.drawRoundedRect(R(0, 0, self.WIDE, self.h), 4, 4)
+        painter.setPen(QtGui.QColor(175, 180, 186))
+        painter.setFont(self._font(bold=True))
+        painter.drawText(R(8, 3, self.WIDE - 16, 16), LEFT, self.node.live.fact.type)
+        painter.setPen(QtGui.QColor(235, 235, 235))
+        painter.setFont(self._font())
+        painter.drawText(R(8, 20, self.WIDE - 16, self.h), LEFT, self.node.graphkit_note)
+        painter.restore()
 
 
 Z_NODE = NodeGraphQt.constants.Z_VAL_NODE
@@ -97,6 +177,135 @@ class GraphkitNodeItem(_NodeItem):
     text_panel = None  # a TextPanel when the node's text is shown inside it
     graphkit_emphasis: str = "none"  # strong, halo, dashed, bold (D33)
     editor = None  # a QGraphicsProxyWidget: controls drawn inside the node (D33)
+    graphkit_outline: str | None = None  # D65: box, cylinder, pill, diamond, hexagon
+    graphkit_note: str = ""  # D65: shown below when close or selected
+    graphkit_rows: tuple[Row, ...] = ()  # D65: the repeat form's rows
+    open_rows: frozenset[int] = frozenset()  # rows shown open (view state, not facts)
+    note_item: NoteItem | None = None
+    # called when the node grew or shrank by itself (a row opened): the view makes room
+    resized: Callable[[], None] | None = None
+    _pressed_at: QtCore.QPointF | None = None
+
+    # ---- outlines, notes and the repeat form (D65) ---------------------------------------
+    @property
+    def drawn_own(self) -> bool:
+        """Whether the item draws itself (an outline or the repeat form) rather than as
+        NodeGraphQt does; text shown inside it, or controls, keep NodeGraphQt's box."""
+        if self.text_panel is not None or self.editor is not None:
+            return False
+        return self.graphkit_form == "repeat" or (
+            self.graphkit_outline is not None and self.graphkit_form != "dot"
+        )
+
+    def set_presentation(self, outline: str | None, note: str, rows: tuple[Row, ...]) -> bool:
+        """Its outline, its note and (repeat form) its rows; True when it was redrawn."""
+        if (outline, note, rows) == (self.graphkit_outline, self.graphkit_note, self.graphkit_rows):
+            return False
+        if rows != self.graphkit_rows:
+            self.open_rows = frozenset()
+        self.graphkit_outline, self.graphkit_note, self.graphkit_rows = outline, note, rows
+        self.prepareGeometryChange()
+        self.draw_node()
+        return True
+
+    @property
+    def label(self) -> str:
+        return self.live.fact.label if self.live is not None else self.name
+
+    def _repeat(self) -> RepeatForm:
+        return RepeatForm(self.label, self.graphkit_rows, self.open_rows, self._text_item.font())
+
+    def outline(self) -> QtGui.QPainterPath | None:
+        """The drawn outline in the item's coordinates (None: NodeGraphQt's own box)."""
+        if not self.drawn_own:
+            return None
+        if self.graphkit_form == "repeat":
+            path = QtGui.QPainterPath()
+            path.addRoundedRect(R(0, 0, self._width, self._height), 7, 7)
+            return path
+        return outline_path(self.graphkit_outline, self._width, self._height)
+
+    def shape(self) -> QtGui.QPainterPath:
+        path = self.outline()
+        return path if path is not None else super().shape()
+
+    def toggle_row(self, i: int) -> None:
+        """Open or close row ``i`` of the repeat form, in place; the view makes room."""
+        if not 0 <= i < len(self.graphkit_rows) or not self.graphkit_rows[i].folds:
+            return
+        self.open_rows = self.open_rows ^ {i}
+        self.prepareGeometryChange()
+        self.draw_node()
+        if self.resized is not None:
+            self.resized()
+        for port in [*self.inputs, *self.outputs]:
+            port.redraw_connected_pipes()
+        self.update()
+
+    def _own_size(self) -> tuple[float, float]:
+        if self.graphkit_form == "repeat":
+            form = self._repeat()
+            return form.width, form.height
+        tw, th = text_size(self.label, self._text_item.font())
+        return outline_size(self.graphkit_outline, tw, th)
+
+    def _paint_own(self, painter: QtGui.QPainter) -> None:
+        fill, edge = QtGui.QColor(*self.color), QtGui.QColor(*self.border_color)
+        ink = QtGui.QColor(*self.text_color)
+        words = not self._proxy_mode
+        if self.graphkit_form == "repeat":
+            self._repeat().paint(painter, fill, edge, ink, self.selected, words)
+            return
+        w, h, path = self._width, self._height, self.outline()
+        e = self.graphkit_emphasis
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+        if e == "halo":
+            for k, alpha in ((HALO, 40), (HALO * 0.6, 70), (HALO * 0.3, 110)):
+                c = QtGui.QColor(edge)
+                c.setAlpha(alpha)
+                painter.setPen(QtGui.QPen(c, k))
+                painter.drawPath(path)
+        pen = QtGui.QPen(edge, 2.2 if e in ("strong", "dashed") else 1.2)
+        if self.selected:
+            pen = QtGui.QPen(QtGui.QColor(*SELECTED_EDGE), 2.6)
+        elif e == "dashed":
+            pen.setStyle(QtCore.Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(fill)
+        painter.drawPath(path)
+        if self.graphkit_outline == "cylinder":  # the near rim of its top
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.drawArc(R(0, 0, w, 16), 180 * 16, 180 * 16)
+        if words:
+            font = QtGui.QFont(self._text_item.font())
+            font.setBold(e == "bold")
+            painter.setFont(font)
+            painter.setPen(ink)
+            area = text_area(self.graphkit_outline, w, h)
+            tw, _ = text_size(self.label, font)  # as wide as measured: it wraps at the same words
+            area = R(area.center().x() - tw / 2 - 1, area.y(), tw + 2, area.height())
+            painter.drawText(area, CENTRE, self.label)
+        painter.restore()
+
+    def _fit_note(self) -> None:
+        if self.graphkit_note and self.note_item is None:
+            self.note_item = NoteItem(self)
+        if self.note_item is not None:
+            self.note_item.setVisible(bool(self.graphkit_note))
+            self.note_item.fit()
+
+    def mousePressEvent(self, event):  # noqa: N802 - Qt's name
+        self._pressed_at = event.pos() if self.graphkit_form == "repeat" else None
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - Qt's name
+        at, self._pressed_at = self._pressed_at, None
+        super().mouseReleaseEvent(event)
+        if at is not None and (event.pos() - at).manhattanLength() < CLICK and self.drawn_own:
+            row = self._repeat().row_at(event.pos().y())
+            if row is not None:
+                self.toggle_row(row)
 
     # ---- emphasis (D33) ------------------------------------------------------------------
     def set_emphasis(self, emphasis: str) -> bool:
@@ -195,6 +404,8 @@ class GraphkitNodeItem(_NodeItem):
         result = super().itemChange(change, value)  # NodeGraphQt resets the z value here
         if change == self.GraphicsItemChange.ItemSelectedHasChanged:
             self._place_z()
+            if self.note_item is not None:
+                self.note_item.update()
         return result
 
     def set_scale(self, scale: float) -> None:
@@ -333,6 +544,7 @@ class GraphkitNodeItem(_NodeItem):
     def draw_node(self):
         super().draw_node()  # sizes, then shows the port labels again
         self._show_parts()
+        self._fit_note()
         if self.editor is not None:
             ew, eh = self._editor_size()
             self.editor.setGeometry(
@@ -347,7 +559,7 @@ class GraphkitNodeItem(_NodeItem):
     def _show_parts(self) -> None:
         """What a form shows: a dot has no title, icon or port labels, and its ports are
         transparent (still there, so the pipes end on the dot)."""
-        dot = self.graphkit_form == "dot"
+        dot = self.graphkit_form == "dot" or self.drawn_own  # drawn by itself: its own words
         shown = not dot and not self._proxy_mode
         self._text_item.setVisible(shown)
         self._icon_item.setVisible(shown)
@@ -398,28 +610,36 @@ class GraphkitNodeItem(_NodeItem):
         if self.graphkit_form == "dot":
             self._width = self._height = DOT
             return
+        if self.drawn_own:
+            self._width, self._height = self._own_size()
+            return
         super()._set_base_size(add_w, add_h)
 
     def align_ports(self, v_offset=0.0):
-        if self.graphkit_form != "dot":
+        if self.graphkit_form != "dot" and not self.drawn_own:
             super().align_ports(v_offset)
             if self.graphkit_slots:
                 self._align_slots()
             return
-        for ports, x in ((self.inputs, 0.0), (self.outputs, DOT)):
+        w, h = (DOT, DOT) if self.graphkit_form == "dot" else (self._width, self._height)
+        for ports, x in ((self.inputs, 0.0), (self.outputs, w)):  # mid-side, unseen
             for port in ports:
                 r = port.boundingRect()
-                port.setPos(x - r.width() / 2, (DOT - r.height()) / 2)
+                port.setPos(x - r.width() / 2, (h - r.height()) / 2)
 
     def set_proxy_mode(self, mode):
         changed = mode is not self._proxy_mode
         super().set_proxy_mode(mode)
-        if changed and self.graphkit_form == "dot":
+        if changed and (self.graphkit_form == "dot" or self.drawn_own):
             self._show_parts()
 
     def paint(self, painter, option, widget):
         if self.graphkit_form == "dot":
             self._paint_dot(painter)
+            return
+        if self.drawn_own:
+            self.auto_switch_mode()
+            self._paint_own(painter)
             return
         self._paint_emphasis(painter, behind=True)
         self._base_rect = True

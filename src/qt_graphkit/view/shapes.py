@@ -1,0 +1,107 @@
+"""Outlines and the geometry of lines between them (D65): plain Qt geometry, no items.
+
+A node with an ``outline`` (the perspective channel: box, cylinder, pill, diamond, hexagon) is
+drawn as that outline around its name, sized to the name. A line between two such nodes leaves
+the side of one that faces the other and ends where it meets the other's outline.
+"""
+
+from __future__ import annotations
+
+import math
+
+from qt_graphkit._qt import QtCore, QtGui
+
+P, R = QtCore.QPointF, QtCore.QRectF
+WRAP = 165.0  # how wide a name may grow before it wraps
+CYLINDER_LID = 16.0  # the height of a cylinder's top ellipse
+CENTRE = QtCore.Qt.AlignmentFlag.AlignCenter | QtCore.Qt.TextFlag.TextWordWrap
+LEFT = QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.TextFlag.TextWordWrap
+SIDES = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
+SIDE_GAP = 20.0  # nodes further apart than this across face each other sideways
+
+
+def text_size(text: str, font: QtGui.QFont, width: float = WRAP) -> tuple[float, float]:
+    """The size ``text`` takes in ``font``, wrapped at ``width``."""
+    r = QtGui.QFontMetricsF(font).boundingRect(R(0, 0, width, 10000), CENTRE, text)
+    return math.ceil(r.width()) + 2, math.ceil(r.height())
+
+
+def outline_size(outline: str, tw: float, th: float) -> tuple[float, float]:
+    """The size of an outline that holds a text of ``tw`` by ``th``."""
+    w, h = tw + 24, th + 18
+    if outline == "diamond":  # the text's box fits inside: its shares of width and height add to 1
+        return tw * 1.75 + 10, th * 2.35 + 10
+    if outline == "cylinder":
+        return w, h + CYLINDER_LID + 2
+    if outline == "hexagon":
+        return w + 22, h
+    return w, h
+
+
+def outline_path(outline: str, w: float, h: float) -> QtGui.QPainterPath:
+    """The outline's path in a ``w`` by ``h`` box at the origin."""
+    path = QtGui.QPainterPath()
+    k = min(16.0, h / 2)
+    if outline == "pill":
+        path.addRoundedRect(R(0, 0, w, h), h / 2, h / 2)
+    elif outline == "cylinder":
+        e = CYLINDER_LID
+        path.moveTo(0, e / 2)
+        path.arcTo(R(0, 0, w, e), 180, -180)
+        path.lineTo(w, h - e / 2)
+        path.arcTo(R(0, h - e, w, e), 0, -180)
+        path.closeSubpath()
+    elif outline in ("diamond", "hexagon"):
+        points = {
+            "diamond": [(w / 2, 0), (w, h / 2), (w / 2, h), (0, h / 2)],
+            "hexagon": [(k, 0), (w - k, 0), (w, h / 2), (w - k, h), (k, h), (0, h / 2)],
+        }[outline]
+        path.addPolygon(QtGui.QPolygonF([P(*p) for p in points]))
+        path.closeSubpath()
+    else:  # box
+        path.addRoundedRect(R(0, 0, w, h), 3, 3)
+    return path
+
+
+def text_area(outline: str, w: float, h: float) -> QtCore.QRectF:
+    """Where the name goes inside the outline."""
+    if outline == "cylinder":
+        return R(0, CYLINDER_LID - 4, w, h - CYLINDER_LID + 4)
+    return R(0, 0, w, h)
+
+
+def facing(a: QtCore.QRectF, b: QtCore.QRectF) -> tuple[str, str]:
+    """(the side of ``a`` facing ``b``, the side of ``b`` facing ``a``), rectangles in the
+    scene: sideways when they stand apart across, else up or down."""
+    ca, cb = a.center(), b.center()
+    gap = abs(cb.x() - ca.x()) - (a.width() + b.width()) / 2
+    if gap > SIDE_GAP:
+        return ("right", "left") if cb.x() > ca.x() else ("left", "right")
+    return ("down", "up") if cb.y() > ca.y() else ("up", "down")
+
+
+def edge_point(path: QtGui.QPainterPath, w: float, h: float, side: str) -> QtCore.QPointF:
+    """Where a ray from the middle of a ``w`` by ``h`` outline towards ``side`` leaves it (in
+    the outline's own coordinates)."""
+    dx, dy = SIDES[side]
+    lo, hi = 0.0, max(w, h)
+    for _ in range(14):
+        mid = (lo + hi) / 2
+        if path.contains(P(w / 2 + dx * mid, h / 2 + dy * mid)):
+            lo = mid
+        else:
+            hi = mid
+    return P(w / 2 + dx * lo, h / 2 + dy * lo)
+
+
+def curve(p: QtCore.QPointF, out: str, q: QtCore.QPointF, into: str) -> QtGui.QPainterPath:
+    """A curve leaving ``p`` towards ``out`` and arriving at ``q`` from ``into``."""
+    reach = 0.45 * max(abs(q.x() - p.x()), abs(q.y() - p.y()))
+    u, v = SIDES[out], SIDES[into]
+    path = QtGui.QPainterPath(p)
+    path.cubicTo(
+        P(p.x() + u[0] * reach, p.y() + u[1] * reach),
+        P(q.x() + v[0] * reach, q.y() + v[1] * reach),
+        q,
+    )
+    return path

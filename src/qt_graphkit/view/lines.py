@@ -11,16 +11,23 @@ along the curve again, though only a new path can move it.
 
 A line stands for every edge between its two ports and refers to them as live edges
 (``graphkit_core.live``, D58). It reads its colour and line style from the first one's look.
+
+Between two nodes that draw their own outline (D65) a line leaves the side of one that faces the
+other and ends at the other's outline, its arrow there. Zoomed out below ``WORDS_FROM_SCALE`` the
+words on lines go, unless the line is hovered or selected.
 """
 
 from __future__ import annotations
 
+import math
+
 from graphkit_core.live import LiveEdge
-from graphkit_core.model import SHOW_AT_SCALE
+from graphkit_core.model import SHOW_AT_SCALE, WORDS_FROM_SCALE
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import rgba
+from qt_graphkit.view.shapes import SIDES, curve, edge_point, facing
 
 _Pipe = NodeGraphQt.constants.PipeEnum
 PIPE_STYLE = {
@@ -67,10 +74,13 @@ class PipeText(QtWidgets.QGraphicsItem):
     def shown(self) -> bool:
         if not self.text:
             return False
-        if self.always or self.pipe.active() or self.pipe.highlighted():
+        if self.pipe.active() or self.pipe.highlighted():
             return True
         views = self.scene().views() if self.scene() is not None else []
-        return bool(views) and views[0].transform().m11() >= SHOW_AT_SCALE
+        scale = views[0].transform().m11() if views else 1.0
+        if scale < WORDS_FROM_SCALE:  # too far out to read: the words go (D65)
+            return False
+        return self.always or (bool(views) and scale >= SHOW_AT_SCALE)
 
     def boundingRect(self) -> QtCore.QRectF:  # noqa: N802 - Qt's name
         return self._rect
@@ -144,10 +154,36 @@ class GraphkitLine(_PipeItem):
             return a.node.layout_direction
         return super().viewer_layout_direction()
 
-    def draw_path(self, *args, **kwargs) -> None:
-        super().draw_path(*args, **kwargs)
+    def draw_path(self, start_port, end_port=None, cursor_pos=None) -> None:
+        if not self._between_outlines(end_port, cursor_pos):
+            super().draw_path(start_port, end_port, cursor_pos)
         if self.graphkit_label is not None:
             self.graphkit_label.place()
+
+    def _between_outlines(self, end_port, cursor_pos) -> bool:
+        """Draw the line between two outlines (D65): out of the side that faces the other node,
+        to the other's outline; False when either end is drawn as NodeGraphQt draws it."""
+        a, b = self.output_port, self.input_port
+        if cursor_pos is not None or end_port is None or a is None or b is None:
+            return False
+        start, end = a.node, b.node
+        if start is end or not (getattr(start, "drawn_own", False) and end.drawn_own):
+            return False
+        if not (start.isVisible() and end.isVisible()):
+            self.setVisible(False)
+            return True
+        self.setVisible(True)
+        out, into = facing(start.sceneBoundingRect(), end.sceneBoundingRect())
+        p = start.mapToScene(edge_point(start.outline(), start.width, start.height, out))
+        q = end.mapToScene(edge_point(end.outline(), end.width, end.height, into))
+        self.setPath(curve(p, out, q, into))
+        v = SIDES[into]
+        arrow = self._dir_pointer
+        arrow.setScale(1.0)
+        arrow.setVisible(True)
+        arrow.setRotation(math.degrees(math.atan2(-v[1], -v[0])) + 90)
+        arrow.setPos(QtCore.QPointF(q.x() + v[0] * 6, q.y() + v[1] * 6))
+        return True
 
     # ---- the label (D37) -----------------------------------------------------------------
     def set_label(self, text: str, always: bool) -> None:

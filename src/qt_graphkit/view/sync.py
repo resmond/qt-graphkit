@@ -273,9 +273,28 @@ class ViewSync:
     def looks(self) -> Looks:
         """How everything is drawn (the live looks together, and the nodes' places)."""
         if self._looks is None:
-            posed = self.perspective is not None and self.perspective.pose is not None
-            self._looks = self.live.looks(self._drawn_size if posed else None)
+            self._looks = self.live.looks(self._drawn_size if self._sized else None)
         return self._looks
+
+    @property
+    def _sized(self) -> bool:
+        """Whether the looks' places depend on the drawn sizes: a pose, or an arrangement that
+        makes room (D65)."""
+        p = self.perspective
+        if p is None:
+            return False
+        return p.pose is not None or (p.arrangement is not None and p.arrangement.room)
+
+    def _grew(self, node_id: str) -> None:
+        """A node grew or shrank by itself (a row of a repeat form opened, D65): the layout
+        makes room, or takes back what it made."""
+        if node_id not in self._scene:
+            return
+        self._looks = None
+        if self._arranged and self.camera is not None:
+            self._project(self.camera, commit=True)
+        else:
+            self.layout()
 
     @property
     def _arranged(self) -> bool:
@@ -929,6 +948,7 @@ class ViewSync:
                 form = "card"  # room to spare: the node shows its properties
                 text = detail_lines(item.live.fact.properties, self.detail.fields)
             resized |= item.set_form(form, text)
+            resized |= item.set_presentation(look.outline, look.note, look.rows)
             resized |= item.set_shape(look.width, look.height, look.ports, look.port_at)
             item.set_depth(look.depth)
             resized |= item.set_emphasis(look.emphasis) and look.emphasis == "bold"
@@ -955,8 +975,7 @@ class ViewSync:
             elif ports not in self._ghost_pipes:
                 glide.append((pipe, op, None))
         self._move_to(glide)
-        posed = self.perspective is not None and self.perspective.pose is not None
-        if resized and posed and not _again:
+        if resized and self._sized and not _again:
             self.restyle(_again=True)
         return resized
 
@@ -1474,6 +1493,7 @@ class ViewSync:
             NODE_TYPE, name=self._claim_name(node, t), selected=False, push_undo=False
         )
         scene.view.live = self.live.nodes[node.id]
+        scene.view.resized = lambda mid=node.id: self._grew(mid)
         self._news.add(node.id)  # a new item has no look yet, whatever its node had
         scene.view._proxy_mode_threshold = self.proxy_below
         self._style(scene, t, node)

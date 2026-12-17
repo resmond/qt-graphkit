@@ -1,0 +1,202 @@
+"""Presentation rules drawn (D65): outlines, lines between them, notes and words by zoom, the
+repeat form with rows opened in place, and rule sets chosen through the session."""
+
+import pytest
+from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
+from graphkit_core.perspective import parse
+
+from qt_graphkit._qt import QtCore, QtGui
+from qt_graphkit.api import Graphkit, InMemorySource
+from qt_graphkit.view import ViewSync
+
+TYPES = TypeRegistry(
+    [NodeType("Start"), NodeType("Decision"), NodeType("Raise"), NodeType("Step")],
+    [EdgeType(t, style={"label": "always"}) for t in ("then", "yes", "no")],
+)
+
+
+def flow() -> Graph:
+    """start -> two guards (each raising on yes) -> a step that writes."""
+    g = Graph()
+    g.add_node(Node("s", "Start", "f()", {"column": 0, "row": 0, "note": "def f("}))
+    for k, (name, row) in enumerate((("no title?", 1), ("no type?", 2))):
+        g.add_node(Node(f"d{k}", "Decision", name, {"column": 0, "row": row, "note": f"if {k}:"}))
+        g.add_node(
+            Node(f"r{k}", "Raise", f"raise E{k}", {"column": 1, "row": row, "note": f"E{k}"})
+        )
+        g.add_edge(Edge(f"d{k}-yes", "yes", f"d{k}", f"r{k}"))
+    g.add_node(Node("w", "Step", "write it", {"column": 0, "row": 3, "calls": ["write"]}))
+    g.add_edge(Edge("s-then", "then", "s", "d0"))
+    g.add_edge(Edge("d0-no", "no", "d0", "d1"))
+    g.add_edge(Edge("d1-no", "no", "d1", "w"))
+    return g
+
+
+PERSPECTIVE = {
+    "name": "flow",
+    "arrangement": {
+        "x": {"measure": "column", "unit": 1},
+        "y": {"measure": "row", "unit": 1},
+        "spacing": {"x": 340, "y": 130},
+        "room": True,
+    },
+    "camera": {"viewpoint": "face-xy", "target": "all"},
+    "rules": [
+        {"match": {"type": "Decision"}, "outline": "diamond", "note": "note"},
+        {"match": {"type": ["Start", "Raise"]}, "outline": "pill", "note": "note"},
+        {"match": {"type": "Step"}, "outline": "box"},
+    ],
+    "rule_sets": [
+        {"name": "as-written", "title": "As written", "applies_to": ["Start"]},
+        {
+            "name": "checks",
+            "title": "Check, then do",
+            "intent": "what it refuses first",
+            "applies_to": ["Decision", "Raise"],
+            "compose": ["guards"],
+        },
+        {"name": "never", "applies_to": ["Handler"]},
+    ],
+    "compose": [
+        {
+            "name": "guards",
+            "match": {"pattern": "guard"},
+            "gather": {"how": "leading-run", "min": 2},
+            "present": {
+                "form": "repeat",
+                "label": "Checks",
+                "mark": "raise",
+                "place": {"column": "first", "row": "mean"},
+            },
+        }
+    ],
+}
+
+
+@pytest.fixture
+def gk(qapp):
+    g = Graphkit(source=InMemorySource(flow(), TYPES))
+    g.widget.resize(900, 700)
+    g.show(*flow().nodes, depth=0)
+    g.use(PERSPECTIVE, fetch=False)
+    return g
+
+
+def item(gk, node_id):
+    return gk.widget.sync.scene_node(node_id).view
+
+
+def test_outlines_from_the_channel(gk):
+    d, r, w = item(gk, "d0"), item(gk, "r0"), item(gk, "w")
+    assert (d.graphkit_outline, r.graphkit_outline, w.graphkit_outline) == (
+        "diamond",
+        "pill",
+        "box",
+    )
+    assert d.drawn_own and not d._text_item.isVisible()
+    # a diamond holds its name: wider than a box with the same name would be
+    assert d.width > QtGui.QFontMetricsF(d._text_item.font()).horizontalAdvance("no title?") * 1.5
+    # a click counts inside the outline only
+    centre = QtCore.QPointF(d.width / 2, d.height / 2)
+    assert d.shape().contains(centre) and not d.shape().contains(QtCore.QPointF(2, 2))
+
+
+def test_a_line_leaves_the_facing_side_and_ends_at_the_outline(gk):
+    sync = gk.widget.sync
+    line = sync._pipe(*sync._edge_ports["d0-yes"])  # the raise stands to the right
+    d, r = item(gk, "d0"), item(gk, "r0")
+    start, end = line.path().pointAtPercent(0), line.path().pointAtPercent(1)
+    assert start.x() == pytest.approx(d.sceneBoundingRect().right(), abs=1.5)
+    assert start.y() == pytest.approx(d.sceneBoundingRect().center().y(), abs=1.5)
+    assert end.x() == pytest.approx(r.sceneBoundingRect().left(), abs=1.5)
+    below = sync._pipe(*sync._edge_ports["d0-no"])  # the next guard stands below
+    assert below.path().pointAtPercent(0).y() == pytest.approx(
+        d.sceneBoundingRect().bottom(), abs=1.5
+    )
+
+
+def zoom(gk, scale):
+    viewer = gk.widget.sync.node_graph.viewer()
+    viewer.setTransform(QtGui.QTransform.fromScale(scale, scale))
+
+
+def test_notes_and_words_by_zoom(gk):
+    d = item(gk, "d0")
+    assert d.graphkit_note == "if 0:" and d.note_item is not None
+    assert item(gk, "w").note_item is None  # no note channel for steps
+    zoom(gk, 1.0)
+    assert not d.note_item.shown()
+    zoom(gk, 1.6)
+    assert d.note_item.shown()
+    zoom(gk, 1.0)
+    gk.select("d0")
+    assert d.note_item.shown()
+    gk.select()
+    sync = gk.widget.sync
+    label = sync._pipe(*sync._edge_ports["d0-yes"]).graphkit_label
+    assert label is not None and label.always
+    zoom(gk, 0.7)
+    assert label.shown()
+    zoom(gk, 0.5)
+    assert not label.shown()  # too far out: the words go, even those always shown
+
+
+def test_rule_sets_offered_and_chosen(gk):
+    assert [s.name for s in gk.rule_sets()] == ["as-written", "checks"]
+    out = gk.show_rule_set("checks")
+    assert [a.rule for a in out.applied] == ["guards"] and out.near == ()
+    assert set(gk.graph.nodes) == {"s", "guards:d0", "w"}
+    assert set(gk.facts.nodes) == set(flow().nodes)  # the facts are kept whole
+    box = item(gk, "guards:d0")
+    assert box.graphkit_form == "repeat" and [r.text for r in box.graphkit_rows] == [
+        "no title?",
+        "no type?",
+    ]
+    assert gk.perspective.chosen == "checks"
+    assert gk.trail.steps[-1].op == "rule_set"
+    gk.show_rule_set("as-written")
+    assert set(gk.graph.nodes) == set(flow().nodes) and gk.facts is gk.graph
+    gk.show_rule_set("checks")
+    gk.use(PERSPECTIVE, fetch=False)  # another perspective: the facts come back
+    assert set(gk.graph.nodes) == set(flow().nodes)
+
+
+def test_a_row_opens_in_place_and_the_layout_makes_room(gk):
+    heard = []
+    gk.on_rule_set(heard.append)
+    gk.show_rule_set("checks")
+    assert len(heard) == 1
+    box, below = item(gk, "guards:d0"), item(gk, "w")
+    h0, gap0 = box.height, below.pos().y() - (box.pos().y() + box.height)
+    box.toggle_row(1)
+    assert box.open_rows == {1} and box.height > h0
+    gap = below.pos().y() - (box.pos().y() + box.height)
+    assert gap >= 17  # what is below moved down, not covered
+    box.toggle_row(1)
+    assert box.open_rows == frozenset() and box.height == h0
+    assert below.pos().y() - (box.pos().y() + box.height) == pytest.approx(gap0)
+
+
+def test_a_click_on_a_row_opens_it(gk, qtbot):
+    gk.show_rule_set("checks")
+    gk.widget.show()
+    qtbot.waitExposed(gk.widget)
+    qtbot.wait(100)
+    box = item(gk, "guards:d0")
+    gk.frame("guards:d0")
+    qtbot.wait(1200)  # the view glides there
+    form = box._repeat()
+    band = form.bands[0]
+    viewer = gk.widget.sync.node_graph.viewer()
+    at = viewer.mapFromScene(box.mapToScene(QtCore.QPointF(60, band.y + band.height / 2)))
+    qtbot.mouseClick(viewer.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=at)
+    assert box.open_rows == {0}
+
+
+def test_a_sync_without_outlines_draws_as_before(qapp):
+    sync = ViewSync(flow(), TYPES, auto_layout=False)
+    d = sync.scene_node("d0").view
+    assert d.graphkit_outline is None and not d.drawn_own and d._text_item.isVisible()
+    p = parse({"name": "x", "rules": [{"match": {"type": "Decision"}, "outline": "hexagon"}]})
+    sync.set_perspective(p)
+    assert d.drawn_own and d.outline().contains(QtCore.QPointF(d.width / 2, d.height / 2))
