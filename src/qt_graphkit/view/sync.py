@@ -201,6 +201,9 @@ class ViewSync:
         # ones a change reached. Made before this view follows the graph, so it is told first.
         self.live = LiveGraph(graph)
         self._stop_news = self.live.subscribe(self._note_news)
+        viewer = self.node_graph.viewer()
+        if hasattr(viewer, "taken"):  # a person's zoom or pan takes the camera (D65)
+            viewer.taken = self.take_camera
         self._news: set[str] = set()  # nodes to look at again when the view is restyled
         self._news_lines: set[tuple] = set()  # the same for connections, by their ports
         self._all_news = False  # look at everything again
@@ -279,11 +282,37 @@ class ViewSync:
     @property
     def _sized(self) -> bool:
         """Whether the looks' places depend on the drawn sizes: a pose, or an arrangement that
-        makes room (D65)."""
+        reflows (D65) while "Follow changes" is on."""
         p = self.perspective
         if p is None:
             return False
-        return p.pose is not None or (p.arrangement is not None and p.arrangement.room)
+        if p.pose is not None:
+            return True
+        return p.arrangement is not None and p.arrangement.reflows and self.live.situation.follow
+
+    @property
+    def follows(self) -> bool:
+        """Follow framing (D65): after the layout changes the view fits it again, unless the
+        host fits by itself (``auto_fit`` off), "Follow changes" is off, or the person has
+        taken the camera (zoomed or panned by hand since the last framing)."""
+        return self.auto_fit and self.live.situation.follows
+
+    def take_camera(self, taken: bool = True) -> None:
+        """The person zoomed or panned by hand (follow framing waits), or a framing was asked
+        for (False: it follows again). The fact is the core's (``Situation.camera_taken``)."""
+        self.live.take_camera(taken)
+
+    def set_follow(self, on: bool) -> None:
+        """ "Follow changes" (D65): on, the layout reflows when what is shown changes shape and
+        the view fits it; off, neither. The places settle again at once."""
+        if on == self.live.situation.follow:
+            return
+        self.live.set_follow(on)
+        self._looks = None
+        self._all_news = True
+        if self.auto_layout:
+            self.restyle()
+            self.layout(glide=True)
 
     def _grew(self, node_id: str) -> None:
         """A node grew or shrank by itself (a row of a repeat form opened, D65): the layout
@@ -291,10 +320,8 @@ class ViewSync:
         if node_id not in self._scene:
             return
         self._looks = None
-        if self._arranged and self.camera is not None:
-            self._project(self.camera, commit=True)
-        else:
-            self.layout()
+        if self.auto_layout:
+            self.layout(glide=True)  # the reader's place kept: the rest glide to theirs
 
     @property
     def _arranged(self) -> bool:
@@ -1052,6 +1079,7 @@ class ViewSync:
         for v in views:
             rect = rect.united(v.sceneBoundingRect())
         if views:
+            self.take_camera(False)
             self._view_at(*self._fit_target(rect))
         else:
             self.fit_all()
@@ -1100,9 +1128,9 @@ class ViewSync:
         viewer.centerOn(centre)
 
     def _fit_glide(self, rects: Iterable[QtCore.QRectF]):
-        """With ``auto_fit``: t -> (scale, centre) from the view now to the view that fits
-        ``rects`` (where the nodes are going); None otherwise."""
-        if not self.auto_fit:
+        """While the view follows (``follows``): t -> (scale, centre) from the view now to the
+        view that fits ``rects`` (where the nodes are going); None otherwise."""
+        if not self.follows:
             return None
         rect = QtCore.QRectF()
         for r in rects:
@@ -1120,6 +1148,10 @@ class ViewSync:
         view, ``margin`` px from each edge and ``bottom`` px more kept free at the bottom (a
         row of buttons over it; default ``fit_bottom()``). Never zooms in past
         ``FIT_MAX_SCALE``. False when nothing is shown."""
+        self.take_camera(False)  # a fit asked for: the view follows again
+        return self._fit_now(margin, bottom)
+
+    def _fit_now(self, margin: int = FIT_MARGIN, bottom: int | None = None) -> bool:
         rect = self._shown_rect()
         if rect.isEmpty():
             return False
@@ -1255,7 +1287,9 @@ class ViewSync:
         return pipe.mapToScene(pipe.path()) if pipe is not None else None
 
     def _glide_view(self, s1: float, c1: QtCore.QPointF, ms: int) -> None:
-        """Move the view to scale ``s1`` with ``c1`` at its centre."""
+        """Move the view to scale ``s1`` with ``c1`` at its centre (a framing asked for, by
+        the person, a walkthrough or a tool: the view follows again)."""
+        self.take_camera(False)
         if self._look is not None:
             self._look.stop()
         viewer = self.node_graph.viewer()
@@ -1297,9 +1331,11 @@ class ViewSync:
         if self._arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
+            if self._sized:
+                self._looks = None  # placed from the sizes drawn now
             self._project(self.camera, commit=True, glide_ms=self.phase_ms[1] if glide else 0)
-            if not glide and self.auto_fit:
-                self.fit_all()
+            if not glide and self.follows:
+                self._fit_now()
             return
         items, nodes, positions = self._layered()
         if (
@@ -1328,8 +1364,8 @@ class ViewSync:
         rects += [item.path().boundingRect() for item, _ in self._boxes]
         if glide:
             self._slide_to(moves, self.phase_ms[1], self._fit_glide(rects))
-        elif self.auto_fit:
-            self.fit_all()
+        elif self.follows:
+            self._fit_now()
 
     def _layered(self) -> tuple[dict, dict, dict]:
         """(items, scene nodes, positions) of the layered layout, text viewers included, or

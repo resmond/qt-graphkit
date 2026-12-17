@@ -2027,6 +2027,24 @@ meaning from D63: the MWidget layer between code and the person's own changes.
     sets `entry = "top"` for decisions. A line from beside or below swings round the node to come down into that
     point. Note lines keep the facing side: the edge channel `attach = "facing"` (the trace points' `at` lines)
     ignores the end's entry, since such a line points at a block and is not part of the path.
+14. **The layout follows the presentation** (the owner, 2026-12-17: "the spacing and distance should update when
+    node presentation states change"). When what is shown changes shape, the view settles again by itself. The
+    triggers are a composite rule folding nodes, a rule set switched, a row opened or closed in a repeat form,
+    text shown inside nodes and a node's form changing. Each automatic behaviour has four parts: a trigger, a
+    rule in the core, a visible effect and a switch to turn it off.
+    - **Reflow** (graphkit-core `arrange.reflow`, no Qt) lays out the presented graph, not the facts. Along an
+      axis whose places the data gives (a measure with `unit`), places with no shown node collapse: the order is
+      kept and no step is wider than one spacing. A tall node takes the height it needs and no more, and a row
+      a full spacing below it keeps the normal gap. `room` is the switch: by default on for an arrangement with
+      a `unit` axis, off for the rest, whose places are not the data's. Nodes that stay keep their order and
+      glide to their new places (D62), so the reader keeps their place.
+    - **Follow framing** (qt-graphkit) fits the view to the graph again after a reflow, so a smaller graph zooms
+      in a little. It stops when the person takes the camera: a zoom or pan by hand sets
+      `Situation.camera_taken` in the core. Any framing asked for (a fit, a frame, a walkthrough's or a tool's
+      glide) clears it.
+    - **"Follow changes"** in the View card turns both off (`Situation.follow`).
+    - **Prior art:** Graphviz's rank compaction (dot closes empty ranks), and the "mental map" of dynamic
+      graph drawing (Misue et al. 1995: a change should keep the relative positions people have learned).
 
 **Not yet (named parts):** a model writing rules, or a matcher from CodeQL (after the deep dive); choosing an intent
 automatically (the wisdom part); patterns beyond `guard` and `of-type` (trace-point tags and mirrored branches are the

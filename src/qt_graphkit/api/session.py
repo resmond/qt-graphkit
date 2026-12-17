@@ -252,6 +252,16 @@ class Graphkit:
         self._record("fit_all")
         return fitted
 
+    def follow_changes(self, on: bool | None = None) -> bool:
+        """ "Follow changes" (D65): whether the layout reflows when what is shown changes
+        shape and the view fits it again (until the person takes the camera); ``on`` sets
+        it. Returns the setting."""
+        sync = self.widget.sync
+        if on is not None and on != sync.live.situation.follow:
+            sync.set_follow(on)
+            self._record("follow_changes", on=on)
+        return sync.live.situation.follow
+
     def follow(self, cursor: str, *phantoms: str, rich: Iterable[str] = (), whole: bool = False):
         """Glide to what matters now around the cursor (D62's framing): the cursor, the nodes
         standing for its phantoms, the other rich cards; the frame chosen, or None."""

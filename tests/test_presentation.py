@@ -5,7 +5,7 @@ import pytest
 from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
 from graphkit_core.perspective import parse
 
-from qt_graphkit._qt import QtCore, QtGui
+from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.api import Graphkit, InMemorySource
 from qt_graphkit.view import ViewSync
 
@@ -273,3 +273,41 @@ def test_a_sync_without_outlines_draws_as_before(qapp):
     p = parse({"name": "x", "rules": [{"match": {"type": "Decision"}, "outline": "hexagon"}]})
     sync.set_perspective(p)
     assert d.drawn_own and d.outline().contains(QtCore.QPointF(d.width / 2, d.height / 2))
+
+
+def test_a_fold_refits_the_view_until_the_person_takes_the_camera(gk, qtbot):
+    sync = gk.widget.sync
+    sync.animate_ms = 0  # no glides: each step lands at once
+    gk.widget.show()
+    qtbot.waitExposed(gk.widget)
+    viewer = sync.node_graph.viewer()
+
+    def fitted() -> bool:
+        scale, _ = sync._fit_target(sync._shown_rect())
+        return viewer.transform().m11() == pytest.approx(scale, rel=1e-3)
+
+    gk.fit_all()
+    assert sync.follows and fitted()
+    gk.show_rule_set("checks")  # the guards fold into one box: the view fits again
+    assert "guards:d0" in gk.graph.nodes and fitted()
+    # a person's zoom (the wheel) takes the camera; the next fold leaves it where it is
+    wheel = QtGui.QWheelEvent(
+        QtCore.QPointF(200, 200),
+        viewer.mapToGlobal(QtCore.QPoint(200, 200)).toPointF(),
+        QtCore.QPoint(0, 0),
+        QtCore.QPoint(0, 240),
+        QtCore.Qt.MouseButton.NoButton,
+        QtCore.Qt.KeyboardModifier.NoModifier,
+        QtCore.Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QtWidgets.QApplication.sendEvent(viewer.viewport(), wheel)
+    assert sync.live.situation.camera_taken and not sync.follows
+    kept = viewer.transform().m11()
+    gk.show_rule_set("as-written")
+    assert viewer.transform().m11() == kept and not fitted()
+    gk.fit_all()  # a fit asked for: the view follows again
+    assert sync.follows and fitted()
+    assert gk.follow_changes(False) is False  # Follow changes off: no reflow, no follow
+    assert not sync.follows and not sync._sized
+    assert gk.follow_changes() is False and gk.follow_changes(True)

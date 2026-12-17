@@ -22,6 +22,7 @@ words on lines go, unless the line is hovered or selected.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 from graphkit_core.live import LiveEdge
 from graphkit_core.model import SHOW_AT_SCALE, WORDS_FROM_SCALE
@@ -216,7 +217,28 @@ class GraphkitLine(_PipeItem):
 
 
 class GraphkitViewer(_NodeViewer):
-    """NodeGraphQt's viewer, drawing connections as ``GraphkitLine``."""
+    """NodeGraphQt's viewer, drawing connections as ``GraphkitLine``; a person's zoom or pan
+    (the wheel, a drag) calls ``taken`` (D65: the view stops following)."""
+
+    taken: Callable[[], None] | None = None
+    _resizing = False  # NodeGraphQt zooms as the window resizes: not the person's zoom
+
+    def _set_viewer_zoom(self, value, sensitivity=None, pos=None) -> None:
+        if self.taken is not None and not self._resizing:
+            self.taken()
+        super()._set_viewer_zoom(value, sensitivity, pos)
+
+    def _set_viewer_pan(self, pos_x, pos_y) -> None:
+        if self.taken is not None:
+            self.taken()
+        super()._set_viewer_pan(pos_x, pos_y)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's name
+        self._resizing = True
+        try:
+            super().resizeEvent(event)
+        finally:
+            self._resizing = False
 
     def establish_connection(self, start_port, end_port) -> None:
         line = GraphkitLine()
