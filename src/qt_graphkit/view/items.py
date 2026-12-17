@@ -81,8 +81,8 @@ class NoteItem(QtWidgets.QGraphicsItem):
 
     def shown(self) -> bool:
         node = self.node
-        if not node.graphkit_note or node.live is None:
-            return False
+        if not node.graphkit_note or node.live is None or node.graphkit_form == "repeat":
+            return False  # a repeat form's rows say it already
         return node.selected or _scale_of(self) >= NOTE_AT_SCALE
 
     def shape(self) -> QtGui.QPainterPath:  # never in the way of a click
