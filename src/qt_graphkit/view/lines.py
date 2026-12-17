@@ -14,9 +14,10 @@ A line stands for every edge between its two ports and refers to them as live ed
 
 Between two nodes that draw their own outline (D65) a line leaves the side of one that faces the
 other and ends at the other's outline, its arrow there: on the side facing it, or on the other's
-fixed ``entry`` side (a decision's top), unless the edge's look has ``attach = facing`` (a note
-line, which points at a node and is not part of the path). Zoomed out below ``WORDS_FROM_SCALE`` the
-words on lines go, unless the line is hovered or selected.
+fixed ``entry`` side (a decision's top); it leaves at the start's fixed ``exit`` side when it has
+one (a step's bottom). A line with ``attach = facing`` in its look (a note line, which points at
+a node and is not part of the path) keeps to the facing sides. Zoomed out below
+``WORDS_FROM_SCALE`` the words on lines go, unless the line is hovered or selected.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from graphkit_core.model import SHOW_AT_SCALE, WORDS_FROM_SCALE
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import rgba
-from qt_graphkit.view.shapes import ENTRY_SIDE, SIDES, curve, edge_point, entering, facing
+from qt_graphkit.view.shapes import ENTRY_SIDE, LEAD, SIDES, curve, edge_point, entering, facing
 
 _Pipe = NodeGraphQt.constants.PipeEnum
 PIPE_STYLE = {
@@ -186,15 +187,22 @@ class GraphkitLine(_PipeItem):
         a_rect, b_rect = start.sceneBoundingRect(), end.sceneBoundingRect()
         out, into = facing(a_rect, b_rect)
         self._attached = self.attach
-        fixed = ENTRY_SIDE.get(end.graphkit_entry) if self._attached != "facing" else None
-        into = fixed or into
+        own = self._attached != "facing"  # a note line keeps to the facing sides
+        fixed_in = ENTRY_SIDE.get(end.graphkit_entry) if own else None
+        fixed_out = ENTRY_SIDE.get(start.graphkit_exit) if own else None
+        into, out = fixed_in or into, fixed_out or out
         p = start.mapToScene(edge_point(start.outline(), start.width, start.height, out))
         q = end.mapToScene(edge_point(end.outline(), end.width, end.height, into))
-        if fixed is None:
-            self.setPath(curve(p, out, q, into))
-        else:
+        u = SIDES[out]
+        if fixed_out is not None and (q.x() - p.x()) * u[0] + (q.y() - p.y()) * u[1] < LEAD:
+            # what follows is not ahead of the exit: swing round the start, as an entry would
+            across = (a_rect.width() if u[0] == 0 else a_rect.height()) / 2
+            self.setPath(entering(q, into, p, out, across).toReversed())
+        elif fixed_in is not None:
             across = (b_rect.width() if SIDES[into][0] == 0 else b_rect.height()) / 2
             self.setPath(entering(p, out, q, into, across))
+        else:
+            self.setPath(curve(p, out, q, into))
         v = SIDES[into]
         arrow = self._dir_pointer
         arrow.setScale(1.0)

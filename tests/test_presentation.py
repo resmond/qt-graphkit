@@ -176,6 +176,44 @@ def test_a_note_line_keeps_the_facing_side(entered):
     assert end.y() == pytest.approx(left.y(), abs=1.5)
 
 
+def side_step() -> Graph:
+    """A decision whose yes goes to a step at its side, which goes on to the next decision."""
+    g = Graph()
+    g.add_node(Node("p", "Decision", "private?", {"column": 0, "row": 0}))
+    g.add_node(Node("s", "Step", "ensure it", {"column": 1, "row": 0.5}))
+    g.add_node(Node("q", "Decision", "bytes?", {"column": 0, "row": 1}))
+    g.add_edge(Edge("p-s", "then", "p", "s"))
+    g.add_edge(Edge("s-q", "then", "s", "q"))
+    g.add_edge(Edge("p-q", "then", "p", "q"))
+    return g
+
+
+def test_a_step_takes_its_path_in_at_the_top_and_out_at_the_bottom(qapp):
+    types = TypeRegistry(TYPES.node_types, [EdgeType("then")])
+    g = Graphkit(source=InMemorySource(side_step(), types))
+    g.widget.resize(900, 700)
+    g.show(*side_step().nodes, depth=0)
+    rules = [
+        {"match": {"type": "Decision"}, "outline": "diamond", "entry": "top"},
+        {"match": {"type": "Step"}, "outline": "box", "entry": "top", "exit": "bottom"},
+    ]
+    g.use({**PERSPECTIVE, "rules": rules, "rule_sets": [], "compose": []}, fetch=False)
+    s, q = item(g, "s"), item(g, "q")
+    assert (s.graphkit_entry, s.graphkit_exit) == ("top", "bottom")
+    into, out = line_of(g, "p-s").path(), line_of(g, "s-q").path()
+    top = s.mapToScene(QtCore.QPointF(s.width / 2, 0))
+    bottom = s.mapToScene(QtCore.QPointF(s.width / 2, s.height))
+    assert into.pointAtPercent(1).x() == pytest.approx(top.x(), abs=1.5)
+    assert into.pointAtPercent(1).y() == pytest.approx(top.y(), abs=1.5)
+    assert out.pointAtPercent(0).x() == pytest.approx(bottom.x(), abs=1.5)
+    assert out.pointAtPercent(0).y() == pytest.approx(bottom.y(), abs=1.5)
+    assert out.angleAtPercent(0) == pytest.approx(270, abs=2)  # it leaves downwards
+    # the layout puts what follows below the step's bottom: the path reads downward
+    assert q.sceneBoundingRect().top() > s.sceneBoundingRect().bottom()
+    for k in range(0, 101, 5):  # no hook back up: it only ever goes down
+        assert out.pointAtPercent(k / 100).y() >= bottom.y() - 0.5
+
+
 def zoom(gk, scale):
     viewer = gk.widget.sync.node_graph.viewer()
     viewer.setTransform(QtGui.QTransform.fromScale(scale, scale))

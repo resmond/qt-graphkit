@@ -122,8 +122,10 @@ def entering(
     half extent across the entry) to a point ``LEAD`` in front of the entry, and comes in."""
     u, v = SIDES[out], SIDES[into]
     path = QtGui.QPainterPath(p)
-    if (p.x() - q.x()) * v[0] + (p.y() - q.y()) * v[1] >= LEAD:
-        reach = max(LEAD, 0.45 * max(abs(q.x() - p.x()), abs(q.y() - p.y())))
+    ahead = (p.x() - q.x()) * v[0] + (p.y() - q.y()) * v[1]
+    if ahead >= LEAD:
+        # no farther out than the way ahead, so the curve never turns back past either end
+        reach = max(LEAD, min(0.45 * max(abs(q.x() - p.x()), abs(q.y() - p.y())), ahead))
         path.cubicTo(
             P(p.x() + u[0] * reach, p.y() + u[1] * reach),
             P(q.x() + v[0] * reach, q.y() + v[1] * reach),

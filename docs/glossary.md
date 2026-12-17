@@ -136,6 +136,7 @@ When a new term is agreed, add it here.
 | **model-in-loop** | Where a model is asked as part of the work itself (writing rules, a chat turn). | | D65 |
 | **model-on-exception** | A model asked only for what the rules nearly fit (the exception hook). | | D65 |
 | **entry** | The side where lines come into a node (a node channel): facing (the side facing the line's other end, the default), or a fixed side, top, left, right or bottom; a decision's is its top in a top-down flow. | | D65 |
+| **exit** | The side where lines leave a node (a node channel): facing (the default), or top, left, right or bottom; a step on a top-down path leaves at its bottom, and what follows stands below it. | | D65 |
 | **attach** | How a line ends at its node (an edge channel): `facing` comes in at the facing side whatever the node's entry, for note lines that point at a node and are not part of the path. | | D65 |
 | **reflow** | The layout of what is shown, not of the facts behind it: places the data gives with nothing shown there collapse (gaps closed, order kept), and a tall node takes the height it needs and no more. | compaction (Graphviz's word for ranks only) | D65 |
 | **follow framing** | After a reflow the camera fits the graph again, until the person takes the camera (zooms or pans by hand); any framing asked for gives it back. | auto-zoom | D65 |

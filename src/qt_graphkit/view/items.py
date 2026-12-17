@@ -181,6 +181,7 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_note: str = ""  # D65: shown below when close or selected
     graphkit_rows: tuple[Row, ...] = ()  # D65: the repeat form's rows
     graphkit_entry: str = "facing"  # D65: where lines come in: facing, top, left, right, bottom
+    graphkit_exit: str = "facing"  # D65: where lines leave
     open_rows: frozenset[int] = frozenset()  # rows shown open (view state, not facts)
     note_item: NoteItem | None = None
     # called when the node grew or shrank by itself (a row opened): the view makes room
@@ -211,10 +212,11 @@ class GraphkitNodeItem(_NodeItem):
         self.draw_node()
         return True
 
-    def set_entry(self, entry: str) -> None:
-        """The side where lines come into it (D65); its lines are redrawn when it changes."""
-        if entry != self.graphkit_entry:
-            self.graphkit_entry = entry
+    def set_entry(self, entry: str, exit: str = "facing") -> None:  # noqa: A002 - the channel
+        """The sides where lines come into it and leave it (D65); its lines are redrawn when
+        either changes."""
+        if (entry, exit) != (self.graphkit_entry, self.graphkit_exit):
+            self.graphkit_entry, self.graphkit_exit = entry, exit
             for port in [*self.inputs, *self.outputs]:
                 port.redraw_connected_pipes()
 

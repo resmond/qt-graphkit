@@ -2027,6 +2027,12 @@ meaning from D63: the MWidget layer between code and the person's own changes.
     sets `entry = "top"` for decisions. A line from beside or below swings round the node to come down into that
     point. Note lines keep the facing side: the edge channel `attach = "facing"` (the trace points' `at` lines)
     ignores the end's entry, since such a line points at a block and is not part of the path.
+13a. **A step on the path leaves at its bottom** (the owner, 2026-12-17, of `self.ensure_gitignore()`): the node
+    channel `exit` (facing, the default, or top, left, right, bottom) names the side a node's lines leave at, as
+    `entry` names where they come in. The control flow's steps take `entry = "top"` and `exit = "bottom"`;
+    decisions keep facing exits (yes and no leave at the diamond's points), and so do raises and handlers. Reflow
+    puts what follows a bottom exit into a top entry below that node's bottom, so a side step gets a row of its
+    own and the path reads downward. A line still swings round a node when what it joins is behind a fixed side.
 14. **The layout follows the presentation** (the owner, 2026-12-17: "the spacing and distance should update when
     node presentation states change"). When what is shown changes shape, the view settles again by itself. The
     triggers are a composite rule folding nodes, a rule set switched, a row opened or closed in a repeat form,
@@ -2094,6 +2100,13 @@ asked for a first slice folded into the composite-rules branch before the merge.
    the box a composite rule made that holds it); clicking a row of a repeat box emphasises that row's blocks.
 8. **One tool for all:** `reveal` (group `revelation`) emphasises spans by address, sets the tense and shows or
    hides the trail, for the app and for agents alike.
+
+9. **Formatting for display only** (the owner, 2026-12-17: "vertically aligning the start of each parameter
+   value"): a display formatter in the core (`revelation.display`, behind the same kind of seam as the colours)
+   gives lines a drawn text and a column map. The first is "Align parameters", a preference on by default: in a
+   run of parameter lines the annotations start in one column and the `= default` parts in another. The code,
+   the spans' identities and the record are untouched; colours and emphasised characters move with their
+   characters, which is why character ranges are worked out when drawing.
 
 **Not yet (left for the design capture):** the library survey and the purposes listed before it; preference-based
 formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
