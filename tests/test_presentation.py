@@ -115,6 +115,67 @@ def test_a_line_leaves_the_facing_side_and_ends_at_the_outline(gk):
     )
 
 
+def entries() -> Graph:
+    """A decision with a step above it, one beside it, one below that loops back, and a trace
+    point to its left whose line points at it (``at``)."""
+    g = Graph()
+    g.add_node(Node("d", "Decision", "ok?", {"column": 0, "row": 1}))
+    for nid, column, row in (("a", 0, 0), ("s", 1, 1), ("b", 0, 2)):
+        g.add_node(Node(nid, "Step", f"step {nid}", {"column": column, "row": row}))
+        g.add_edge(Edge(f"{nid}-d", "then", nid, "d"))
+    g.add_node(Node("t", "Step", "trace", {"column": -1, "row": 1}))
+    g.add_edge(Edge("t-d", "at", "t", "d"))
+    return g
+
+
+@pytest.fixture
+def entered(qapp):
+    types = TypeRegistry(
+        TYPES.node_types,
+        [EdgeType(t) for t in ("then", "at")],
+    )
+    g = Graphkit(source=InMemorySource(entries(), types))
+    g.widget.resize(900, 700)
+    g.show(*entries().nodes, depth=0)
+    rules = [
+        {"match": {"type": "Decision"}, "outline": "diamond", "entry": "top"},
+        {"match": {"type": "Step"}, "outline": "box"},
+        {"match": {"edge": "at"}, "attach": "facing"},
+    ]
+    g.use({**PERSPECTIVE, "rules": rules, "rule_sets": [], "compose": []}, fetch=False)
+    return g
+
+
+def line_of(gk, edge_id):
+    sync = gk.widget.sync
+    return sync._pipe(*sync._edge_ports[edge_id])
+
+
+def test_a_decision_is_entered_at_its_top_from_any_side(entered):
+    d = item(entered, "d")
+    assert d.graphkit_entry == "top"
+    top = d.mapToScene(QtCore.QPointF(d.width / 2, 0))
+    inside = d.mapToScene(d.shape())
+    for edge in ("a-d", "s-d", "b-d"):  # from above, from the right, from below
+        line = line_of(entered, edge)
+        end = line.path().pointAtPercent(1)
+        assert end.x() == pytest.approx(top.x(), abs=1.5), edge
+        assert end.y() == pytest.approx(top.y(), abs=1.5), edge
+        assert line.path().angleAtPercent(1) == pytest.approx(270, abs=2), edge  # downwards
+        assert line._dir_pointer.rotation() == pytest.approx(180), edge
+        # it swings round the diamond rather than cutting through it
+        crossing = [k for k in range(1, 95) if inside.contains(line.path().pointAtPercent(k / 100))]
+        assert not crossing, edge
+
+
+def test_a_note_line_keeps_the_facing_side(entered):
+    d = item(entered, "d")
+    end = line_of(entered, "t-d").path().pointAtPercent(1)
+    left = d.mapToScene(QtCore.QPointF(0, d.height / 2))
+    assert end.x() == pytest.approx(left.x(), abs=1.5)
+    assert end.y() == pytest.approx(left.y(), abs=1.5)
+
+
 def zoom(gk, scale):
     viewer = gk.widget.sync.node_graph.viewer()
     viewer.setTransform(QtGui.QTransform.fromScale(scale, scale))

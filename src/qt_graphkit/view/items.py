@@ -180,6 +180,7 @@ class GraphkitNodeItem(_NodeItem):
     graphkit_outline: str | None = None  # D65: box, cylinder, pill, diamond, hexagon
     graphkit_note: str = ""  # D65: shown below when close or selected
     graphkit_rows: tuple[Row, ...] = ()  # D65: the repeat form's rows
+    graphkit_entry: str = "facing"  # D65: where lines come in: facing, top, left, right, bottom
     open_rows: frozenset[int] = frozenset()  # rows shown open (view state, not facts)
     note_item: NoteItem | None = None
     # called when the node grew or shrank by itself (a row opened): the view makes room
@@ -207,6 +208,13 @@ class GraphkitNodeItem(_NodeItem):
         self.prepareGeometryChange()
         self.draw_node()
         return True
+
+    def set_entry(self, entry: str) -> None:
+        """The side where lines come into it (D65); its lines are redrawn when it changes."""
+        if entry != self.graphkit_entry:
+            self.graphkit_entry = entry
+            for port in [*self.inputs, *self.outputs]:
+                port.redraw_connected_pipes()
 
     @property
     def label(self) -> str:

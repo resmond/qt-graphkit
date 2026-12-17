@@ -13,7 +13,9 @@ A line stands for every edge between its two ports and refers to them as live ed
 (``graphkit_core.live``, D58). It reads its colour and line style from the first one's look.
 
 Between two nodes that draw their own outline (D65) a line leaves the side of one that faces the
-other and ends at the other's outline, its arrow there. Zoomed out below ``WORDS_FROM_SCALE`` the
+other and ends at the other's outline, its arrow there: on the side facing it, or on the other's
+fixed ``entry`` side (a decision's top), unless the edge's look has ``attach = facing`` (a note
+line, which points at a node and is not part of the path). Zoomed out below ``WORDS_FROM_SCALE`` the
 words on lines go, unless the line is hovered or selected.
 """
 
@@ -27,7 +29,7 @@ from graphkit_core.model import SHOW_AT_SCALE, WORDS_FROM_SCALE
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
 from qt_graphkit.view.items import rgba
-from qt_graphkit.view.shapes import SIDES, curve, edge_point, facing
+from qt_graphkit.view.shapes import ENTRY_SIDE, SIDES, curve, edge_point, entering, facing
 
 _Pipe = NodeGraphQt.constants.PipeEnum
 PIPE_STYLE = {
@@ -102,6 +104,7 @@ class GraphkitLine(_PipeItem):
 
     edges: tuple[LiveEdge, ...] = ()  # every edge it stands for, the one it looks like first
     _drawn: tuple | None = None  # the styling the pens have
+    _attached: str | None = None  # the attach its path was drawn with
     graphkit_label: PipeText | None = None
 
     def __init__(self, *args) -> None:
@@ -124,6 +127,12 @@ class GraphkitLine(_PipeItem):
         them when it is let go."""
         if not (self.active() or self.highlighted()):
             self.reset()
+        if self.attach != self._attached and self.input_port is not None:
+            self.draw_path(self.input_port, self.output_port)
+
+    @property
+    def attach(self) -> str | None:
+        return self.edges[0].look.attach if self.edges else None
 
     def set_pipe_styling(self, color, width=2, style=0) -> None:
         wanted = (tuple(color), width, style)
@@ -173,10 +182,18 @@ class GraphkitLine(_PipeItem):
             self.setVisible(False)
             return True
         self.setVisible(True)
-        out, into = facing(start.sceneBoundingRect(), end.sceneBoundingRect())
+        a_rect, b_rect = start.sceneBoundingRect(), end.sceneBoundingRect()
+        out, into = facing(a_rect, b_rect)
+        self._attached = self.attach
+        fixed = ENTRY_SIDE.get(end.graphkit_entry) if self._attached != "facing" else None
+        into = fixed or into
         p = start.mapToScene(edge_point(start.outline(), start.width, start.height, out))
         q = end.mapToScene(edge_point(end.outline(), end.width, end.height, into))
-        self.setPath(curve(p, out, q, into))
+        if fixed is None:
+            self.setPath(curve(p, out, q, into))
+        else:
+            across = (b_rect.width() if SIDES[into][0] == 0 else b_rect.height()) / 2
+            self.setPath(entering(p, out, q, into, across))
         v = SIDES[into]
         arrow = self._dir_pointer
         arrow.setScale(1.0)

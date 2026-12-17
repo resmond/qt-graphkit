@@ -135,6 +135,8 @@ When a new term is agreed, add it here.
 | **no-model-in-loop** | Where the engine runs rules with no model asked: every time a view is drawn. | | D65 |
 | **model-in-loop** | Where a model is asked as part of the work itself (writing rules, a chat turn). | | D65 |
 | **model-on-exception** | A model asked only for what the rules nearly fit (the exception hook). | | D65 |
+| **entry** | The side where lines come into a node (a node channel): facing (the side facing the line's other end, the default), or a fixed side, top, left, right or bottom; a decision's is its top in a top-down flow. | | D65 |
+| **attach** | How a line ends at its node (an edge channel): `facing` comes in at the facing side whatever the node's entry, for note lines that point at a node and are not part of the path. | | D65 |
 | **tool making** | Reasoning writing rules or tools once, so that the work then runs without it. | | D65 |
 
 ## The view

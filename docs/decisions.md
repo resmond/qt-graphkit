@@ -2021,6 +2021,12 @@ meaning from D63: the MWidget layer between code and the person's own changes.
     `room = true` pushes what is below a tall node down, so a row opened in place makes room.
 12. **Written afresh, not copied** (ADR 0008): the drafts patched classes at run time; this is written into them.
     Materials.add's control flow is a fixture (graphkit-core tests, qt-graphkit-app's example), not a live source.
+13. **The path comes into a decision at its top** (the owner, 2026-12-17), or at its left when the flow runs left to
+    right, as flowcharts draw it. It is a look rule, not drawing code: the node channel `entry` (facing, the
+    default, or top, left, right, bottom) names the side a node's lines come in at, and the example's perspective
+    sets `entry = "top"` for decisions. A line from beside or below swings round the node to come down into that
+    point. Note lines keep the facing side: the edge channel `attach = "facing"` (the trace points' `at` lines)
+    ignores the end's entry, since such a line points at a block and is not part of the path.
 
 **Not yet (named parts):** a model writing rules, or a matcher from CodeQL (after the deep dive); choosing an intent
 automatically (the wisdom part); patterns beyond `guard` and `of-type` (trace-point tags and mirrored branches are the

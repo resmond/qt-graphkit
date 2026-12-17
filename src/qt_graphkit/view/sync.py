@@ -949,6 +949,7 @@ class ViewSync:
                 text = detail_lines(item.live.fact.properties, self.detail.fields)
             resized |= item.set_form(form, text)
             resized |= item.set_presentation(look.outline, look.note, look.rows)
+            item.set_entry(look.entry)
             resized |= item.set_shape(look.width, look.height, look.ports, look.port_at)
             item.set_depth(look.depth)
             resized |= item.set_emphasis(look.emphasis) and look.emphasis == "bold"

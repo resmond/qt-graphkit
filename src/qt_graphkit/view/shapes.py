@@ -2,7 +2,9 @@
 
 A node with an ``outline`` (the perspective channel: box, cylinder, pill, diamond, hexagon) is
 drawn as that outline around its name, sized to the name. A line between two such nodes leaves
-the side of one that faces the other and ends where it meets the other's outline.
+the side of one that faces the other and ends where it meets the other's outline: on the side
+facing it, or on the node's fixed ``entry`` side (a decision's top, as flowcharts draw it). A line
+that comes from behind a fixed side swings round the node to come in at it.
 """
 
 from __future__ import annotations
@@ -18,6 +20,10 @@ CENTRE = QtCore.Qt.AlignmentFlag.AlignCenter | QtCore.Qt.TextFlag.TextWordWrap
 LEFT = QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.TextFlag.TextWordWrap
 SIDES = {"right": (1, 0), "left": (-1, 0), "down": (0, 1), "up": (0, -1)}
 SIDE_GAP = 20.0  # nodes further apart than this across face each other sideways
+# a node's entry (the perspective channel) as the side it names here
+ENTRY_SIDE = {"top": "up", "bottom": "down", "left": "left", "right": "right"}
+LEAD = 36.0  # how far out from a fixed entry a line lines up before coming in
+CLEAR = 28.0  # how far beside the node a line passes when it swings round to its entry
 
 
 def text_size(text: str, font: QtGui.QFont, width: float = WRAP) -> tuple[float, float]:
@@ -103,5 +109,40 @@ def curve(p: QtCore.QPointF, out: str, q: QtCore.QPointF, into: str) -> QtGui.QP
         P(p.x() + u[0] * reach, p.y() + u[1] * reach),
         P(q.x() + v[0] * reach, q.y() + v[1] * reach),
         q,
+    )
+    return path
+
+
+def entering(
+    p: QtCore.QPointF, out: str, q: QtCore.QPointF, into: str, across: float
+) -> QtGui.QPainterPath:
+    """A curve from ``p`` (leaving towards ``out``) into a fixed entry at ``q`` (arriving from
+    ``into``). From in front of the entry it is a curve whose last stretch comes straight in;
+    from behind it or beside it, it swings out past the node's corner (``across``: the node's
+    half extent across the entry) to a point ``LEAD`` in front of the entry, and comes in."""
+    u, v = SIDES[out], SIDES[into]
+    path = QtGui.QPainterPath(p)
+    if (p.x() - q.x()) * v[0] + (p.y() - q.y()) * v[1] >= LEAD:
+        reach = max(LEAD, 0.45 * max(abs(q.x() - p.x()), abs(q.y() - p.y())))
+        path.cubicTo(
+            P(p.x() + u[0] * reach, p.y() + u[1] * reach),
+            P(q.x() + v[0] * reach, q.y() + v[1] * reach),
+            q,
+        )
+        return path
+    t = (abs(v[1]), abs(v[0]))  # across the entry
+    off = across + CLEAR
+    if (p.x() - q.x()) * t[0] + (p.y() - q.y()) * t[1] < 0:
+        off = -off
+    w = P(q.x() + v[0] * LEAD + t[0] * off, q.y() + v[1] * LEAD + t[1] * off)
+    reach = max(LEAD, 0.45 * max(abs(w.x() - p.x()), abs(w.y() - p.y())))
+    path.cubicTo(
+        P(p.x() + u[0] * reach, p.y() + u[1] * reach),
+        P(w.x() - v[0] * LEAD, w.y() - v[1] * LEAD),
+        w,
+    )
+    k = 0.55 * abs(off)
+    path.cubicTo(
+        P(w.x() + v[0] * LEAD, w.y() + v[1] * LEAD), P(q.x() + v[0] * k, q.y() + v[1] * k), q
     )
     return path
