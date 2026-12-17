@@ -177,17 +177,29 @@ def test_a_row_opens_in_place_and_the_layout_makes_room(gk):
     assert below.pos().y() - (box.pos().y() + box.height) == pytest.approx(gap0)
 
 
+def still(qtbot, viewer, box) -> None:
+    """Wait until the view and the box have stood still for 600 ms: fits and glides are
+    animated, and a glide may start a few hundred ms after it is asked for."""
+    last, same = None, 0
+    for _ in range(100):
+        qtbot.wait(100)
+        now = (viewer.transform().m11(), viewer.mapFromScene(box.scenePos()))
+        same = same + 1 if now == last else 0
+        if same >= 6:
+            return
+        last = now
+
+
 def test_a_click_on_a_row_opens_it(gk, qtbot):
     gk.show_rule_set("checks")
     gk.widget.show()
     qtbot.waitExposed(gk.widget)
-    qtbot.wait(100)
     box = item(gk, "guards:d0")
-    gk.frame("guards:d0")
-    qtbot.wait(1200)  # the view glides there
-    form = box._repeat()
-    band = form.bands[0]
     viewer = gk.widget.sync.node_graph.viewer()
+    still(qtbot, viewer, box)
+    gk.frame("guards:d0")
+    still(qtbot, viewer, box)
+    band = box._repeat().bands[0]
     at = viewer.mapFromScene(box.mapToScene(QtCore.QPointF(60, band.y + band.height / 2)))
     qtbot.mouseClick(viewer.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=at)
     assert box.open_rows == {0}
