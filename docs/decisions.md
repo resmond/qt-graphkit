@@ -1969,3 +1969,63 @@ follows and triggers the host's action; other values are kept in the person's st
 host. The card rests as its label (title and summary values) in its spec's corner, peeks, is pinned open and is
 expanded by its "⋯" button or a right-click; it is the same `MWidgetCard` as the talk panel, its label resting in its
 corner rather than in the status bar.
+
+## D65. Rule sets and composite rules: how the graph view is presented, with no model in the loop (provisional) — 2026-12-17
+
+**Context.** The node-looks and flow-looks drafts drew Materials.add's control flow with outlines by family, lines that
+meet the outline, and detail by zoom, and then folded alike nodes into one box found by a pattern (the sanity checks
+at the start, every way it fails). Each intent the person had ("check, then do", "main path", "fail fast") became a
+set of such rules, and one of them proposed the code change that would match its order. The owner judged the whole
+collection ready to define and promote (2026-12-17), and brought four parts of his earlier rules strategy, where rules
+came from dozens of sources that knew nothing of each other: specificity for anchored rules, intent in the situation,
+provenance, and a loop guard. "Presentation rules" here is the graph view's; D63 uses the same words for the MWidget
+layer between code and the person's own changes.
+
+**Decision.**
+1. **Words** (glossary, "Presentation rules"): rule set, composite rule (provisional; "rules composition" if the code
+   shows that fits better), repeat form, intent, exception hook, near miss, order-free, anchored rule, specificity,
+   provenance, loop guard, steering rule; no-model-in-loop, model-in-loop and model-on-exception for where reasoning
+   sits.
+2. **Rule sets live inside perspectives: one file.** A perspective's own `[[rules]]` are its graph type's; each
+   `[[rule_sets]]` entry has a name, a title, an `intent` (words), `applies_to` (node types that must all be present
+   for it to be offered), a layer, `from` (provenance), look rules of its own, the composite rules it runs (`compose`),
+   and optionally `propose`. Which intent to use stays the person's choice (the "Show:" choice); nothing chooses it.
+3. **The outline is a node channel** (box, cylinder, pill, diamond, hexagon), and so is the note (a property shown
+   under a node when zoomed in to 1.5 or selected). Families of types are ordinary rules (`match type = [...]`). The
+   quiet look of the draft is this graph's rule set, not everyone's.
+4. **Composite rules** (graphkit-core `perspective.compose_rules`, no Qt): **match** (a named pattern: `guard`,
+   `of-type`) -> **gather** (`leading-run`, `adjacent-run`, `before-first-change`, `each`) -> **present** (the
+   `repeat` form: a label, a row per member named by a property or by its `cause`, a mark, `order: cheapest-first`
+   marking moved rows); `like:` builds one on another. A pure function on a copy: the facts stay whole (D56). It
+   gives the graph to show, what each rule did (with its provenance) and the near misses.
+5. **A sanity check is anything that can refuse before the first change** (the owner, 2026-12-17): the gathering
+   `before-first-change`, where what counts as a change is configurable. What the control-flow graph cannot see
+   (raises inside called functions) is a known limit, shown in the row's fold, and a model-on-exception case.
+6. **Order-free, with specificity.** A rule anchored to an id beats one anchored to a type, a type beats a supertype
+   (a type's `supertype` style, or another label of the node), a supertype beats any; between equals the layer
+   decides (graph type < intent < the person), never the load order. Composite rules in one pass are all asked of
+   the same graph; gatherings that claim the same nodes are settled by size, then by the rules' names.
+7. **Intent in the situation.** The chosen rule set is a field of the live `Situation`; a look rule may match
+   `intent`, and every look is asked again when it changes.
+8. **Loop guard.** A composite rule never matches a node its own pass made, and the passes stop at a limit (4), the
+   stop said in the outcome.
+9. **The exception hook.** Near misses are journalled once (rule, node, why) in the app's state; `near_misses` and
+   `review_near_miss` (keep-out, widen-rule, or a note) serve the app and agents alike, over the same tool registry.
+10. **Views that propose code.** A rule set may `propose = {kind = "code-order", file, function}`: a unified diff that
+    moves the rows marked up, and a sentence saying what moved. It is shown in a pane and never applied.
+11. **Painting** (qt-graphkit): the five outlines; a line between two of them leaves the side facing the other and ends
+    at its outline; words on lines go below 0.6 unless the line is hovered or selected; the repeat form's box, a
+    click on a row opening its folds in place (view state). **A layout that knows heights:** an arrangement with
+    `room = true` pushes what is below a tall node down, so a row opened in place makes room.
+12. **Written afresh, not copied** (ADR 0008): the drafts patched classes at run time; this is written into them.
+    Materials.add's control flow is a fixture (graphkit-core tests, qt-graphkit-app's example), not a live source.
+
+**Not yet (named parts):** a model writing rules, or a matcher from CodeQL (after the deep dive); choosing an intent
+automatically (the wisdom part); patterns beyond `guard` and `of-type` (trace-point tags and mirrored branches are the
+repeat form's next tests); a live control flow of a function from codegraph (open with the owner); the Perspective
+menu offering only the perspectives that fit the open graph. **Steering rules** (rules whose conclusion is a further
+traversal) are parked: traversal is the walk's job (D35).
+
+**Changed for everyone:** look rules were applied in file order, later over earlier; now specificity and layer come
+first, and the file's order decides only between rules equal in both. Every saved perspective whose rules mix
+anchors (an id or a type rule before a rule with only `where`) may look different.

@@ -116,6 +116,27 @@ When a new term is agreed, add it here.
 | **publish** (to the defaults) | Make a person's in-presentation layer the presentation rules for everyone, with publishing authority. | promote (that is code moving from a draft, ADR 0008) | D63 |
 | **publishing authority** | Who may publish: held by a person in a local roles file. | publisher switch | D63 |
 
+## Presentation rules
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **rule set** | A collection of "when [pattern] then [look]" rules for one intent, inside a perspective: look rules of its own and the composite rules it runs, offered when the node types it applies to are present. | view mode, preset | D65 |
+| **composite rule** | A rule that concludes about a set of nodes: **match** (a pattern asked of each node), **gather** (which matches become one), **present** (how they are shown). Provisional: "rules composition" if the code shows that fits better. | macro rule, group rule | D65 |
+| **repeat form** | How a composite rule presents alike nodes: one box with a label and a count, a row per member with its mark; a click on a row opens what was folded into it, in place. | list node | D65 |
+| **intent** | What the person wants to see, named by the rule set they choose; a field of the situation that rules may match. | mode, goal | D65 |
+| **exception hook** | The queue of near misses, journalled once each, that people and models review (keep-out, widen-rule, a note). | error queue | D65 |
+| **near miss** | A node a composite rule's pattern matched and its gathering left out. | false negative | D65 |
+| **order-free** | Rules whose outcome never depends on the order they were written or loaded: specificity, then layer, decide. | | D65 |
+| **anchored rule** | A rule attached to an id, a type or a supertype (what its match names), which sets its specificity. | | D65 |
+| **specificity** | How much an anchored rule wins by: an id beats a type, a type its supertype, a supertype any other rule; between equals, the layer (graph type < intent < the person). As CSS's cascade. | priority, precedence | D65 |
+| **provenance** | Where a rule or rule set comes from (`from`: a file, a person, a model, a generator with its run), kept with its conclusions. | source (that is a graph source) | D65 |
+| **loop guard** | A composite rule never matches nodes its own pass made, and passes stop at a limit, the stop reported. | recursion flag | D65 |
+| **steering rule** | A rule whose conclusion is a further traversal. Parked: traversal is the walk's job (D35). | | D65 |
+| **no-model-in-loop** | Where the engine runs rules with no model asked: every time a view is drawn. | | D65 |
+| **model-in-loop** | Where a model is asked as part of the work itself (writing rules, a chat turn). | | D65 |
+| **model-on-exception** | A model asked only for what the rules nearly fit (the exception hook). | | D65 |
+| **tool making** | Reasoning writing rules or tools once, so that the work then runs without it. | | D65 |
+
 ## The view
 
 | Term | Definition | Avoid | Source |
