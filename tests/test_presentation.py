@@ -1,4 +1,4 @@
-"""Presentation rules drawn (D65): outlines, lines between them, notes and words by zoom, the
+"""Composite rules drawn (D65): outlines, lines between them, notes and words by zoom, the
 repeat form with rows opened in place, and rule sets chosen through the session."""
 
 import pytest

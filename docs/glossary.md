@@ -116,7 +116,7 @@ When a new term is agreed, add it here.
 | **publish** (to the defaults) | Make a person's in-presentation layer the presentation rules for everyone, with publishing authority. | promote (that is code moving from a draft, ADR 0008) | D63 |
 | **publishing authority** | Who may publish: held by a person in a local roles file. | publisher switch | D63 |
 
-## Presentation rules
+## Composite rules
 
 | Term | Definition | Avoid | Source |
 |---|---|---|---|

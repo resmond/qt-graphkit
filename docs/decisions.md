@@ -1970,19 +1970,19 @@ host. The card rests as its label (title and summary values) in its spec's corne
 expanded by its "⋯" button or a right-click; it is the same `MWidgetCard` as the talk panel, its label resting in its
 corner rather than in the status bar.
 
-## D65. Rule sets and composite rules: how the graph view is presented, with no model in the loop (provisional) — 2026-12-17
+## D65. Composite rules: rule sets and composite rules for how the graph view is presented, with no model in the loop (provisional) — 2026-12-17
 
 **Context.** The node-looks and flow-looks drafts drew Materials.add's control flow with outlines by family, lines that
 meet the outline, and detail by zoom, and then folded alike nodes into one box found by a pattern (the sanity checks
 at the start, every way it fails). Each intent the person had ("check, then do", "main path", "fail fast") became a
 set of such rules, and one of them proposed the code change that would match its order. The owner judged the whole
-collection ready to define and promote (2026-12-17), and brought four parts of his earlier rules strategy, where rules
+collection ready to define and promote (2026-12-17), and brought four parts of their earlier rules strategy, where rules
 came from dozens of sources that knew nothing of each other: specificity for anchored rules, intent in the situation,
-provenance, and a loop guard. "Presentation rules" here is the graph view's; D63 uses the same words for the MWidget
-layer between code and the person's own changes.
+provenance, and a loop guard. The owner named this decision "composite rules" (2026-12-17), so "presentation rules" keeps its one
+meaning from D63: the MWidget layer between code and the person's own changes.
 
 **Decision.**
-1. **Words** (glossary, "Presentation rules"): rule set, composite rule (provisional; "rules composition" if the code
+1. **Words** (glossary, "Composite rules"): rule set, composite rule (provisional; "rules composition" if the code
    shows that fits better), repeat form, intent, exception hook, near miss, order-free, anchored rule, specificity,
    provenance, loop guard, steering rule; no-model-in-loop, model-in-loop and model-on-exception for where reasoning
    sits.
