@@ -142,6 +142,17 @@ When a new term is agreed, add it here.
 | **automatic behaviour** | Something the view does by itself when what is shown changes: a trigger, a rule in the core, a visible effect, and a switch to turn it off. | magic | D65 |
 | **tool making** | Reasoning writing rules or tools once, so that the work then runs without it. | | D65 |
 
+## Revelation-renderer
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **Revelation-renderer** | The code pane that reveals code and changes to it: spans coloured and emphasised, moves shown by a trail, a change's tenses animated. Long form (the owner's): Revelation-enhanced structured information Renderer. | diff viewer | D66 |
+| **span** | An addressable piece of code: a function, a statement, a line or a token. | chunk (the surveyor's app-chunks) | D66 |
+| **stable identity address** | How a span is named: by the id the graph uses for that block or statement (`span:body-7`), so a node and its code are one fact; line and character ranges (`#L5-L11`, `#L6:42-80`) are worked out when drawing, since line numbers drift. | | D66 |
+| **trail** | For now: a move drawn as a bracket in the margin, a dot at the origin and an arrow at the destination. | breadcrumb | D66 |
+| **history** | For now: the tense of a view of a change that has happened; the code is after it, the trail's dot where the span was, the arrow where it is. | | D66 |
+| **proposal** | For now: the tense of a view of a change that would happen; the code is as it is, the dot at the span, the arrow where it would go. | what-if | D66 |
+
 ## The view
 
 | Term | Definition | Avoid | Source |

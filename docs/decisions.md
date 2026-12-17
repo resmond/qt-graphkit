@@ -2057,3 +2057,45 @@ first, and the file's order decides only between rules equal in both. Because a 
 way of writing (a type's rule first, narrower `where` or `tier` rules after it) looks as before: the journeys'
 `components.toml` keeps its cards. A perspective looks different only where a broader rule came after a narrower
 one that sets the same channel.
+
+## D66. Revelation-renderer, first slice: code as spans, a change as moves, revealed beside the graph (provisional) — 2026-12-17
+
+**Context.** D65's Fail fast proposes a change to the code as a unified diff in a plain pane. The owner wants the
+code-change window in scope with more to it: actual code shown well, and animation and visualisation as tools
+(the design capture in `~/src/drafts/revelation-renderer/journal.md`, posts 0-5). The owner's name for it is the
+"Revelation-enhanced structured information Renderer", the **Revelation-renderer** for short; on 2026-12-17 they
+asked for a first slice folded into the composite-rules branch before the merge.
+
+**Decision.**
+1. **Words** (the owner, 2026-12-17; glossary, "Revelation-renderer"): **span**, an addressable piece of code;
+   **stable identity address**, a span is addressed by the id the graph uses for that block or statement, and line
+   and character ranges are worked out when drawing because line numbers drift; **trail** (for now), a move drawn
+   as a bracket in the margin, a dot at the origin and an arrow at the destination; **history / proposal** (for
+   now), the tense of a view of a change.
+2. **The core holds it all, with no Qt** (graphkit-core `revelation`): a function's source as spans (function,
+   statement, line, token). A statement is addressed by its ast field path inside the function (`body-7`,
+   `body-6-body-0-handlers-0`); the graph's flow blocks are keyed the same way (codegraph's basic blocks, by
+   their first statement), so `span:body-7` is the code of the graph's node `body-7`: one fact. Addresses also
+   name lines and characters (`span:<file>#L5-L11`, `span:<file>#L6:42-80`). A change is moves (which span,
+   from where, to where); the state a renderer draws (lines in the tense's order, emphasis, visibility, the trail)
+   is the core's, so the app, walkthroughs and agents drive the same thing.
+3. **The scene, not node items.** qt-graphkit's `RevelationView` is a light graphics scene, one item per line, a
+   monospace font and a gutter of line numbers; NodeGraphQt's node items are far too heavy for code. It paints the
+   state and decides nothing.
+4. **Pygments stands in** for token colours, behind a small seam (`revelation.colours`), until the library survey
+   chooses (tree-sitter, LSP semantic tokens, TextMate grammars, libcst and others are named in the journal).
+5. **The record is kept apart from the reveal** (the owner's post 0a): the unified diff stays the record, shown
+   in its own tab; the moves are what the renderer reveals.
+6. **The two tenses.** In a **proposal** the code is as it is: the trail's dot is at the span, its arrow at the gap
+   it would go into. In **history** the code is as it is after the change: the dot marks where the span was, the
+   arrow where it is. Switching glides: the moving lines slide, the lines between shift, the trail's ends follow
+   their lines (600 ms). The direction of the trail is the move's in both; which end holds the code changes.
+7. **Linked selection.** Selecting a block in the graph emphasises its code; clicking a line selects its block (or
+   the box a composite rule made that holds it); clicking a row of a repeat box emphasises that row's blocks.
+8. **One tool for all:** `reveal` (group `revelation`) emphasises spans by address, sets the tense and shows or
+   hides the trail, for the app and for agents alike.
+
+**Not yet (left for the design capture):** the library survey and the purposes listed before it; preference-based
+formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
+spans; character-level fades and moves; other languages; the VS Code side; the merge tools' and
+`git diff --color-moved`'s prior art; whether "revelation" clashes with its use in the stack-and-meld draft.

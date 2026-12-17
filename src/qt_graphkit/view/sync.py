@@ -196,6 +196,8 @@ class ViewSync:
         self._pair_edges: dict[tuple, list[str]] = {}  # (out port, in port) -> their edge ids
         self._added_ports: dict[str, set[tuple[bool, str]]] = {}  # (is output, name) (D30)
         self._selection_listeners: list[Callable[[list[str]], None]] = []
+        # called with (node id, row) when a row of a repeat form is clicked (D66)
+        self.row_listeners: list[Callable[[str, int], None]] = []
         self.perspective: Perspective | None = None
         # Live nodes and edges (D58): painted items read their looks from them, and say which
         # ones a change reached. Made before this view follows the graph, so it is told first.
@@ -322,6 +324,10 @@ class ViewSync:
         self._looks = None
         if self.auto_layout:
             self.layout(glide=True)  # the reader's place kept: the rest glide to theirs
+
+    def _row_clicked(self, node_id: str, row: int) -> None:
+        for callback in list(self.row_listeners):
+            callback(node_id, row)
 
     @property
     def _arranged(self) -> bool:
@@ -1531,6 +1537,7 @@ class ViewSync:
         )
         scene.view.live = self.live.nodes[node.id]
         scene.view.resized = lambda mid=node.id: self._grew(mid)
+        scene.view.row_clicked = lambda row, mid=node.id: self._row_clicked(mid, row)
         self._news.add(node.id)  # a new item has no look yet, whatever its node had
         scene.view._proxy_mode_threshold = self.proxy_below
         self._style(scene, t, node)

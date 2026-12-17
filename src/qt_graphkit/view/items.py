@@ -185,6 +185,8 @@ class GraphkitNodeItem(_NodeItem):
     note_item: NoteItem | None = None
     # called when the node grew or shrank by itself (a row opened): the view makes room
     resized: Callable[[], None] | None = None
+    # called with a row's index when a row of the repeat form is clicked (D66: its code shows)
+    row_clicked: Callable[[int], None] | None = None
     _pressed_at: QtCore.QPointF | None = None
 
     # ---- outlines, notes and the repeat form (D65) ---------------------------------------
@@ -314,6 +316,8 @@ class GraphkitNodeItem(_NodeItem):
             row = self._repeat().row_at(event.pos().y())
             if row is not None:
                 self.toggle_row(row)
+                if self.row_clicked is not None:
+                    self.row_clicked(row)
 
     # ---- emphasis (D33) ------------------------------------------------------------------
     def set_emphasis(self, emphasis: str) -> bool:

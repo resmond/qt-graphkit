@@ -262,8 +262,11 @@ def test_a_click_on_a_row_opens_it(gk, qtbot):
     still(qtbot, viewer, box)
     band = box._repeat().bands[0]
     at = viewer.mapFromScene(box.mapToScene(QtCore.QPointF(60, band.y + band.height / 2)))
+    heard = []
+    gk.on_row(lambda *got: heard.append(got))
     qtbot.mouseClick(viewer.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=at)
     assert box.open_rows == {0}
+    assert heard == [("guards:d0", 0, ["d0"])]  # the row and the nodes it stands for (D66)
 
 
 def test_a_sync_without_outlines_draws_as_before(qapp):

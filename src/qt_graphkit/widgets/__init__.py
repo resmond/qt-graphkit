@@ -6,7 +6,8 @@ says waits there for Go, D51), ``MakeRoom`` (panels give way
 to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
 ``Accordion`` (lists that fold once something is picked, D46), ``MWidgets`` (malleable bars
 the person rearranges in place, D63). ``SequenceStrip`` (steps in a
-line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49)."""
+line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49).
+``RevelationView`` paints code from the core's reveal state (the Revelation-renderer, D66)."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.backstage import BackstageWindow
@@ -19,6 +20,7 @@ from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
+from qt_graphkit.widgets.revelation import RevelationView
 from qt_graphkit.widgets.room import MakeRoom
 from qt_graphkit.widgets.sequence import SequenceStrip
 from qt_graphkit.widgets.stage import Crumbs
@@ -27,6 +29,7 @@ __all__ = [
     "GraphWidget",
     "PresenterWindow",
     "PropertyPanel",
+    "RevelationView",
     "SequenceStrip",
     "Accordion",
     "BackstageWindow",

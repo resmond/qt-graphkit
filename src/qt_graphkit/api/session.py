@@ -60,6 +60,7 @@ from graphkit_core.perspective import (
     show_in,
     to_dict,
 )
+from graphkit_core.perspective.compose_rules import PRESENTED
 from graphkit_core.perspective.compose_rules import copy as copy_graph
 from graphkit_core.schema import Schema, SchemaStore, parse_walk
 from graphkit_core.sources import DEFAULT_LIMIT, Expansion, GraphEdit, GraphSource
@@ -377,6 +378,22 @@ class Graphkit:
         """Call ``callback(outcome)`` after each ``show_rule_set``; returns an unsubscribe."""
         self._rule_set_listeners.append(callback)
         return lambda: self._rule_set_listeners.remove(callback)
+
+    def on_row(self, callback: Callable[[str, int, list[str]], None]) -> Callable[[], None]:
+        """Call ``callback(node_id, row, nodes)`` when a row of a repeat form is clicked:
+        the box, the row's index and the nodes the row stands for (D66: a host shows their
+        code). Returns an unsubscribe."""
+
+        def heard(node_id: str, row: int) -> None:
+            node = self.graph.nodes.get(node_id)
+            presented = node.properties.get(PRESENTED) if node is not None else None
+            rows = presented.get("rows") if isinstance(presented, Mapping) else None
+            nodes = list(rows[row].get("nodes") or []) if rows and row < len(rows) else []
+            callback(node_id, row, nodes)
+
+        listeners = self.widget.sync.row_listeners
+        listeners.append(heard)
+        return lambda: listeners.remove(heard)
 
     def _back_to_facts(self) -> None:
         """Show the facts again, if composite rules were showing them."""
