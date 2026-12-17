@@ -2001,8 +2001,10 @@ meaning from D63: the MWidget layer between code and the person's own changes.
 5. **A sanity check is anything that can refuse before the first change** (the owner, 2026-12-17): the gathering
    `before-first-change`, where what counts as a change is configurable. What the control-flow graph cannot see
    (raises inside called functions) is a known limit, shown in the row's fold, and a model-on-exception case.
-6. **Order-free, with specificity.** A rule anchored to an id beats one anchored to a type, a type beats a supertype
-   (a type's `supertype` style, or another label of the node), a supertype beats any; between equals the layer
+6. **Order-free, with specificity, as CSS** (the owner chose it over "type before conditions", 2026-12-17). A rule
+   anchored to an id beats one with a condition (`where`, `tier`, `lens`, `selected`, `intent`), a condition beats a
+   type, a type beats a supertype (a type's `supertype` style, or another label of the node), a supertype beats any;
+   a rule counts by its most specific part (no adding up, so it stays easy to predict by eye); between equals the layer
    decides (graph type < intent < the person), never the load order. Composite rules in one pass are all asked of
    the same graph; gatherings that claim the same nodes are settled by size, then by the rules' names.
 7. **Intent in the situation.** The chosen rule set is a field of the live `Situation`; a look rule may match
@@ -2027,5 +2029,7 @@ menu offering only the perspectives that fit the open graph. **Steering rules** 
 traversal) are parked: traversal is the walk's job (D35).
 
 **Changed for everyone:** look rules were applied in file order, later over earlier; now specificity and layer come
-first, and the file's order decides only between rules equal in both. Every saved perspective whose rules mix
-anchors (an id or a type rule before a rule with only `where`) may look different.
+first, and the file's order decides only between rules equal in both. Because a condition beats a type, the usual
+way of writing (a type's rule first, narrower `where` or `tier` rules after it) looks as before: the journeys'
+`components.toml` keeps its cards. A perspective looks different only where a broader rule came after a narrower
+one that sets the same channel.

@@ -127,8 +127,8 @@ When a new term is agreed, add it here.
 | **exception hook** | The queue of near misses, journalled once each, that people and models review (keep-out, widen-rule, a note). | error queue | D65 |
 | **near miss** | A node a composite rule's pattern matched and its gathering left out. | false negative | D65 |
 | **order-free** | Rules whose outcome never depends on the order they were written or loaded: specificity, then layer, decide. | | D65 |
-| **anchored rule** | A rule attached to an id, a type or a supertype (what its match names), which sets its specificity. | | D65 |
-| **specificity** | How much an anchored rule wins by: an id beats a type, a type its supertype, a supertype any other rule; between equals, the layer (graph type < intent < the person). As CSS's cascade. | priority, precedence | D65 |
+| **anchored rule** | A rule attached to an id, a condition, a type or a supertype (what its match names), which sets its specificity. | | D65 |
+| **specificity** | How much an anchored rule wins by, as CSS: an id beats a condition (where, tier, lens, selected, intent), a condition beats a type, a type its supertype, a supertype any other rule; between equals, the layer (graph type < intent < the person). | priority, precedence | D65 |
 | **provenance** | Where a rule or rule set comes from (`from`: a file, a person, a model, a generator with its run), kept with its conclusions. | source (that is a graph source) | D65 |
 | **loop guard** | A composite rule never matches nodes its own pass made, and passes stop at a limit, the stop reported. | recursion flag | D65 |
 | **steering rule** | A rule whose conclusion is a further traversal. Parked: traversal is the walk's job (D35). | | D65 |
