@@ -1,6 +1,7 @@
 """Outlines and the geometry of lines between them (D65): plain Qt geometry, no items.
 
-A node with an ``outline`` (the perspective channel: box, cylinder, pill, diamond, hexagon) is
+A node with an ``outline`` (the perspective channel: box, cylinder, pill, diamond, hexagon,
+slanted; D65, slanted D67) is
 drawn as that outline around its name, sized to the name. A line between two such nodes leaves
 the side of one that faces the other and ends where it meets the other's outline: on the side
 facing it, or on the node's fixed ``entry`` side (a decision's top, as flowcharts draw it). A line
@@ -39,7 +40,7 @@ def outline_size(outline: str, tw: float, th: float) -> tuple[float, float]:
         return tw * 1.75 + 10, th * 2.35 + 10
     if outline == "cylinder":
         return w, h + CYLINDER_LID + 2
-    if outline == "hexagon":
+    if outline in ("hexagon", "slanted"):
         return w + 22, h
     return w, h
 
@@ -57,10 +58,11 @@ def outline_path(outline: str, w: float, h: float) -> QtGui.QPainterPath:
         path.lineTo(w, h - e / 2)
         path.arcTo(R(0, h - e, w, e), 0, -180)
         path.closeSubpath()
-    elif outline in ("diamond", "hexagon"):
+    elif outline in ("diamond", "hexagon", "slanted"):
         points = {
             "diamond": [(w / 2, 0), (w, h / 2), (w / 2, h), (0, h / 2)],
             "hexagon": [(k, 0), (w - k, 0), (w, h / 2), (w - k, h), (k, h), (0, h / 2)],
+            "slanted": [(k, 0), (w, 0), (w - k, h), (0, h)],  # a value held (D67)
         }[outline]
         path.addPolygon(QtGui.QPolygonF([P(*p) for p in points]))
         path.closeSubpath()
