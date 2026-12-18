@@ -116,6 +116,32 @@ When a new term is agreed, add it here.
 | **held step** | A focus change step the person stopped at, to look; it goes on when they say. | pause, breakpoint | D67 |
 | **overview** | The small picture of the whole authoring graph with the frame on it; clicking or dragging pans. | mini-map (as a name) | D67 |
 
+## Unfolding cards and notes
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **unfolding card** | An MWidget card drawn the unfolding way: greedy (1.5× by default), its title a grip, − / + / × beside it, its items in sections that unfold by level. | ladder (a draft word), panel | D68 |
+| **level**, **next level** | How far a card has unfolded: open is level 2; the next level (3) adds what is rarely needed (Tuning's steps, fine tuning, waits). | depth, tier | D68 |
+| **road not taken** | The end of a two-way choice not chosen, lifted (amber, bold) with a line saying what it would do. | other option | D68 |
+| **row cursor** | On a card with many choices, the one row unfolded in full; the others show one line. Arrow keys move it. | focus row | D68 |
+| **grip** | A card's title held to pull it: into its corner shrinks, away grows, further **tears** it free; let go near a corner and it **lands** there (one card per corner). | drag handle | D68 |
+| **Revelation Pace** | The one time a focus change is paced by; each step takes its share. | speed, duration | D68 |
+| **fine tuning** | Each focus change step's share of the Revelation Pace (0-3×), at Tuning's next level. | step times | D68 |
+| **Node Transition Behaviors** | Tuning's section for a move: Nodes (slide or jump), Their look (on the way or on arrival), The view (glides along, glides after arrival, stays put). | animation options | D68 |
+| **try a move** | Tuning's button that moves the focus (forward on the trail, else to a variable not visited) to see the behaviors played; Back goes back. | demo, preview | D68 |
+| **quick note** | A note made while the moment is fresh, typed or spoken, with what was being done, where, the state and what was picked; it goes to the notes queue the design loop reads. | feedback, comment | D68 |
+| **offer** (of a note) | The app asking, at the top, whether to note something a rule noticed (a choice set back at once, an error). Not a query's offer (D62). | prompt, nag | D68 |
+| **pick** | While a quick note is open, a click on a card's field attaches it to the note instead of changing it. | select (that is the graph's) | D68 |
+| **bubble** | One note said since the card opened, shown above it; a click offers add to it, change it, delete it. | toast, chip | D68 |
+| **super-notes** | The quick-note card grown into a whole statement, built from points and command words and sent once. | long note, dictation mode | D68 |
+| **statement** | Super-notes' tree of points with a cursor row, sent as numbered Markdown. | outline, document | D68 |
+| **point** | One item of a statement, at a depth no more than one under the point before. | bullet, line | D68 |
+| **command word** | A sentence that is only "tab", "untab", "next point", "go to start" or "go to end": it shapes the statement and is taken out. | voice command | D68 |
+| **exception** (of a rule) | What a rule could not decide (a sentence starting with a command word), settled by the person and logged, so a kind that keeps coming can become a rule. | error | D68 |
+| **repeat-back** | What the reader of a statement writes back to show what they understood; shown beside the statement once written. | summary, echo | D68 |
+| **stripe** | The band at the left of a statement's rows: per row a selection mark, outdent and indent. | gutter | D68 |
+| **selection mark** | A row's mark in the stripe; marked rows are indented, outdented, deleted and dragged together. | checkbox | D68 |
+
 ## Malleable widgets
 
 | Term | Definition | Avoid | Source |

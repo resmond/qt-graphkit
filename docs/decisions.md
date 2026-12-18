@@ -2166,3 +2166,108 @@ card shows its statement and counts where the draft had editors); rewind, step a
 parked; holding a step is kept); placeholders and the other parked query parts (A3-A5); the sentence and Cypher
 panes (written, not shown: the pattern-grammar brief's experiment); the corner forms (the unfolding draft, which
 may later replace default d).
+
+## D68. Unfolding cards, Tuning with the focus change folded in, quick notes and super-notes (provisional) — 2026-12-18
+
+**Context.** The owner's unfolding draft (2026-12-18, kept outside the repositories with its promotion brief) asked
+whether one *unfolding ladder* can serve every floating panel, and grew quick notes and super-notes on the way. On
+2026-12-18 the owner asked to promote it on top of D67, with three gates: a) every nugget is past culling (each is
+in production or listed below as staying behind), b) what is sliced off is listed, c) it can evolve without
+disruption (Qt-free rules with tests in graphkit-core; each widget behind one entry point). The draft stays as
+history and the behaviour reference; nothing was copied from it (ADR 0008), its tests were ported.
+
+**Decision.**
+1. **Words** (glossary, "Unfolding cards" and "Quick notes and super-notes"): **unfolding card**, **level** and
+   **next level**, **road not taken**, **row cursor**, **grip** (pull, tear, land), **Revelation Pace**, **fine
+   tuning**, **Node Transition Behaviors**, **try a move**; **quick note**, **offer** (of a note), **pick**,
+   **bubble**, **super-notes**, **statement**, **point**, **command word**, **exception** (of a rule),
+   **repeat-back**, **stripe**, **selection mark**. *Ladder*, *home* and *docks* stay draft words.
+2. **The unfolding rules are core data** (graphkit-core `mwidget.unfolding`, no Qt): which widget an item gets
+   (`widget_for`: a toggle is a checkbox; off/on/once segments; up to four choices radios; more a drop-down), our
+   default first (`ordered`), the road not taken (`explain_other`), the row cursor's moves, the pace nudge (×0.8 /
+   ×1.2 to 5 ms), sections and levels, the grip's pull and landing numbers, one card per corner (`send_to`), and a
+   card's zoom, corner and level kept in the person's MWidget store (`Unfolded`). D63's `Item` gained `section`,
+   `details`, `labels`, `needs`, `look` and `level`, read from YAML too.
+3. **One card body, two ways** (qt-graphkit `widgets.unfolding`): `UnfoldingBody` draws any MWidget card the
+   unfolding way (1.5× by default, the title a grip, − / + / × beside it, levels by dots); `CursorBody` adds the row
+   cursor (only the row under the cursor is unfolded; Up/Down/Left/Right change it). `MWidgets.make_card` takes the
+   body to use; D63's `SpecCard` is unchanged and still the default.
+4. **The focus change folded into Tuning** (owner's nugget): D67's Focus change card is gone; Tuning holds the
+   choices (Pointing shows, Rich nodes, Revelations, Nodes, Their look, The view, the Revelation Pace) and, at its
+   next level, the steps (D67's `FocusSteps`), each step's share of the pace and the other waits and sizes. Pointing
+   and Rich nodes moved from Options to Tuning. Options and Overview are unfolding cards; Tuning has the row cursor.
+5. **One timing model** (`authoring.focus_change`): the times come from one Revelation Pace (default 600 ms) and
+   each step's share of it (0-3×); **Revelations: disabled** puts everything in place at once; **The view**
+   glides along, glides after arrival, or **stays put** (the draft's third choice, kept: the view neither moves nor
+   zooms). A time given outright (a script, a test) still wins over the pace.
+6. **Try a move** (`authoring.moves`, no Qt): Back, the focus now and Try a move ▶ sit on one row in Tuning's
+   Revelation section (Alt+Left / Alt+Right). A move goes forward on the trail, else to the next variable not
+   visited (children, then the parent), and is played on D67's `AuthoringView` as the person's Node Transition
+   Behaviors say.
+7. **Quick notes in the core** (graphkit-core `notes`, its own import contract: no Qt, no model, no talk): a
+   `Note` with its context (what was being done, where, state, who, when, source and revision, trigger, the
+   words as heard), the JSONL `Queue` the design loop reads (`graphkit-notes`, `--take ID...`), `amend` (a note
+   changed from its bubble keeps its id and time), the rules that **offer** a note (`Reversal`: a choice set back
+   within 5 s; `Failure`: an error) and the person's notes folder (`$GRAPHKIT_NOTES`, else under
+   `$XDG_DATA_HOME/qt-graphkit-app/notes`). Speech is `talk.dictation` over the settings' `[hearing]` server;
+   no address is in the code.
+8. **Super-notes in the core** (`notes.statement`): a statement of points with a cursor, shaped by **command
+   words** said or typed alone in a sentence (tab, untab, next point, go to start, go to end; caught before any
+   cleaning); a sentence that only starts with one is kept as text and flagged, an **exception** the person
+   settles and that is logged, so a kind that keeps coming can become a rule; checks before sending; undo by
+   snapshots; numbering on sending. The owner's stripe (2026-12-18) is core behaviour too: `indent_many`,
+   `outdent_many`, `delete_many`, `move_many` and `shift_many` act on several points at once, with tests.
+9. **The widgets** (qt-graphkit `widgets.quicknote`, `widgets.supernotes`): `NoteCard` (opens Ready; Ctrl tapped
+   alone turns the microphone on and off; Space saves with it on, Enter with it off; Shift+Enter a new line; no
+   empty notes; **Pick** ⌖, on and blue, makes a click on a card's field attach it; tags behind ⋯; ⤢ grows it into
+   super-notes), `Bubbles` (the notes said since the card opened; a click offers add to it, change it, delete it),
+   `OfferToast`, and `SuperPanels` (the statement with the **stripe** at its left: per row a **selection mark**,
+   outdent and indent; Shift marks a range; the buttons, Delete, Alt+Up/Down and a drag act on all marked rows;
+   a click on a point edits it in place; Ctrl + / − / 0 size the type, kept; Ctrl+Z / Ctrl+Shift+Z; Send checks
+   first, then sends once to the queue and the clipboard; the repeat-back takes room only once it is written).
+10. **One entry point in the app**: **Quick note** (Ctrl+Alt+N) in the View menu, on the bottom bar and on the
+    Quick notes card (top right, an unfolding card: offers on, listen at once off, clean off). An error inside the
+    app or a choice set back at once offers a note at the top. A super-notes statement goes to the queue as one
+    note tagged `super`.
+11. **Cleaning is optional and off** (`talk.cleaning`): S1-mini by Superwhisper runs only when the person sets a
+    `[cleaner]` url in the settings and turns "Clean spoken words (S1-mini by Superwhisper)" on; the words as heard
+    are always kept beside the cleaned ones. Off by default until its licence terms are reviewed.
+
+**Deviations from the draft, with reasons.**
+- The Revelation Pace defaults to 600 ms (D67's slowest step was 800); shares of the pace replace D67's per-step
+  millisecond sliders, which stay only as times a script may give outright. One timing model, as the brief asked.
+- "Glides after arrival" waits for the fade-in, as D67 had it; the draft's own phase list was not ported, since
+  D67's named steps already carry the same moments.
+- D67's choice names changed: the view "glides along", "glides after arrival", "stays put".
+- Moves are played on the authoring view's query, not on a slice of a code graph and not on the main graph view:
+  the draft's slice reader, its Neo4j access and its cache stay behind (below); D67's view already plays a focus
+  change through named steps.
+- A card never shrinks while open (it keeps the biggest size it reached) in place of the draft's measuring of
+  every variant on every rebuild; the bounce on tearing and the speeding draw-in on landing were dropped (a torn
+  card lands at once).
+- Landing may choose any of the four corners (the draft had three); colours follow the window's palette plus the
+  amber accent, so the cards follow the app's theme.
+- Deleting the point under the cursor keeps the cursor on the point before (or on its own point when it is not
+  deleted); indenting does not change the next point's depth (it follows the cursor's point).
+- Alt+Up/Down on several marked rows moves them as one block (their first one place up or down), not each by one.
+- Quick note's shortcut is **Ctrl+Alt+N**: Ctrl+Shift+N is the app's Presenter's window.
+- The draft's window-wide picking overlay is the host's job: the app picks fields of unfolding cards only (the
+  main graph's nodes go with a note as the selection, as before).
+- Speech and the cleaner are read from the settings; the draft named its servers in code.
+
+**Stays behind** (gate b): the draft's stand-in scene, its Neo4j slice reader and slice cache; the offscreen
+picture harness (`--shots`); the hand-written repeat-back file as the long-term route (it stays the file the panel
+reads; an MCP route is later); S1-mini on by default; Speak & Listen's own ladder (its levels 0-4, the settings
+page inside the window, the launch row, "send the others to the corners" from it, hover-near peeking) - the talk
+panel is unchanged; the 320 ms glide of a card unfolding from its chip; quick notes in the authoring window (they
+are the main window's for now).
+
+**Open, for the owner:** who gives way when Speak & Listen and the Overview overlap at 1.5×; keep or drop "stays
+put"; the pace's default (600) against D67's times; whether the main graph view should play moves too; whether
+Speak & Listen should unfold the same way.
+
+**Gates.** a) every nugget of the draft's card is in production or listed above; b) the list above; c) the rules
+are graphkit-core's with tests (`test_notes.py`, `test_unfolding.py`, `test_authoring.py`), the widgets are
+qt-graphkit's with offscreen checks of the draft's pictured stages (`test_unfolding_card.py`,
+`test_quick_notes.py`, `test_authoring_view.py`), and each widget is behind one entry point: the authoring window's
+cards (View, "Author a query on the schema") and Quick note (View menu, bottom bar, Quick notes card).
