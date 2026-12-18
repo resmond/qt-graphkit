@@ -100,11 +100,21 @@ When a new term is agreed, add it here.
 |---|---|---|---|
 | **cursor** (of a query) | The one variable of a query being built from which the schema's offers come, and which the view follows. Not the *focus*, which is where a walk starts. | focus, current node, cursor node | D62 |
 | **offer** | A step or filter the schema allows from the cursor, not yet in the query; **chosen** once it is. | suggestion, option | D62 |
-| **rich card** | A node form: a card with its tabs and editors, for the one to three nodes the presentation rules raise (most often the cursor alone). | rich node, elevated node, focus node | D62 |
+| **rich card** | A node form: a card with its tabs and editors, for the one to three nodes the presentation rules raise (most often the cursor alone). | elevated node, focus node | D62 |
 | **compact card** | A node form: a card showing only its title, for every other node of the query. | small node | D62 |
 | **phantom** | A faint node standing where a new variable would land if an offer were chosen, shaped by its kind. | ghost (only the pictures of a transition), preview node | D62 |
 | **framing** | The rules that choose what the view shows next: the cursor and its phantoms, then the other rich cards, keeping the zoom if it fits, within a floor and a ceiling. Pictured as a magnifier over a stamp. | magnifier (as a name), auto-zoom | D62 |
 | **frame** | The rectangle and zoom the framing chose; the view glides to it. | viewport (for this) | D62 |
+| **offered**, **chosen** | An offer before it is in the query, and once it is. | suggested, picked | D67 |
+| **offer set** | All the offers from the cursor at one time, with their counts. | menu, options | D67 |
+| **rich node** | A node a rule makes rich (the perspective channel `rich`); drawn as a rich card. By default the cursor alone. | elevated node, focus node | D67 |
+| **tab** | A small box on a rich card's side for one offer (a step or a filter), with its count. | button, chip | D67 |
+| **snuggle** | Tabs set against a card's sides, which kind on which side, with "+n more" and "if any" in the corners. | dock, attach | D67 |
+| **rim** | The outline round a card and its snuggled tabs; edges end on it. | border, halo | D67 |
+| **port** | Where an edge meets a rim. | anchor, socket | D67 |
+| **focus change** | What happens when the cursor moves: its named steps (Selected, Pictured, Laid out, Travel, Change look, Arrived, Edges and phantoms, View glides, Done), each with its motion and time. | transition, animation | D67 |
+| **held step** | A focus change step the person stopped at, to look; it goes on when they say. | pause, breakpoint | D67 |
+| **overview** | The small picture of the whole authoring graph with the frame on it; clicking or dragging pans. | mini-map (as a name) | D67 |
 
 ## Malleable widgets
 
@@ -208,7 +218,7 @@ When a new term is agreed, add it here.
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
 | **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
-| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. | popup, tooltip | D39 |
+| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers.  In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
 | **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |

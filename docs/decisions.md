@@ -2112,3 +2112,57 @@ asked for a first slice folded into the composite-rules branch before the merge.
 formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
 spans; character-level fades and moves; other languages; the VS Code side; the merge tools' and
 `git diff --color-moved`'s prior art; whether "revelation" clashes with its use in the stack-and-meld draft.
+
+## D67. The authoring graph: cards, snuggles and phantoms, pointing, focus changes, overview (provisional) — 2026-12-18
+
+**Context.** D62 promoted the authoring-meld draft's layout and framing and left its cards, tabs and phantoms for
+later. On 2026-12-18 the owner asked to promote the rest of the graph before moving on ("option 1"), with four
+defaults of their own (a-d below) and each alternative kept as a per-person preference; the unfolding ladder is a
+separate draft. The plan is `~/src/drafts/authoring-meld/PROMOTION.md`; the draft stays as history and the
+behaviour reference.
+
+**Decision.**
+1. **Words** (glossary, "Authoring a query"): **offered** and **chosen** (an offer before and after it is in the
+   query), **offer set** (all the offers from the cursor), **rich node** (a node a rule makes rich; it is drawn as a
+   rich card), **snuggle** (tabs set against a card's sides), **rim** (the outline round a card and its tabs),
+   **port** (where an edge meets a rim), **tab**, **callout** (here: the bubble beside a pointed tab or phantom,
+   tied by a cone), **focus change** and its **steps**, **held step**, **overview**.
+2. **The query in the core, with no Qt** (graphkit-core `authoring`, its own import contract): the schema probe's
+   schema (D35) as terrain (counts, steps and filters per label); a `Query` of variables and clauses with the offer
+   set from the cursor, choosing (an optional choice is "if any"), moving the cursor, undo and start again; Cypher
+   and one statement per clause written from it; noun phrases for variables ("f2: Functions that call f"), nested
+   on request. The draft's naming of variables (first letter, then numbers) is kept. Written afresh; on the draft's
+   recipes the Cypher is the same.
+3. **Rich is a perspective channel** (`rich`, a boolean, D65's look rules): the default perspective makes the
+   cursor rich and nothing else (**default c**). "Cursor + parent" and "cursor + parent + first child" are kept
+   as example rule sets, offered as choices.
+4. **Snuggles, sides and corners are core data** (`authoring.snuggle`): which kind of offer goes on which side,
+   the corners (more, if any), how many tabs a side shows before "+n more", and the tab sizings. Outlines by kind
+   (`authoring.looks`); D65's outline channel gained `slanted`.
+5. **The scene, not node items** (D66's precedent): qt-graphkit's `AuthoringView` is a light graphics scene of
+   cards, tabs, rims, ports, wires, phantoms and ghosts; NodeGraphQt's node items cannot snuggle tabs or end edges
+   on a rim. It paints the core's state and decides nothing. The top three offers stand as phantoms in D62's room
+   beside the cursor.
+6. **Pointing** (**default b**): a pointed tab or phantom grows in place; a callout then stands beside it, tied by
+   a cone, with the offer's statement and counts. The lens is the alternative choice.
+7. **The focus change as named steps** (`authoring.focus_change`): Selected, Pictured, Laid out, Travel, Change look,
+   Arrived, Edges and phantoms, View glides, Done, each with its motion and time, as a timeline the core works out.
+   The default is move and change look, the view gliding along (**default a**); "move, then change look on
+   arrival", "none (pop)" and "glide after arrival" are choices. Any step can be held and gone on from; the Focus
+   change card shows the steps as they are reached.
+8. **Hand pan stays with the person**: zooming or panning by hand takes the camera, as D65's follow framing; the
+   next choice or move gives it back.
+9. **Four MWidget cards** (**default d**, D63's spec-built cards): Options (bottom right: the choices, undo and
+   start again), Tuning (bottom left: the times and sizes), Focus change (top right: the steps) and Overview (top
+   left: the mini-map, small or large; click or drag pans). Each grows and shrinks, the person's last state is
+   kept, and a switch in Options turns each of the other three off. The specs are the core's; the preferences live
+   as the person's MWidget values, not in settings.
+10. **In the app**: View, "Author a query on the schema" opens the authoring window over the schema (the source's
+    if it is codegraph, else the cached probe); `examples/authoring/authoring.py` opens it on the draft's
+    eight-variable query. The window's cards share the main window's MWidget store.
+
+**Not yet:** the card editors (B8: choosing is by phantom, tab, the "+n more" list and the corner tabs; a rich
+card shows its statement and counts where the draft had editors); rewind, step and play over a focus change (D5,
+parked; holding a step is kept); placeholders and the other parked query parts (A3-A5); the sentence and Cypher
+panes (written, not shown: the pattern-grammar brief's experiment); the corner forms (the unfolding draft, which
+may later replace default d).
