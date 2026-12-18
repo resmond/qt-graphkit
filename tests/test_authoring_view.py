@@ -230,3 +230,46 @@ def test_items_say_when_pointed_and_clicked(qtbot):
     b._press()
     qtbot.waitUntil(lambda: "click" in calls)
     assert calls[:2] == [True, False]
+
+
+# ---- D68: a move tried and taken back, as the Node Transition Behaviors say (draft stages 10-13)
+
+
+def test_try_a_move_then_back_stay_leave_come(qtbot, view):
+    """10-13: a move from the cursor to the next variable not visited, played as a focus change
+    (the cursor's tabs leave, the new cursor's come), then back."""
+    start = view.query.cursor
+    reached = []
+    view.step_reached.connect(reached.append)
+    to = view.try_move()
+    assert to is not None and to != start and view.busy  # 11: mid-move
+    done(qtbot, view)
+    assert view.query.cursor == to and "travel" in reached and reached[-1] == "done"  # 12
+    assert view.trail.stops[-2:] == [start, to]
+    assert view.back() == start  # 13: back
+    done(qtbot, view)
+    assert view.query.cursor == start
+    assert view.forward() == to
+    done(qtbot, view)
+    assert view.query.cursor == to
+
+
+def test_disabled_animation_puts_everything_in_place_at_once(qtbot, view):
+    """6g: revelations disabled - a move is not shown, it is simply there."""
+    view.set_preferences(prefs(revelations=False))
+    reached = []
+    view.step_reached.connect(reached.append)
+    to = view.try_move()
+    assert not view.busy and view.query.cursor == to
+    assert "travel" not in reached and reached[-1] == "done"
+
+
+def test_the_view_can_stay_put(qtbot, view):
+    view.set_preferences(prefs(glide="stays put"))
+    done(qtbot, view)
+    centre = view.mapToScene(view.viewport().rect().center())
+    zoom = view.transform().m11()
+    view.try_move()
+    done(qtbot, view)
+    assert view.transform().m11() == zoom
+    assert (view.mapToScene(view.viewport().rect().center()) - centre).manhattanLength() < 2

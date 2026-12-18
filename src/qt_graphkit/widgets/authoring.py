@@ -34,6 +34,7 @@ from graphkit_core.authoring import (
     Offer,
     Preferences,
     Query,
+    Trail,
     arrival,
     busy_ms,
     motion,
@@ -42,8 +43,9 @@ from graphkit_core.authoring import (
     short,
     snuggle,
     tab_widths,
-    timeline,
+    try_move,
     verb,
+    view_moves,
 )
 from graphkit_core.authoring.looks import HEADER_BAND
 from graphkit_core.authoring.preferences import AFTER, FLOOR, FRAMES, LABELS, POINTING
@@ -171,6 +173,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         self._drawn = False
         self._framed = False  # framed once while on the screen (before: its size is not known)
         self._overviews: list[Overview] = []
+        self.trail = Trail([query.cursor])  # the foci visited by moves (D68: Back, Try a move)
         self.draw()
 
     # ---- what the person does ------------------------------------------------------------
@@ -200,7 +203,34 @@ class AuthoringView(QtWidgets.QGraphicsView):
 
     def move(self, name: str) -> None:
         if name != self.query.cursor:
+            self.trail.go(self.query.cursor)
+            self.trail.go(name)
             self.change(lambda: self.query.move(name))
+
+    def try_move(self) -> str | None:
+        """Tuning's "Try a move" (D68): forward on the trail, else to the next variable not
+        visited, played as the person's Node Transition Behaviors say."""
+        to = try_move(self.query, self.trail)
+        if to is not None and to != self.query.cursor:
+            self.change(lambda: self.query.move(to))
+            self.said.emit(f"moved to {to}: {self.query.label_of(to)}")
+        return to
+
+    def back(self) -> str | None:
+        """Back to the focus before (Alt+Left)."""
+        if not self.trail.stops or self.trail.here() != self.query.cursor:
+            self.trail.go(self.query.cursor)
+        to = self.trail.back()
+        if to is not None and to in {v.name for v in self.query.vars}:
+            self.change(lambda: self.query.move(to))
+        return to
+
+    def forward(self) -> str | None:
+        """Forward again (Alt+Right)."""
+        to = self.trail.forward()
+        if to is not None and to in {v.name for v in self.query.vars}:
+            self.change(lambda: self.query.move(to))
+        return to
 
     def undo(self) -> None:
         self.change(lambda: self.query.undo() or self.said.emit("nothing to undo"))
@@ -222,7 +252,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         self._finish()
         self.opened = None
         self.camera_taken = False  # a click on something: the magnifier acts again
-        animate = self._drawn and self.isVisible()
+        animate = self._drawn and self.isVisible() and self.prefs.revelations
         before = self._pictures() if animate else None
         self._reach("selected")
         do()
@@ -232,7 +262,8 @@ class AuthoringView(QtWidgets.QGraphicsView):
         self.draw(keep_view=True)
         self._reach("laid-out")
         if before is None:
-            self.aim(glide=False)
+            if view_moves(self.prefs.glide):  # disabled: framed at once, unless it stays put
+                self.aim(glide=False)
             self._reach("done")
             return
         self._show_change(before)
@@ -1039,8 +1070,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
 
     def _show_change(self, before: dict[str, tuple[QtCore.QRectF, QtGui.QPixmap]]) -> None:
         prefs = self.prefs
-        tune = {k: prefs.tuned(k) for k in ("move", "morph", "fadein", "glide")}
-        phases = timeline(prefs.way, prefs.glide, tune, self.slow)
+        phases = prefs.timeline(self.slow)  # one timing model (D68)
         after = {
             n: (g.scene_outer(), self._picture(g.scene_outer())) for n, g in self.groups.items()
         }
@@ -1132,7 +1162,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
                 if i.scene() is self._scene:
                     i.setOpacity(o * k)
         glide = phases["glide"]
-        if not self.camera_taken and ms >= glide.start:
+        if not self.camera_taken and view_moves(self.prefs.glide) and ms >= glide.start:
             s0, c0, s1, c1 = run["view"]
             g = (
                 _ease((ms - glide.start) / (glide.end - glide.start))
@@ -1192,7 +1222,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         for i, o in run["rest"]:
             if i.scene() is self._scene:
                 i.setOpacity(o)
-        if not self.camera_taken:
+        if not self.camera_taken and view_moves(self.prefs.glide):
             s0, c0, s1, c1 = run["view"]
             self._view_at(s1, c1)
         self.step_reached.emit("done")

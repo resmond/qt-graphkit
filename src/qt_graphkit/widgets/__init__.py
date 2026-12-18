@@ -9,7 +9,8 @@ the person rearranges in place, D63). ``SequenceStrip`` (steps in a
 line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49).
 ``RevelationView`` paints code from the core's reveal state (the Revelation-renderer, D66).
 ``AuthoringView`` authors a query on the schema with cards, snuggles and phantoms, with its
-``Overview`` (mini-map) and ``FocusSteps`` (D67)."""
+``Overview`` (mini-map) and ``FocusSteps`` (D67). ``UnfoldingBody`` and ``CursorBody`` draw an
+MWidget card the unfolding way (D68)."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.authoring import AuthoringView, FocusSteps, Overview
@@ -27,9 +28,12 @@ from qt_graphkit.widgets.revelation import RevelationView
 from qt_graphkit.widgets.room import MakeRoom
 from qt_graphkit.widgets.sequence import SequenceStrip
 from qt_graphkit.widgets.stage import Crumbs
+from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
 
 __all__ = [
     "AuthoringView",
+    "CursorBody",
+    "UnfoldingBody",
     "FocusSteps",
     "Overview",
     "GraphWidget",

@@ -190,12 +190,15 @@ class MWidgets(QtCore.QObject):
         card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
         return card
 
-    def make_card(self, mwidget: str, window: QtWidgets.QWidget) -> MWidgetCard:
+    def make_card(
+        self, mwidget: str, window: QtWidgets.QWidget, body: type | None = None
+    ) -> MWidgetCard:
         """A card built from ``mwidget``'s items, resting as its label in its corner of
-        ``window``; open if it was left open."""
+        ``window``; open if it was left open. ``body``: another kind of body (an
+        ``unfolding.UnfoldingBody``, D68)."""
         if self.specs[mwidget].shape != "card":
             raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a card")
-        body = self.bodies[mwidget] = MWidgetCardBody(self, mwidget, window)
+        body = self.bodies[mwidget] = (body or MWidgetCardBody)(self, mwidget, window)
         card = SpecCard(self, mwidget, body)
         self.card(mwidget, card)
         card.start(True, self.kept_open(mwidget))
