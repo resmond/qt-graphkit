@@ -169,6 +169,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         self._run: dict | None = None
         self._glide: QtCore.QVariantAnimation | None = None
         self._drawn = False
+        self._framed = False  # framed once while on the screen (before: its size is not known)
         self._overviews: list[Overview] = []
         self.draw()
 
@@ -966,7 +967,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         """The core's next frame for what is drawn now (D62's framing)."""
         q = self.query
         vp = self.viewport().rect()
-        zoom = self.transform().m11() if self._drawn else 1.0
+        zoom = self.transform().m11() if self._framed else 1.0  # the first frame: from 1
         if self.prefs.frames == FRAMES[1]:
             whole = self._scene.itemsBoundingRect().adjusted(-60, -60, 60, 60)
             return frame((vp.width(), vp.height()), zoom, _rect(whole), whole=_rect(whole))
@@ -979,6 +980,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         return frame((vp.width(), vp.height()), zoom, _rect(cursor), phantoms, others, floor=floor)
 
     def _view_at(self, scale: float, centre: QtCore.QPointF) -> None:
+        self._framed = self._framed or self.isVisible()
         self.resetTransform()
         self.scale(scale, scale)
         self.centerOn(centre)
@@ -1092,12 +1094,6 @@ class AuthoringView(QtWidgets.QGraphicsView):
         if run is None:
             return
         phases = {p.step: p for p in run["phases"]}
-        for key in ("travel", "look", "glide"):
-            p = phases.get(key)
-            if p is not None and ms >= p.start and key not in run["reached"]:
-                run["reached"].add(key)
-                if self._reach(key):
-                    return
         travel, look = phases["travel"], phases["look"]
         t = _ease(ms / travel.end) if travel.end > travel.start else 1.0
         if look.end > look.start:
@@ -1127,10 +1123,6 @@ class AuthoringView(QtWidgets.QGraphicsView):
             self._reach("arrived")
         fade = phases["fade-in"]
         if run["arrived"]:
-            if "fade-in" not in run["reached"]:
-                run["reached"].add("fade-in")
-                if self._reach("fade-in"):
-                    return
             k = (
                 1.0
                 if fade.end <= fade.start
@@ -1148,6 +1140,14 @@ class AuthoringView(QtWidgets.QGraphicsView):
                 else 1.0
             )
             self._view_at(s0 * (s1 / s0) ** g, c0 + (c1 - c0) * g)
+        # the steps this moment has reached, after it is drawn: a step held shows its start
+        for key in ("travel", "look", "fade-in", "glide"):
+            p = phases.get(key)
+            due = run["arrived"] if key == "fade-in" else p is not None and ms >= p.start
+            if due and key not in run["reached"]:
+                run["reached"].add(key)
+                if self._reach(key):
+                    return
 
     def _reach(self, key: str) -> bool:
         """The change reached a step: say so; hold there if asked. True when held."""
@@ -1229,6 +1229,16 @@ class AuthoringView(QtWidgets.QGraphicsView):
         """Centre on ``at`` by hand (the overview): the camera is the person's."""
         self._take_camera()
         self.centerOn(at)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt's name
+        super().showEvent(event)
+        if not self._framed:  # its size is known now: the first frame
+            QtCore.QTimer.singleShot(0, lambda: self._framed or self.aim(glide=False))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        if not self._framed and self.isVisible():
+            self.aim(glide=False)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt's name
         self._finish()
