@@ -218,7 +218,7 @@ When a new term is agreed, add it here.
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
 | **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
-| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers.  In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
+| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
 | **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |
