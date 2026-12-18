@@ -239,6 +239,29 @@ def editor(item: Item, value, put: Callable[[object], None]) -> QtWidgets.QWidge
     return slider(item, value, put)
 
 
+class Scroll(QtWidgets.QScrollArea):
+    """A card's rows: as tall as they want, scrolled only when the window has less room."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QtWidgets.QWidget()
+        inner.setObjectName("rows")
+        self.setWidget(inner)
+        self.viewport().setAutoFillBackground(False)
+        inner.setAutoFillBackground(False)
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        inner = self.widget().sizeHint()
+        bar = self.verticalScrollBar().sizeHint().width()
+        return QtCore.QSize(inner.width() + bar, inner.height())
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        return QtCore.QSize(self.widget().minimumSizeHint().width(), 60)
+
+
 class Grip(QtWidgets.QLabel):
     """A card's title, to hold: pull into the corner to shrink, away to grow, further to tear it
     free."""
@@ -321,9 +344,10 @@ class UnfoldingBody(MWidgetCardBody):
             b.clicked.connect(lambda _=False, do=do: do())
             head.addWidget(b)
             self.buttons[key] = b
-        self.body = QtWidgets.QVBoxLayout()
+        self.scroll = Scroll()  # taller than the window: the rows keep their size and scroll
+        self.body = QtWidgets.QVBoxLayout(self.scroll.widget())
         self.body.setContentsMargins(0, 0, 0, 0)
-        outer.addLayout(self.body)
+        outer.addWidget(self.scroll, 1)
         self._ready = True
         mw.value_changed.connect(self._value_changed)
         self.rebuild()
