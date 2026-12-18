@@ -401,8 +401,12 @@ class NoteCard(QtWidgets.QFrame):
         self.fit()
 
     def needed(self, width: int) -> int:
+        """The height the card wants at ``width`` (styled first, or it is guessed short)."""
+        self.ensurePolished()
         lay = self.layout()
-        return lay.heightForWidth(width) if lay.hasHeightForWidth() else self.sizeHint().height()
+        lay.activate()
+        hfw = lay.heightForWidth(width) if lay.hasHeightForWidth() else 0
+        return max(hfw, self.sizeHint().height())
 
     def fit(self) -> None:
         if self.big or not self.isVisible() or self.layout() is None:
@@ -834,6 +838,7 @@ class Bubbles(QtWidgets.QWidget):
             b.note = n  # type: ignore[attr-defined]
             b.mousePressEvent = lambda e, n=n, b=b: self._menu(n, b)
             self.col.insertWidget(0, b)
+            b.ensurePolished()  # its padding counts in its height
         self.setVisible(bool(shown))
         self._place(rise)
 
@@ -843,6 +848,7 @@ class Bubbles(QtWidgets.QWidget):
         return (t[:110] + "…") if len(t) > 110 else t
 
     def height_needed(self) -> int:
+        self.ensurePolished()  # the bubbles' padding counts
         bs = self.bubbles()
         return sum(b.heightForWidth(self.w) for b in bs) + self.col.spacing() * max(0, len(bs) - 1)
 
