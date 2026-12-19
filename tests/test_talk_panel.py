@@ -460,3 +460,69 @@ def test_its_lines_are_arranged_as_the_person_chose(window, tmp_path):
     assert mw.targets(placed) == ["talk"]  # a card's items stay in it
     mw.reset("talk")
     assert panel.trigger_line.isVisibleTo(panel) and panel.names[LISTENING].text() == "Listening"
+
+
+def test_it_unfolds_as_the_other_cards_do_and_never_tears(window, tmp_path):
+    """Speak & Listen (D68): 1.5× by default, levels by dots, − / + / ×, the grip grows and
+    shrinks it but never tears it free; a guide's target unfolds it without keeping the level."""
+    from graphkit_core.mwidget import Defaults, Item, Spec, Store
+    from graphkit_core.mwidget import unfolding as U
+
+    from qt_graphkit.widgets import MWidgets
+
+    panel, receding = window.panel, window.display.receding
+    lines = {"speaking", "listening", "selecting"}
+    keys = ("speaking", "voice", "listening", "trigger", "selecting", "pin")
+    items = tuple(
+        Item(
+            k,
+            k.capitalize(),
+            "part",
+            look="line" if k in lines else "",
+            level=2 if k in lines else 3,
+        )
+        for k in keys
+    )
+    spec = Spec("talk", "Speak & Listen", "card", "bottom-right", items, tears=False)
+    store = Store(tmp_path / "own.json")
+    base = panel.font().pointSizeF()
+    mw = MWidgets({"talk": spec}, store, Defaults(tmp_path / "r.json"))
+    receding.start(True, True)
+    mw.card("talk", receding)
+    assert panel.head.isVisibleTo(panel) and panel.grip.text() == "Speak & Listen"
+    assert (panel.zoom, panel.level) == (U.ZOOM, U.OPEN_LEVEL)
+    assert panel.font().pointSizeF() == pytest.approx(base * U.ZOOM, rel=0.05)
+    assert panel.dots.text() == "●●○"
+    assert panel.buttons[SPEAKING, ON].isVisibleTo(panel)
+    assert not panel.trigger_line.isVisibleTo(panel) and not panel.fold.isVisibleTo(panel)
+    click(window, panel.level_buttons["less"])  # the low level: each line its state only
+    assert panel.level == U.LOW_LEVEL and panel.dots.text() == "●○○"
+    assert not panel.buttons[LISTENING, ON].isVisibleTo(panel)
+    assert panel.names[LISTENING].isVisibleTo(panel)
+    assert panel.activities[LISTENING].isVisibleTo(panel)
+    assert U.Unfolded.read(store, "talk", U.LOW_LEVEL).level == U.LOW_LEVEL  # kept
+    receding.present("talk.trigger.word")  # a guide points at the trigger word
+    assert panel.level == U.NEXT_LEVEL and panel.trigger_line.isVisibleTo(panel)
+    assert U.Unfolded.read(store, "talk", U.LOW_LEVEL).level == U.LOW_LEVEL  # not kept
+    receding.present(None)
+    panel.set_level(U.OPEN_LEVEL)
+    click(window, panel.level_buttons["more"])
+    assert panel.fold.isVisibleTo(panel) and panel.pin.isVisibleTo(panel)
+    assert not panel.level_buttons["more"].isEnabled()
+    # the grip: away grows it to the most, further never tears it; into its corner shrinks it
+    at = QtCore.QPointF(panel.grip.mapToGlobal(QtCore.QPoint(4, 4)))
+    panel.grab_start(at)
+    panel.grab_move(at - QtCore.QPointF(0, 3000))
+    assert panel.zoom == U.ZOOM_MAX and panel.parentWidget() is window
+    assert window.rect().contains(panel.geometry())
+    panel.grab_move(at + QtCore.QPointF(3000, 3000))
+    panel.grab_end(at)
+    assert panel.zoom == U.ZOOM_MIN and U.Unfolded.read(store, "talk").zoom == U.ZOOM_MIN
+    again = MWidgets({"talk": spec}, store, Defaults(tmp_path / "r.json"))
+    panel.zoom, panel.level = 1.0, 2
+    again.card("talk", receding)
+    assert (panel.zoom, panel.level) == (U.ZOOM_MIN, U.NEXT_LEVEL)  # as it was left
+    shut = []
+    panel.closed.connect(lambda: shut.append(1))
+    click(window, panel.level_buttons["away"])
+    assert shut and not panel.isVisible()

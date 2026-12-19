@@ -100,11 +100,47 @@ When a new term is agreed, add it here.
 |---|---|---|---|
 | **cursor** (of a query) | The one variable of a query being built from which the schema's offers come, and which the view follows. Not the *focus*, which is where a walk starts. | focus, current node, cursor node | D62 |
 | **offer** | A step or filter the schema allows from the cursor, not yet in the query; **chosen** once it is. | suggestion, option | D62 |
-| **rich card** | A node form: a card with its tabs and editors, for the one to three nodes the presentation rules raise (most often the cursor alone). | rich node, elevated node, focus node | D62 |
+| **rich card** | A node form: a card with its tabs and editors, for the one to three nodes the presentation rules raise (most often the cursor alone). | elevated node, focus node | D62 |
 | **compact card** | A node form: a card showing only its title, for every other node of the query. | small node | D62 |
 | **phantom** | A faint node standing where a new variable would land if an offer were chosen, shaped by its kind. | ghost (only the pictures of a transition), preview node | D62 |
 | **framing** | The rules that choose what the view shows next: the cursor and its phantoms, then the other rich cards, keeping the zoom if it fits, within a floor and a ceiling. Pictured as a magnifier over a stamp. | magnifier (as a name), auto-zoom | D62 |
 | **frame** | The rectangle and zoom the framing chose; the view glides to it. | viewport (for this) | D62 |
+| **offered**, **chosen** | An offer before it is in the query, and once it is. | suggested, picked | D67 |
+| **offer set** | All the offers from the cursor at one time, with their counts. | menu, options | D67 |
+| **rich node** | A node a rule makes rich (the perspective channel `rich`); drawn as a rich card. By default the cursor alone. | elevated node, focus node | D67 |
+| **tab** | A small box on a rich card's side for one offer (a step or a filter), with its count. | button, chip | D67 |
+| **snuggle** | Tabs set against a card's sides, which kind on which side, with "+n more" and "if any" in the corners. | dock, attach | D67 |
+| **rim** | The outline round a card and its snuggled tabs; edges end on it. | border, halo | D67 |
+| **port** | Where an edge meets a rim. | anchor, socket | D67 |
+| **focus change** | What happens when the cursor moves: its named steps (Selected, Pictured, Laid out, Travel, Change look, Arrived, Edges and phantoms, View glides, Done), each with its motion and time. | transition, animation | D67 |
+| **held step** | A focus change step the person stopped at, to look; it goes on when they say. | pause, breakpoint | D67 |
+| **overview** | The small picture of the whole authoring graph with the frame on it; clicking or dragging pans. | mini-map (as a name) | D67 |
+
+## Unfolding cards and notes
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **unfolding card** | An MWidget card drawn the unfolding way: greedy (1.5× by default), its title a grip, − / + / × beside it, its items in sections that unfold by level. | ladder (a draft word), panel | D68 |
+| **level**, **next level**, **low level** | How far a card has unfolded: open is level 2; the next level (3) adds what is rarely needed (Tuning's steps, fine tuning, waits); a card with lines (Speak & Listen) also has a low level (1), each line folded to its state. | depth, tier | D68 |
+| **road not taken** | The end of a two-way choice not chosen, lifted (amber, bold) with a line saying what it would do. | other option | D68 |
+| **row cursor** | On a card with many choices, the one row unfolded in full; the others show one line. Arrow keys move it. | focus row | D68 |
+| **grip** | A card's title held to pull it: into its corner shrinks, away grows, further **tears** it free; let go near a corner and it **lands** there (one card per corner). | drag handle | D68 |
+| **Revelation Pace** | The one time a focus change is paced by; each step takes its share. | speed, duration | D68 |
+| **fine tuning** | Each focus change step's share of the Revelation Pace (0-3×), at Tuning's next level. | step times | D68 |
+| **Node Transition Behaviors** | Tuning's section for a move: Nodes (slide or jump), Their look (on the way or on arrival), The view (glides along, glides after arrival, stays put). | animation options | D68 |
+| **try a move** | Tuning's button that moves the focus (forward on the trail, else to a variable not visited) to see the behaviors played; Back goes back. | demo, preview | D68 |
+| **quick note** | A note made while the moment is fresh, typed or spoken, with what was being done, where, the state and what was picked; it goes to the notes queue the design loop reads. | feedback, comment | D68 |
+| **offer** (of a note) | The app asking, at the top, whether to note something a rule noticed (a choice set back at once, an error). Not a query's offer (D62). | prompt, nag | D68 |
+| **pick** | While a quick note is open, a click on a card's field attaches it to the note instead of changing it. | select (that is the graph's) | D68 |
+| **bubble** | One note said since the card opened, shown above it; a click offers add to it, change it, delete it. | toast, chip | D68 |
+| **super-notes** | The quick-note card grown into a whole statement, built from points and command words and sent once. | long note, dictation mode | D68 |
+| **statement** | Super-notes' tree of points with a cursor row, sent as numbered Markdown. | outline, document | D68 |
+| **point** | One item of a statement, at a depth no more than one under the point before. | bullet, line | D68 |
+| **command word** | A sentence that is only "tab", "untab", "next point", "go to start" or "go to end": it shapes the statement and is taken out. | voice command | D68 |
+| **exception** (of a rule) | What a rule could not decide (a sentence starting with a command word), settled by the person and logged, so a kind that keeps coming can become a rule. | error | D68 |
+| **repeat-back** | What the reader of a statement writes back to show what they understood; shown beside the statement once written. | summary, echo | D68 |
+| **stripe** | The band at the left of a statement's rows: per row a selection mark, outdent and indent. | gutter | D68 |
+| **selection mark** | A row's mark in the stripe; marked rows are indented, outdented, deleted and dragged together. | checkbox | D68 |
 
 ## Malleable widgets
 
@@ -208,7 +244,7 @@ When a new term is agreed, add it here.
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
 | **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
-| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. | popup, tooltip | D39 |
+| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
 | **talk panel** | The small panel over the window with Speaking, Listening and Selecting. | voice panel, toolbar | D40 |

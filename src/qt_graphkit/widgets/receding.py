@@ -47,14 +47,18 @@ class Receding(MWidgetCard):
     def __init__(self, panel: TalkPanel) -> None:
         super().__init__(panel, Chip(panel.parentWidget()), TALK)
         panel.talk.watch(self._say)
+        panel.closed.connect(lambda: self.show(False))  # its ×
 
     def focus_in(self) -> None:
         chosen = [b for (name, _), b in self.panel.buttons.items() if b.isChecked()]
         chosen[0].setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def present(self, name: str | None) -> None:  # type: ignore[override]
-        """The guide goes to this target now (None: to none)."""
-        super().present(name is not None and name.partition(".")[0] == NAME)
+        """The guide goes to this target now (None: to none); folded away, it is unfolded."""
+        here = name is not None and name.partition(".")[0] == NAME
+        if here:
+            self.panel.reveal(name)
+        super().present(here)
 
     def set_font(self, font: QtGui.QFont) -> None:
         self.chip.setFont(font)

@@ -2112,3 +2112,169 @@ asked for a first slice folded into the composite-rules branch before the merge.
 formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
 spans; character-level fades and moves; other languages; the VS Code side; the merge tools' and
 `git diff --color-moved`'s prior art; whether "revelation" clashes with its use in the stack-and-meld draft.
+
+## D67. The authoring graph: cards, snuggles and phantoms, pointing, focus changes, overview (provisional) — 2026-12-18
+
+**Context.** D62 promoted the authoring-meld draft's layout and framing and left its cards, tabs and phantoms for
+later. On 2026-12-18 the owner asked to promote the rest of the graph before moving on ("option 1"), with four
+defaults of their own (a-d below) and each alternative kept as a per-person preference; the unfolding ladder is a
+separate draft. The plan is the authoring-meld draft's promotion plan, kept outside the repositories; the draft stays as history and the
+behaviour reference.
+
+**Decision.**
+1. **Words** (glossary, "Authoring a query"): **offered** and **chosen** (an offer before and after it is in the
+   query), **offer set** (all the offers from the cursor), **rich node** (a node a rule makes rich; it is drawn as a
+   rich card), **snuggle** (tabs set against a card's sides), **rim** (the outline round a card and its tabs),
+   **port** (where an edge meets a rim), **tab**, **callout** (here: the bubble beside a pointed tab or phantom,
+   tied by a cone), **focus change** and its **steps**, **held step**, **overview**.
+2. **The query in the core, with no Qt** (graphkit-core `authoring`, its own import contract): the schema probe's
+   schema (D35) as terrain (counts, steps and filters per label); a `Query` of variables and clauses with the offer
+   set from the cursor, choosing (an optional choice is "if any"), moving the cursor, undo and start again; Cypher
+   and one statement per clause written from it; noun phrases for variables ("f2: Functions that call f"), nested
+   on request. The draft's naming of variables (first letter, then numbers) is kept. Written afresh; on the draft's
+   recipes the Cypher is the same.
+3. **Rich is a perspective channel** (`rich`, a boolean, D65's look rules): the default perspective makes the
+   cursor rich and nothing else (**default c**). "Cursor + parent" and "cursor + parent + first child" are kept
+   as example rule sets, offered as choices.
+4. **Snuggles, sides and corners are core data** (`authoring.snuggle`): which kind of offer goes on which side,
+   the corners (more, if any), how many tabs a side shows before "+n more", and the tab sizings. Outlines by kind
+   (`authoring.looks`); D65's outline channel gained `slanted`.
+5. **The scene, not node items** (D66's precedent): qt-graphkit's `AuthoringView` is a light graphics scene of
+   cards, tabs, rims, ports, wires, phantoms and ghosts; NodeGraphQt's node items cannot snuggle tabs or end edges
+   on a rim. It paints the core's state and decides nothing. The top three offers stand as phantoms in D62's room
+   beside the cursor.
+6. **Pointing** (**default b**): a pointed tab or phantom grows in place; a callout then stands beside it, tied by
+   a cone, with the offer's statement and counts. The lens is the alternative choice.
+7. **The focus change as named steps** (`authoring.focus_change`): Selected, Pictured, Laid out, Travel, Change look,
+   Arrived, Edges and phantoms, View glides, Done, each with its motion and time, as a timeline the core works out.
+   The default is move and change look, the view gliding along (**default a**); "move, then change look on
+   arrival", "none (pop)" and "glide after arrival" are choices. Any step can be held and gone on from; the Focus
+   change card shows the steps as they are reached.
+8. **Hand pan stays with the person**: zooming or panning by hand takes the camera, as D65's follow framing; the
+   next choice or move gives it back.
+9. **Four MWidget cards** (**default d**, D63's spec-built cards): Options (bottom right: the choices, undo and
+   start again), Tuning (bottom left: the times and sizes), Focus change (top right: the steps) and Overview (top
+   left: the mini-map, small or large; click or drag pans). Each grows and shrinks, the person's last state is
+   kept, and a switch in Options turns each of the other three off. The specs are the core's; the preferences live
+   as the person's MWidget values, not in settings.
+10. **In the app**: View, "Author a query on the schema" opens the authoring window over the schema (the source's
+    if it is codegraph, else the cached probe); `examples/authoring/authoring.py` opens it on the draft's
+    eight-variable query. The window's cards share the main window's MWidget store.
+
+**Not yet:** the card editors (B8: choosing is by phantom, tab, the "+n more" list and the corner tabs; a rich
+card shows its statement and counts where the draft had editors); rewind, step and play over a focus change (D5,
+parked; holding a step is kept); placeholders and the other parked query parts (A3-A5); the sentence and Cypher
+panes (written, not shown: the pattern-grammar brief's experiment); the corner forms (the unfolding draft, which
+may later replace default d).
+
+## D68. Unfolding cards, Tuning with the focus change folded in, quick notes and super-notes (provisional) — 2026-12-18
+
+**Context.** The owner's unfolding draft (2026-12-18, kept outside the repositories with its promotion brief) asked
+whether one *unfolding ladder* can serve every floating panel, and grew quick notes and super-notes on the way. On
+2026-12-18 the owner asked to promote it on top of D67, with three gates: a) every nugget is past culling (each is
+in production or listed below as staying behind), b) what is sliced off is listed, c) it can evolve without
+disruption (Qt-free rules with tests in graphkit-core; each widget behind one entry point). The draft stays as
+history and the behaviour reference; nothing was copied from it (ADR 0008), its tests were ported.
+
+**Decision.**
+1. **Words** (glossary, "Unfolding cards" and "Quick notes and super-notes"): **unfolding card**, **level** and
+   **next level**, **road not taken**, **row cursor**, **grip** (pull, tear, land), **Revelation Pace**, **fine
+   tuning**, **Node Transition Behaviors**, **try a move**; **quick note**, **offer** (of a note), **pick**,
+   **bubble**, **super-notes**, **statement**, **point**, **command word**, **exception** (of a rule),
+   **repeat-back**, **stripe**, **selection mark**. *Ladder*, *home* and *docks* stay draft words.
+2. **The unfolding rules are core data** (graphkit-core `mwidget.unfolding`, no Qt): which widget an item gets
+   (`widget_for`: a toggle is a checkbox; off/on/once segments; up to four choices radios; more a drop-down), our
+   default first (`ordered`), the road not taken (`explain_other`), the row cursor's moves, the pace nudge (×0.8 /
+   ×1.2 to 5 ms), sections and levels, the grip's pull and landing numbers, one card per corner (`send_to`), and a
+   card's zoom, corner and level kept in the person's MWidget store (`Unfolded`). D63's `Item` gained `section`,
+   `details`, `labels`, `needs`, `look` and `level`, read from YAML too.
+3. **One card body, two ways** (qt-graphkit `widgets.unfolding`): `UnfoldingBody` draws any MWidget card the
+   unfolding way (1.5× by default, the title a grip, − / + / × beside it, levels by dots); `CursorBody` adds the row
+   cursor (only the row under the cursor is unfolded; Up/Down/Left/Right change it). `MWidgets.make_card` takes the
+   body to use; D63's `SpecCard` is unchanged and still the default.
+4. **The focus change folded into Tuning** (owner's nugget): D67's Focus change card is gone; Tuning holds the
+   choices (Pointing shows, Rich nodes, Revelations, Nodes, Their look, The view, the Revelation Pace) and, at its
+   next level, the steps (D67's `FocusSteps`), each step's share of the pace and the other waits and sizes. Pointing
+   and Rich nodes moved from Options to Tuning. Options and Overview are unfolding cards; Tuning has the row cursor.
+5. **One timing model** (`authoring.focus_change`): the times come from one Revelation Pace (default 600 ms) and
+   each step's share of it (0-3×); **Revelations: disabled** puts everything in place at once; **The view**
+   glides along, glides after arrival, or **stays put** (the draft's third choice, kept: the view neither moves nor
+   zooms). A time given outright (a script, a test) still wins over the pace.
+6. **Try a move** (`authoring.moves`, no Qt): Back, the focus now and Try a move ▶ sit on one row in Tuning's
+   Revelation section (Alt+Left / Alt+Right). A move goes forward on the trail, else to the next variable not
+   visited (children, then the parent), and is played on D67's `AuthoringView` as the person's Node Transition
+   Behaviors say.
+7. **Quick notes in the core** (graphkit-core `notes`, its own import contract: no Qt, no model, no talk): a
+   `Note` with its context (what was being done, where, state, who, when, source and revision, trigger, the
+   words as heard), the JSONL `Queue` the design loop reads (`graphkit-notes`, `--take ID...`), `amend` (a note
+   changed from its bubble keeps its id and time), the rules that **offer** a note (`Reversal`: a choice set back
+   within 5 s; `Failure`: an error) and the person's notes folder (`$GRAPHKIT_NOTES`, else under
+   `$XDG_DATA_HOME/qt-graphkit-app/notes`). Speech is `talk.dictation` over the settings' `[hearing]` server;
+   no address is in the code.
+8. **Super-notes in the core** (`notes.statement`): a statement of points with a cursor, shaped by **command
+   words** said or typed alone in a sentence (tab, untab, next point, go to start, go to end; caught before any
+   cleaning); a sentence that only starts with one is kept as text and flagged, an **exception** the person
+   settles and that is logged, so a kind that keeps coming can become a rule; checks before sending; undo by
+   snapshots; numbering on sending. The owner's stripe (2026-12-18) is core behaviour too: `indent_many`,
+   `outdent_many`, `delete_many`, `move_many` and `shift_many` act on several points at once, with tests.
+9. **The widgets** (qt-graphkit `widgets.quicknote`, `widgets.supernotes`): `NoteCard` (opens Ready; Ctrl tapped
+   alone turns the microphone on and off; Space saves with it on, Enter with it off; Shift+Enter a new line; no
+   empty notes; **Pick** ⌖, on and blue, makes a click on a card's field attach it; tags behind ⋯; ⤢ grows it into
+   super-notes), `Bubbles` (the notes said since the card opened; a click offers add to it, change it, delete it),
+   `OfferToast`, and `SuperPanels` (the statement with the **stripe** at its left: per row a **selection mark**,
+   outdent and indent; Shift marks a range; the buttons, Delete, Alt+Up/Down and a drag act on all marked rows;
+   a click on a point edits it in place; Ctrl + / − / 0 size the type, kept; Ctrl+Z / Ctrl+Shift+Z; Send checks
+   first, then sends once to the queue and the clipboard; the repeat-back takes room only once it is written).
+10. **One entry point in the app**: **Quick note** (Ctrl+Alt+N) in the View menu, on the bottom bar and on the
+    Quick notes card (top right, an unfolding card: offers on, listen at once off, clean off). An error inside the
+    app or a choice set back at once offers a note at the top. A super-notes statement goes to the queue as one
+    note tagged `super`.
+11. **Cleaning is optional and off** (`talk.cleaning`): S1-mini by Superwhisper runs only when the person sets a
+    `[cleaner]` url in the settings and turns "Clean spoken words (S1-mini by Superwhisper)" on; the words as heard
+    are always kept beside the cleaned ones. Off by default until its licence terms are reviewed.
+
+**Deviations from the draft, with reasons.**
+- The Revelation Pace defaults to 600 ms (D67's slowest step was 800); shares of the pace replace D67's per-step
+  millisecond sliders, which stay only as times a script may give outright. One timing model, as the brief asked.
+- "Glides after arrival" waits for the fade-in, as D67 had it; the draft's own phase list was not ported, since
+  D67's named steps already carry the same moments.
+- D67's choice names changed: the view "glides along", "glides after arrival", "stays put".
+- Moves are played on the authoring view's query, not on a slice of a code graph and not on the main graph view:
+  the draft's slice reader, its Neo4j access and its cache stay behind (below); D67's view already plays a focus
+  change through named steps.
+- A card never shrinks while open (it keeps the biggest size it reached) in place of the draft's measuring of
+  every variant on every rebuild; the bounce on tearing and the speeding draw-in on landing were dropped (a torn
+  card lands at once).
+- Landing may choose any of the four corners (the draft had three); colours follow the window's palette plus the
+  amber accent, so the cards follow the app's theme.
+- Deleting the point under the cursor keeps the cursor on the point before (or on its own point when it is not
+  deleted); indenting does not change the next point's depth (it follows the cursor's point).
+- Alt+Up/Down on several marked rows moves them as one block (their first one place up or down), not each by one.
+- Quick note's shortcut is **Ctrl+Alt+N**: Ctrl+Shift+N is the app's Presenter's window.
+- The draft's window-wide picking overlay is the host's job: the app picks fields of unfolding cards only (the
+  main graph's nodes go with a note as the selection, as before).
+- Speech and the cleaner are read from the settings; the draft named its servers in code.
+
+**Stays behind** (gate b): the draft's stand-in scene, its Neo4j slice reader and slice cache; the offscreen
+picture harness (`--shots`); the hand-written repeat-back file as the long-term route (it stays the file the panel
+reads; an MCP route is later); S1-mini on by default; of Speak & Listen's own ladder, the settings page inside
+the window, the launch row, "send the others to the corners" from it and hover-near peeking (its unfolding is
+built: below); the 320 ms glide of a card unfolding from its chip; quick notes in the authoring window (they
+are the main window's for now).
+
+**Settled by the owner (2026-12-19):** when Speak & Listen and the Overview overlap at 1.5×, the panel desk decides
+(D69's attention rule: the covered card goes low and comes back on hover; no rule of its own); "stays put" is kept;
+the pace's default stays 600 ms; the main graph view does not play moves yet (looked at again with the scriptlets
+that exercise the panels); Speak & Listen unfolds the same way as the other cards - built
+(2026-12-19): the talk panel, given its spec by `MWidgets.card`, is drawn at 1.5× with its own kept size, its title a
+grip that grows and shrinks it but never tears it free (the spec's `tears: false`: it is home), − / + / × and its
+level in dots; at its **low level** (1, core `unfolding.drawn_as` for items with the `line` look) each line shows only
+its state, open (2) the lines have their buttons, at its next level (3) Voice, the trigger word and Pin; a guide
+pointing at something folded away unfolds it that far without keeping the level; × hides it as the View menu's
+Talk panel does. Without a spec (other hosts) it is drawn whole, as before.
+
+**Gates.** a) every nugget of the draft's card is in production or listed above; b) the list above; c) the rules
+are graphkit-core's with tests (`test_notes.py`, `test_unfolding.py`, `test_authoring.py`), the widgets are
+qt-graphkit's with offscreen checks of the draft's pictured stages (`test_unfolding_card.py`,
+`test_quick_notes.py`, `test_authoring_view.py`), and each widget is behind one entry point: the authoring window's
+cards (View, "Author a query on the schema") and Quick note (View menu, bottom bar, Quick notes card).

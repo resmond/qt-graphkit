@@ -1,0 +1,169 @@
+"""Unfolding cards (D68), offscreen: Tuning drawn the unfolding way from the core's spec. The
+unfolding draft's pictured stages, as behaviour checks: the end not chosen lifted (6g/6h), the row
+cursor (6f), the pace's − and +, the next level from ``…`` (4), and the title grip: pulled in,
+torn and landed in a corner (7-9)."""
+
+import pytest
+from graphkit_core.authoring.preferences import OPTIONS, TUNING, Preferences, specs
+from graphkit_core.mwidget import Defaults, Store
+from graphkit_core.mwidget import unfolding as U
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets import MWidgets
+from qt_graphkit.widgets.unfolding import CursorBody, Ends, UnfoldingBody
+
+
+@pytest.fixture
+def win(qtbot, tmp_path):
+    w = QtWidgets.QMainWindow()
+    w.setCentralWidget(QtWidgets.QWidget())
+    w.statusBar().showMessage("ready")
+    w.resize(1500, 950)
+    qtbot.addWidget(w)
+    w.mw = MWidgets(specs(), Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    w.mw.offer(f"{TUNING}/here", QtWidgets.QLabel("c"))
+    w.tried = []
+    for key in ("back", "try"):
+        act = QtGui.QAction(key, w)
+        act.triggered.connect(lambda _=False, key=key: w.tried.append(key))
+        w.mw.offer(f"{TUNING}/{key}", act)
+    w.mw.offer(f"{TUNING}/steps", QtWidgets.QLabel("steps"))
+    w.mw.offer(f"{OPTIONS}/undo", QtGui.QAction("Undo", w))
+    w.cards = {
+        TUNING: w.mw.make_card(TUNING, w, body=CursorBody),
+        OPTIONS: w.mw.make_card(OPTIONS, w, body=UnfoldingBody),
+    }
+    w.show()
+    qtbot.waitExposed(w)
+    return w
+
+
+def body(win, mwidget=TUNING) -> UnfoldingBody:
+    b = win.mw.bodies[mwidget]
+    if not b.pin.isChecked():
+        b.pin.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+    return b
+
+
+def settle(qtbot):
+    qtbot.wait(20)  # the rebuild after a click runs once the click is over
+
+
+def field(b, key):
+    return next(w for w in b.findChildren(QtWidgets.QWidget) if w.property("field") == key)
+
+
+def test_open_at_one_and_a_half_with_sections_strips_and_the_pace(win):
+    b = body(win)
+    assert b.isVisible() and b.zoom == 1.5 and b.level == 2  # greedy by default
+    strips = [w.text() for w in b.findChildren(QtWidgets.QLabel) if w.objectName() == "strip"]
+    assert strips[:2] == ["Options", "Node Transition Behaviors"]
+    assert field(b, "pace").slider.value() == 600
+    assert b.width() >= 300 * 1.5 * 0.99  # Tuning is wider
+    assert b.dots.text() == "●●○"
+    assert "share:travel" not in {w.property("field") for w in b.findChildren(QtWidgets.QWidget)}
+
+
+def test_the_road_not_taken_is_lifted_and_pointed_at(win, qtbot):
+    b = body(win)
+    b.put_cursor("revelations")
+    ends = b.findChildren(Ends)[0]
+    on, off = ends.ends
+    assert on.isChecked() and not on.property("other") and off.property("other")
+    assert ends.label.text().startswith("Off:") and ends.side == 1
+    off.setChecked(True)  # 6g: animation disabled
+    settle(qtbot)
+    assert not Preferences.read(win.mw.value).revelations
+    ends = b.findChildren(Ends)[0]
+    assert ends.label.text().startswith("On:") and ends.side == 0  # the other road, now
+    assert not field(b, "nodes").isEnabled() and not field(b, "pace").slider.isEnabled()
+    assert field(b, "pace").fine.isEnabled()  # the fine tuning stays reachable
+    ends.ends[0].setChecked(True)  # 6h: enabled again
+    settle(qtbot)
+    assert field(b, "nodes").isEnabled() and field(b, "pace").slider.isEnabled()
+
+
+def test_the_row_cursor_unfolds_one_row_and_keys_change_it(win, qtbot):
+    b = body(win)
+    assert b.cursor() == "pointing"
+    rows = [w for w in b.findChildren(QtWidgets.QLabel) if w.objectName() == "row"]
+    assert "Revelations: enabled" in [r.text() for r in rows]
+    for _ in range(5):  # 6f: down to the view's row
+        qtbot.keyClick(b, Qt.Key.Key_Down)
+    assert b.cursor() == "glide"
+    qtbot.keyClick(b, Qt.Key.Key_Right)
+    settle(qtbot)
+    assert Preferences.read(win.mw.value).glide == "glides after arrival"
+    rows = [w.text() for w in b.findChildren(QtWidgets.QLabel) if w.objectName() == "row"]
+    assert "The view: glides after arrival" not in rows  # the cursor's row is unfolded
+    qtbot.keyClick(b, Qt.Key.Key_Up)
+    assert b.cursor() == "look"
+
+
+def test_the_pace_nudges_and_rolls_out_the_fine_tuning(win, qtbot):
+    b = body(win)
+    pace = field(b, "pace")
+    pace.minus.click()
+    assert win.mw.value(TUNING, "pace") == 480
+    pace.plus.click()
+    pace.plus.click()
+    assert win.mw.value(TUNING, "pace") == 690
+    pace.fine.click()  # 4: the fine tuning
+    settle(qtbot)
+    assert b.level == 3 and b.dots.text() == "●●●"
+    fields = {w.property("field") for w in b.findChildren(QtWidgets.QWidget)}
+    assert {"share:travel", "steps", "hover"} <= fields
+    assert U.Unfolded.read(win.mw.store, TUNING).level == 3  # kept
+    b.buttons["less"].click()
+    assert b.level == 2
+
+
+def test_try_a_move_and_back_are_the_hosts_actions(win):
+    b = body(win)
+    row = field(b, "try")
+    buttons = {x.text(): x for x in row.findChildren(QtWidgets.QPushButton)}
+    buttons["Try a move ▶"].click()
+    buttons["◀ Back"].click()
+    assert win.tried == ["try", "back"]
+
+
+def test_the_grip_shrinks_grows_tears_and_lands(win, qtbot):
+    b = body(win)
+    corner = b.corner
+    assert corner == "bottom-left"
+    g0 = QtCore.QPointF(b.mapToGlobal(QtCore.QPoint(20, 12)))
+    b.grab_start(g0)
+    b.grab_move(g0 + QtCore.QPointF(-60, 60))  # 7: into its corner (down and left)
+    assert b.zoom < 1.5
+    b.grab_end(g0 + QtCore.QPointF(-60, 60))
+    assert U.Unfolded.read(win.mw.store, TUNING).zoom == b.zoom  # kept
+    z = b.zoom
+    g0 = QtCore.QPointF(b.mapToGlobal(QtCore.QPoint(20, 12)))
+    b.grab_start(g0)
+    far = g0 + QtCore.QPointF(1200, -900)  # 8: away and further: torn free
+    for i in range(1, 21):
+        b.grab_move(g0 + (far - g0) * (i / 20))
+    assert b.grab["torn"] and b.zoom == z
+    room = win.rect()
+    top_right = QtCore.QPointF(win.mapToGlobal(QtCore.QPoint(room.right() - 40, 60)))
+    b.grab_move(top_right)
+    b.move(room.right() - b.width() // 2 - 120, 120 - b.height() // 2)  # its centre near there
+    b.grab_end(top_right)  # 9: drawn into the top right
+    assert b.corner == "top-right"
+    assert U.Unfolded.read(win.mw.store, TUNING).corner == "top-right"
+
+
+def test_one_card_per_corner(win):
+    tuning, options = body(win, TUNING), body(win, OPTIONS)
+    tuning.land("bottom-right")  # where Options stands
+    assert tuning.corner == "bottom-right"
+    assert not win.cards[OPTIONS].presence.open  # sent to rest
+    assert options.corner == "bottom-right"  # its own corner, for when it comes back
+
+
+def test_few_choices_are_radios_in_a_plain_unfolding_card(win):
+    b = body(win, OPTIONS)
+    radios = [r.text() for r in b.findChildren(QtWidgets.QRadioButton)]
+    assert "noun phrase" in radios and "fill their row" in radios
+    assert not b.findChildren(QtWidgets.QComboBox)  # every choice here has four or fewer
