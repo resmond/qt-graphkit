@@ -380,6 +380,10 @@ class Panel(QtWidgets.QFrame):
                 f" border-top-left-radius: {D.RADIUS}px; }}"
             )
             self.setStyleSheet(sheet)
+        # the bar's glyph buttons as narrow as their glyphs allow: room for a panel's controls
+        glyph = max(18, round(D.px(px, "title") * 1.3))
+        for b in (self.size_b, self.dock_b, self.hide_b):
+            b.setFixedWidth(glyph)
         d = look["density"]
         self.cols.setContentsMargins(D.space(1, d), D.space(0, d), D.space(1, d), D.space(1, d))
         self.cols.setSpacing(D.space(1, d))
