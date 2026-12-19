@@ -24,6 +24,7 @@ from typing import Any
 from graphkit_core.talk import OFF, SELECTING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard
 
 COLOUR = "#1fb6a6"  # the person's marks; the agent's pointer is orange, a selection blue
@@ -351,7 +352,7 @@ class MarkLayer(QtCore.QObject):
         if outer is not w:
             return self._named(outer)
         while w is not self.window and w.parentWidget() is not None:
-            if isinstance(w, FloatingCard | QtWidgets.QDockWidget):
+            if isinstance(w, FloatingCard | Panel | QtWidgets.QDockWidget):
                 break
             w = w.parentWidget()
         return self._named(w)
@@ -448,6 +449,7 @@ _KINDS = (
     (QtWidgets.QPlainTextEdit, "text box"),
     (QtWidgets.QLabel, "text"),
     (FloatingCard, "panel"),
+    (Panel, "panel"),
     (QtWidgets.QDockWidget, "panel"),
     (QtWidgets.QMainWindow, "window"),
     (QtWidgets.QSplitterHandle, "divider"),
@@ -479,7 +481,7 @@ def text_of(w: QtWidgets.QWidget) -> str:
 
 
 def title_of(w: QtWidgets.QWidget) -> str:
-    if isinstance(w, FloatingCard):
+    if isinstance(w, FloatingCard | Panel):
         return f"Panel {w.title.text()}"
     if isinstance(w, QtWidgets.QDockWidget | QtWidgets.QMainWindow):
         return w.windowTitle() or "The window"
@@ -495,7 +497,7 @@ def inside(w: QtWidgets.QWidget) -> str:
     """The panel a widget is in."""
     p = w.parentWidget()
     while p is not None:
-        if isinstance(p, FloatingCard):
+        if isinstance(p, FloatingCard | Panel):
             return p.title.text()
         if isinstance(p, QtWidgets.QDockWidget):
             return p.windowTitle()

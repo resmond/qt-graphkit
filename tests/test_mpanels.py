@@ -1,0 +1,145 @@
+"""MPanels in Qt (D69): the desk draws the Desk's ops, hands become ops, the desk zooms."""
+
+import pytest
+from graphkit_core.mwidget.desk import Desk
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.mpanels import MPanels, Panel, ZoomControls
+
+
+@pytest.fixture
+def desk_view(qtbot):
+    d = Desk()
+    d.register("graph", "Graph", area="centre", family="graph")
+    d.register("work", "Work items", area="left", family="work")
+    d.register("console", "Console", area="bottom", float_at=("bottom-right", 0.4, 0.4))
+    d.register("tools", "Tools", [[("a", "First"), ("b", "Second")]], area="right")
+    contents = {k: QtWidgets.QLabel(k) for k in ("graph", "work", "console", "a", "b")}
+    dv = MPanels(d, contents, plain=("graph",), fixed=("graph",))
+    qtbot.addWidget(dv)
+    dv.resize(1000, 700)
+    dv.show()
+    qtbot.waitExposed(dv)
+    return dv
+
+
+def test_docked_panels_fill_their_areas(desk_view):
+    g, w = desk_view.panel("graph").geometry(), desk_view.panel("work").geometry()
+    assert w.right() < g.left() and g.width() > 400
+    assert not desk_view.panel("graph").hide_b.isVisibleTo(desk_view.panel("graph"))
+    assert desk_view.panel("console").hide_b.isVisibleTo(desk_view.panel("console"))
+
+
+def test_hide_and_show_give_and_take_room(desk_view, qtbot):
+    seen = []
+    desk_view.shown_changed.connect(lambda s, on: seen.append((s, on)))
+    before = desk_view.panel("graph").geometry().width()
+    desk_view.op({"op": "hide", "surface": "tools"}, animate=False)
+    assert not desk_view.panel("tools").isVisible() and seen == [("tools", False)]
+    assert desk_view.panel("graph").geometry().width() > before
+
+
+def test_float_tear_and_put_beside_are_drawn(desk_view):
+    desk_view.op({"op": "float", "surface": "console"}, animate=False)
+    p = desk_view.panel("console")
+    assert p.property("placement") == "floating" and p.grip.isVisibleTo(p)
+    desk_view.op({"op": "tear", "section": "b"}, animate=False)
+    assert "b~" in desk_view.panels and desk_view.panel("b~").isVisible()
+    desk_view.op({"op": "put", "section": "b", "surface": "console", "beside": True, "column": 1})
+    assert "b~" not in desk_view.desk.layouts()
+    assert len(desk_view.panel("console").columns) == 2
+
+
+def test_attention_and_tone_reach_the_panel(desk_view):
+    desk_view.op({"op": "guide_focus", "surfaces": ["console"], "active": ["work"]}, animate=False)
+    assert desk_view.panel("console").property("attention") == "high"
+    assert desk_view.panel("console").property("tone") == "light"
+    assert desk_view.panel("work").property("tone") == "medium"
+    assert desk_view.panel("tools").property("tone") == "dark"
+    assert isinstance(desk_view.panel("tools").graphicsEffect(), QtWidgets.QGraphicsOpacityEffect)
+    assert desk_view.panel("graph").graphicsEffect() is None  # plain: no effect over a view
+
+
+def test_text_size_follows_the_surface_and_the_zoom(desk_view, qtbot):
+    desk_view.op(desk_view.desk.font_step("console", 2))
+    assert "font-size: 16px" in desk_view.panel("console").styleSheet()
+    desk_view.zoom_by(0.5)
+    assert desk_view.desk.view["zoom"] == 0.5
+    qtbot.waitUntil(lambda: desk_view.text_zoom == 0.5, timeout=2000)
+    assert "font-size: 8px" in desk_view.panel("console").styleSheet()
+    controls = ZoomControls(desk_view)
+    qtbot.addWidget(controls)
+    assert controls.level.text() == "50%"
+    controls.fit_b.click()
+    assert desk_view.desk.view["zoom"] <= 1
+
+
+def test_ctrl_shift_wheel_zooms_from_inside_a_panel(desk_view):
+    label = desk_view.frames["console"].content
+    pos = QtCore.QPointF(5, 5)
+    event = QtGui.QWheelEvent(
+        pos, label.mapToGlobal(pos), QtCore.QPoint(), QtCore.QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+        Qt.ScrollPhase.NoScrollPhase, False,
+    )  # fmt: skip
+    QtWidgets.QApplication.sendEvent(label, event)
+    assert desk_view.desk.view["zoom"] < 1
+
+
+def test_grant_and_keep_grant_for_make_room(desk_view):
+    desk_view.op({"op": "float", "surface": "console"}, animate=False)
+    p: Panel = desk_view.panel("console")
+    hands = []
+    p.by_hand.connect(lambda: hands.append(1))
+    p.grant(QtCore.QRect(50, 60, 300, 200))
+    desk_view.op({"op": "raise", "surface": "work"}, animate=False)
+    assert p.geometry() == QtCore.QRect(50, 60, 300, 200)  # sync leaves a granted place alone
+    p.keep_grant()
+    assert p.granted is None and hands
+    r = desk_view.desk.rect("console")
+    assert r.x == pytest.approx((50 - 3) / 1000, abs=0.01)
+
+
+def test_options_menu_has_text_size_attention_and_extras(desk_view):
+    desk_view.extras["a"] = lambda m: m.addAction("Something of a's own")
+    m = desk_view.build_options("tools")
+    texts = [a.text() for a in m.actions()]
+    assert "Something of a's own" in texts and "Fold every section" in texts
+    assert m.findChild(QtWidgets.QPushButton, "mpanel-attention-high") is not None
+    desk_view.look_menus(m)
+    assert any(a.text() == "Tone" for a in m.actions())
+
+
+def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
+    desk_view.hold("console", True)
+    assert not desk_view.panel("console").isVisible()
+    assert desk_view.desk.surface("console").shown
+    desk_view.hold("console", False)
+    assert desk_view.panel("console").isVisible()
+
+
+def test_a_surface_added_later_and_its_dock_like_handle(desk_view, qtbot):
+    desk_view.add("chat", "Chat", QtWidgets.QLabel("chat"), area="bottom", shown=False)
+    h = desk_view.handle("chat")
+    assert h is desk_view.handle("chat") and h.isHidden()
+    seen = []
+    h.visibilityChanged.connect(seen.append)
+    h.show()
+    assert not h.isHidden() and h.isVisible() and seen == [True]
+    h.setWindowTitle("Talk")
+    assert h.windowTitle() == "Talk" and desk_view.panel("chat").title.text() == "Talk"
+    assert not h.isFloating() and h.widget().text() == "chat"
+    h.close()
+    assert h.isHidden() and seen == [True, False]
+
+
+def test_a_kept_layout_comes_back(desk_view):
+    desk_view.op({"op": "float", "surface": "console"}, animate=False)
+    desk_view.op({"op": "zoom", "value": 0.5}, animate=False)
+    kept = desk_view.desk.to_json()
+    desk_view.op({"op": "standard"}, animate=False)
+    assert desk_view.restore(kept)
+    assert desk_view.desk.surface("console").placement == "floating"
+    assert desk_view.text_zoom == 0.5
+    assert not desk_view.restore({"surfaces": []})

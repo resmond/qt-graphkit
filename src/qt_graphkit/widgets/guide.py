@@ -47,6 +47,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.marks import MarkLayer
+from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
@@ -1298,6 +1299,11 @@ class GuideDisplay(QtCore.QObject):
             panels = [p.geometry() for p in window.findChildren(FloatingCard) if self._drawn(p)]
             docks = window.findChildren(QtWidgets.QDockWidget)
             docks = [d.geometry() for d in docks if d.isVisible()]
+            docks += [  # MPanels (D69): in the window's coordinates
+                QtCore.QRect(p.mapTo(window, QtCore.QPoint(0, 0)), p.size())
+                for p in window.findChildren(Panel)
+                if p.isVisible()
+            ]
             if self._stand([(beside, [*firm, *panels, *docks, *words])], room, rect, marker):
                 return
             at = self._by_place(room.intersected(page), target, firm, words)

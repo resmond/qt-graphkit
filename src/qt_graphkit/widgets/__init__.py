@@ -22,6 +22,7 @@ from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
 from qt_graphkit.widgets.guide import GuideDisplay
+from qt_graphkit.widgets.mpanels import MPanels, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
@@ -57,6 +58,8 @@ __all__ = [
     "EvidenceWindow",
     "Crumbs",
     "MakeRoom",
+    "MPanels",
+    "ZoomControls",
     "MWidgetBar",
     "MWidgetCard",
     "MWidgetMenuBar",

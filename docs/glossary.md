@@ -151,6 +151,13 @@ When a new term is agreed, add it here.
 | **in-presentation layer** | One person's own changes to an MWidget's layout, made while using it, over the presentation rules (which are over the code). | personal layer, own layout | D63 |
 | **publish** (to the defaults) | Make a person's in-presentation layer the presentation rules for everyone, with publishing authority. | promote (that is code moving from a draft, ADR 0008) | D63 |
 | **publishing authority** | Who may publish: held by a person in a local roles file. | publisher switch | D63 |
+| **MPanels** (provisional) | MWidgets placed on a desk: the window's panels as surfaces that dock, float or shrink, with sections that fold, tear out and travel between panels. Every change is one op, the same for the person's hands, a guide and a script. | floaties (the draft's word), docks (Qt's, now gone from the app) | D69 |
+| **surface** (provisional) | One panel on the desk: a bar and columns of sections. Registered by the host (its area, its standard shape) or made when a section is torn out. | dock, window | D69 |
+| **section** (provisional) | One part of a surface's content that can fold, be torn out into a surface of its own, be put beside or below another, and go back home. | pane (in this sense), tab | D69 |
+| **placement** (provisional) | Where a surface stands: **docked** (in its area: left, centre, right or bottom, sharing it), **floating** (over the others, where it was put) or **shrunk** (floating, smaller, at its anchor corner). A setting beside a card's states, not one of them. | state (that is an MWidget's label/peek/open/expanded), mode | D69 |
+| **attention** (provisional) | How much a surface asks to be looked at now: low, medium or high, in three layers: the person's choice over a guide's step over the rule (mostly covered by the front floating surface: low). | focus (that is D43's and the guide's) | D69 |
+| **tone** (provisional) | The scheme a surface takes from its attention: low dark, medium medium, high light (tone *attention*); tone *one* keeps every surface in the desk's scheme. A low surface also fades. | theme (the app's light or dark setting, which picks the desk's scheme) | D69 |
+| **desk view** (provisional) | The desk's zoom (20% to 200%) and pan: zoom out to see and move panels beyond the window, zoom back in; at anything but 100% the home area (the window) is drawn as an outline. Kept with the layout; the standard layout resets it. | canvas zoom (the graph view's own zoom is apart) | D69 |
 
 ## Composite rules
 
