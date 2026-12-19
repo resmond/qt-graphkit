@@ -896,6 +896,10 @@ dependencies = [
 neo4j = [
     { name = "graphkit-core", extra = ["neo4j"] },
 ]
+planes = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 plots = [
     { name = "pyqtgraph" },
 ]
@@ -903,6 +907,8 @@ plots = [
 [package.dev-dependencies]
 dev = [
     { name = "import-linter" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pre-commit" },
     { name = "pyside6-essentials" },
     { name = "pytest" },
@@ -915,15 +921,17 @@ requires-dist = [
     { name = "graphkit-core", editable = "../graphkit-core" },
     { name = "graphkit-core", extras = ["neo4j"], marker = "extra == 'neo4j'", editable = "../graphkit-core" },
     { name = "nodegraphqt", specifier = "==0.6.44" },
+    { name = "numpy", marker = "extra == 'planes'", specifier = ">=1.26" },
     { name = "pyqtgraph", marker = "extra == 'plots'", specifier = ">=0.14" },
     { name = "qtpy", specifier = ">=2.4.3" },
     { name = "setuptools" },
 ]
-provides-extras = ["neo4j", "plots"]
+provides-extras = ["neo4j", "plots", "planes"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "import-linter", specifier = ">=2.1" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "pre-commit", specifier = ">=4" },
     { name = "pyside6-essentials", specifier = "==6.11.3" },
     { name = "pytest", specifier = ">=8" },

@@ -11,9 +11,11 @@ line, and where one is) and ``PresenterWindow`` (for the second screen) are prop
 ``AuthoringView`` authors a query on the schema with cards, snuggles and phantoms, with its
 ``Overview`` (mini-map) and ``FocusSteps`` (D67). ``UnfoldingBody`` and ``CursorBody`` draw an
 MWidget card the unfolding way; ``NoteCard`` takes quick notes (with ``Bubbles`` and an
-``OfferToast``) and grows into ``SuperPanels``, super-notes' statement (D68)."""
+``OfferToast``) and grows into ``SuperPanels``, super-notes' statement (D68).
+``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional)."""
 
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.arrangement import ArrangedView
 from qt_graphkit.widgets.authoring import AuthoringView, FocusSteps, Overview
 from qt_graphkit.widgets.backstage import BackstageWindow
 from qt_graphkit.widgets.capture import CaptureBar
@@ -35,6 +37,7 @@ from qt_graphkit.widgets.supernotes import SuperPanels
 from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
 
 __all__ = [
+    "ArrangedView",
     "AuthoringView",
     "CursorBody",
     "UnfoldingBody",

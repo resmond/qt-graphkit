@@ -659,6 +659,49 @@ class GraphWidget(QtWidgets.QWidget):
         )
         self.sync.layout(glide=True)
 
+    # ---- arranged by a host (D70): places, own lines, and this view drawn on a plane -------
+    def centres(self) -> dict[str, tuple[float, float]]:
+        """Each shown node's centre, in scene units (y down): where a person left it."""
+        return self.sync.centres()
+
+    def node_sizes(self) -> dict[str, tuple[float, float]]:
+        """Each shown node's drawn width and height, in scene units."""
+        return self.sync.node_sizes()
+
+    def place_centres(self, centres: Mapping[str, tuple[float, float]] | None) -> None:
+        """Every node at its given centre from now on, while no perspective is in use (an
+        arrangement's places); None: back to the layered layout."""
+        self.sync.place_centres(centres)
+
+    def fade_edges(self, keep: Iterable[str] | None) -> None:
+        """The edges outside ``keep`` fade (a node's own lines stay); None: all plain."""
+        self.sync.fade_edges(keep)
+
+    def picture(self, rect: QtCore.QRectF, scale: float = 2.0):
+        """The scene inside ``rect`` as a picture (a ``QImage``), for a plane in space."""
+        return self.sync.picture(rect, scale)
+
+    def node_at(self, at: QtCore.QPointF) -> str | None:
+        """The node under a scene point, if any."""
+        return self.sync.node_at(at)
+
+    def send_mouse(self, kind: str, at: QtCore.QPointF, event) -> None:
+        """Deliver a mouse event (``press``, ``move``, ``release``) at a scene point, as if it
+        came from this view's own screen: the view works the same on a plane."""
+        self.sync.send_mouse(kind, at, event)
+
+    def send_key(self, event) -> None:
+        """Deliver a key event to the view's scene (typing into a node on a plane)."""
+        self.sync.send_key(event)
+
+    def activate(self) -> None:
+        """The view's scene takes key focus, as if its window were active."""
+        self.sync.activate()
+
+    def on_scene_changed(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """``callback()`` whenever anything drawn changes (a plane's picture is then stale)."""
+        return self.sync.on_scene_changed(callback)
+
     def set_camera(self, camera: Camera) -> bool:
         """Turn the view to ``camera`` (arranged perspectives only; False otherwise)."""
         self._need_stage()

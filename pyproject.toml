@@ -22,6 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 neo4j = ["graphkit-core[neo4j]"]
 plots = ["pyqtgraph>=0.14"]
+# Planes in space (D70): the stack arrangement's painter. Without it, flat and melded views only.
+planes = ["numpy>=1.26"]
 
 [dependency-groups]
 dev = [
@@ -32,6 +34,7 @@ dev = [
     "ruff>=0.11",
     "import-linter>=2.1",
     "pre-commit>=4",
+    "numpy>=1.26",  # the planes' painter (D70), so its tests run
 ]
 
 [tool.uv.sources]
@@ -72,7 +75,12 @@ name = "Qt only through qt_graphkit._qt"
 type = "forbidden"
 # Direct imports only: the allowed route is <module> -> qt_graphkit._qt -> qtpy.
 allow_indirect_imports = true
-source_modules = ["qt_graphkit.view", "qt_graphkit.api", "qt_graphkit.widgets"]
+source_modules = [
+    "qt_graphkit.view",
+    "qt_graphkit.api",
+    "qt_graphkit.widgets",
+    "qt_graphkit.planes",
+]
 forbidden_modules = ["qtpy", "Qt", "PySide6", "PyQt5", "PyQt6"]
 
 [[tool.importlinter.contracts]]
@@ -83,3 +91,17 @@ type = "forbidden"
 allow_indirect_imports = true
 source_modules = ["qt_graphkit.api", "qt_graphkit.widgets"]
 forbidden_modules = ["NodeGraphQt"]
+
+[[tool.importlinter.contracts]]
+name = "Planes in space (D70) behind one door: nothing imports them by name, and they import no widget"
+type = "forbidden"
+# widgets.arrangement reaches qt_graphkit.planes through importlib only (load_planes), so with
+# OpenGL missing or switched off everything else works, and deleting planes/ touches nothing.
+source_modules = ["qt_graphkit.view", "qt_graphkit.api", "qt_graphkit.widgets"]
+forbidden_modules = ["qt_graphkit.planes", "qt_graphkit._qt_gl"]
+
+[[tool.importlinter.contracts]]
+name = "The planes know the core and our Qt import points, not the widgets or the API"
+type = "forbidden"
+source_modules = ["qt_graphkit.planes"]
+forbidden_modules = ["qt_graphkit.widgets", "qt_graphkit.api", "qt_graphkit.view", "NodeGraphQt"]
