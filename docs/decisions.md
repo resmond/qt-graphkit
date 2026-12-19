@@ -2168,6 +2168,8 @@ exported once); a Coin painter inside FreeCAD; a 2.5D painter (planes by Qt's pr
 right-click menus and hover on a plane; thousands of nodes; the camera kept inside a room; the drafts' temporary
 words "revelation" and "3dsp".
 
+**Accepted by the owner (2026-12-19), after trying it:** the planar view and the pivot into and out of it are a keeper: dragging is kept across the arrangements (some tweaking may remain), and going into and out of the stack shows how things do and don't line up, and where new ideas could be tried. The focus room's planes meeting at a corner (one plane per kind of node) did not make this cut; it may be tried again someday, and stays a draft.
+
 **Open, for the owner:** the word "arrangement" clashes with D25's; "layer" here is a layer of the layer stack
 (presentation, query, schema...), near D34's software layer; whether the stack or a flat view opens first (the
 stack does, as in the drafts).
