@@ -183,10 +183,14 @@ class MWidgets(QtCore.QObject):
 
     def card(self, mwidget: str, card: QtCore.QObject) -> QtCore.QObject:
         """Let ``card`` (an ``MWidgetCard``) be ``mwidget``'s: its pin is kept as its state
-        (open or label), and it is expanded while its editor is open."""
+        (open or label), and it is expanded while its editor is open. A body with ``unfold``
+        unfolds by the spec from now on (the talk panel, D68)."""
         if self.specs[mwidget].shape != "card":
             raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a card")
         self.cards[mwidget] = card
+        unfold = getattr(getattr(card, "panel", None), "unfold", None)
+        if unfold is not None:  # a body that unfolds by its spec (the talk panel, D68)
+            unfold(self.store, self.specs[mwidget])
         card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
         return card
 
