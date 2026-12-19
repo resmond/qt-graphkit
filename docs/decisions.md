@@ -2068,7 +2068,7 @@ one that sets the same channel.
 
 **Context.** D65's Fail fast proposes a change to the code as a unified diff in a plain pane. The owner wants the
 code-change window in scope with more to it: actual code shown well, and animation and visualisation as tools
-(the design capture in `~/src/drafts/revelation-renderer/journal.md`, posts 0-5). The owner's name for it is the
+(the design capture, kept outside the repositories: its journal, posts 0-5). The owner's name for it is the
 "Revelation-enhanced structured information Renderer", the **Revelation-renderer** for short; on 2026-12-17 they
 asked for a first slice folded into the composite-rules branch before the merge.
 
@@ -2118,7 +2118,7 @@ spans; character-level fades and moves; other languages; the VS Code side; the m
 **Context.** D62 promoted the authoring-meld draft's layout and framing and left its cards, tabs and phantoms for
 later. On 2026-12-18 the owner asked to promote the rest of the graph before moving on ("option 1"), with four
 defaults of their own (a-d below) and each alternative kept as a per-person preference; the unfolding ladder is a
-separate draft. The plan is `~/src/drafts/authoring-meld/PROMOTION.md`; the draft stays as history and the
+separate draft. The plan is the authoring-meld draft's promotion plan, kept outside the repositories; the draft stays as history and the
 behaviour reference.
 
 **Decision.**
@@ -2262,9 +2262,10 @@ page inside the window, the launch row, "send the others to the corners" from it
 panel is unchanged; the 320 ms glide of a card unfolding from its chip; quick notes in the authoring window (they
 are the main window's for now).
 
-**Open, for the owner:** who gives way when Speak & Listen and the Overview overlap at 1.5×; keep or drop "stays
-put"; the pace's default (600) against D67's times; whether the main graph view should play moves too; whether
-Speak & Listen should unfold the same way.
+**Settled by the owner (2026-12-19):** when Speak & Listen and the Overview overlap at 1.5×, the panel desk decides
+(D69's attention rule: the covered card goes low and comes back on hover; no rule of its own); "stays put" is kept;
+the pace's default stays 600 ms; the main graph view does not play moves yet (looked at again with the scriptlets
+that exercise the panels); Speak & Listen unfolds the same way as the other cards (to build).
 
 **Gates.** a) every nugget of the draft's card is in production or listed above; b) the list above; c) the rules
 are graphkit-core's with tests (`test_notes.py`, `test_unfolding.py`, `test_authoring.py`), the widgets are
