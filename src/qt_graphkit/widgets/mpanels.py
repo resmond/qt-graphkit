@@ -1,0 +1,1170 @@
+"""MPanels in Qt (D69): the thin host of ``graphkit_core.mwidget.desk``.
+
+``MPanels`` is the desk: it is given a ``Desk`` (the rules, no Qt) and a widget for each section,
+draws each surface as a panel, and turns the person's drags and clicks into the desk's ops (an
+agent's ops come in by the same door, ``op``). It knows nothing of any app.
+
+- a panel's bar: drag to move (a docked one comes loose), ◱ shrink / ◳ grow, ⇱ float / ⇲ dock,
+  × hide, ⋯ its options (text size, attention, its sections' own options), right-click for more
+- a section's header (when a panel holds more than its own one section): ▾ fold / ▸ unfold,
+  ⇗ tear out, ⌂ back home, drag it onto any panel (beside, near a column's side; else into it)
+- the grip in a floating panel's corner resizes it; the gaps between docked areas move them
+- the desk zooms and pans: Ctrl+wheel on the empty desk zooms at the pointer, Ctrl+Shift+wheel
+  zooms from anywhere (Ctrl+wheel alone stays with the widget under it, e.g. the graph's own
+  zoom), the wheel or a drag on the empty desk pans, a double-click there fits everything; text
+  follows a moment after the wheel stops. Not at 100%, the home area is drawn as an outline.
+
+Looks (colours, radius, spacing, shadows, attention, tones) all come from
+``graphkit_core.mwidget.design``; this module only applies them. A floating panel also takes
+part in ``MakeRoom`` (D43) as a card does (``grant``, ``keep_grant``, ``by_hand``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from graphkit_core.mwidget import design as D
+from graphkit_core.mwidget.desk import ATTENTION, LOOK, ZOOM_STEP, Desk, LayoutError, Rect
+
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.accordion import FOLDED, OPEN
+
+MIME = "application/x-mpanel-section"
+GAP = 3  # px between docked panels: also where an area's edge is dragged
+
+
+def _tool(text: str, tip: str, fn, name: str = "mpanel-button") -> QtWidgets.QToolButton:
+    b = QtWidgets.QToolButton()
+    b.setObjectName(name)
+    b.setText(text)
+    b.setToolTip(tip)
+    b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    b.clicked.connect(lambda _=False: fn())
+    return b
+
+
+class _Header(QtWidgets.QWidget):
+    def __init__(self, frame: SectionFrame) -> None:
+        super().__init__()
+        self.frame = frame
+        self.setObjectName("mpanel-header")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.press: QtCore.QPoint | None = None
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = e.position().toPoint()
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is None or (e.position().toPoint() - self.press).manhattanLength() < 8:
+            return
+        self.press = None
+        drag = QtGui.QDrag(self)
+        data = QtCore.QMimeData()
+        data.setData(MIME, self.frame.id.encode())
+        drag.setMimeData(data)
+        drag.setPixmap(self.grab())
+        drag.exec(Qt.DropAction.MoveAction)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = None
+
+    def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.frame.desk_view.toggle_fold(self.frame.id)
+
+    def contextMenuEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.frame.desk_view.section_menu(self.frame.id, e.globalPos())
+
+
+class SectionFrame(QtWidgets.QFrame):
+    """One section: its header (fold, tear out, home) over its content."""
+
+    def __init__(self, dv: MPanels, id: str, content: QtWidgets.QWidget) -> None:
+        super().__init__()
+        self.desk_view, self.id, self.content = dv, id, content
+        self.setObjectName("mpanel-section")
+        v = QtWidgets.QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(3)
+        self.header = _Header(self)
+        h = QtWidgets.QHBoxLayout(self.header)
+        h.setContentsMargins(4, 1, 2, 1)
+        self.arrow = _tool(
+            OPEN, "Fold or unfold it (or double-click the header)", lambda: dv.toggle_fold(id)
+        )
+        self.title = QtWidgets.QLabel()
+        self.title.setObjectName("mpanel-section-title")
+        self.context = QtWidgets.QLabel()
+        self.context.setObjectName("mpanel-context")
+        self.home_b = _tool("⌂", "Back home", lambda: dv.op({"op": "home", "section": id}))
+        self.tear_b = _tool(
+            "⇗", "Tear it out into a panel of its own", lambda: dv.op({"op": "tear", "section": id})
+        )
+        for w in (self.arrow, self.title, self.context):
+            h.addWidget(w)
+        h.addStretch()
+        h.addWidget(self.home_b)
+        h.addWidget(self.tear_b)
+        v.addWidget(self.header)
+        v.addWidget(content, 1)
+
+    def refresh(self, show_header: bool) -> None:
+        desk = self.desk_view.desk
+        sec = desk.sections[self.id]
+        is_open = sec.fold == "open"
+        self.header.setVisible(show_header)
+        self.content.setVisible(is_open or not show_header)
+        self.arrow.setText(OPEN if is_open else FOLDED)
+        self.title.setText(sec.title)
+        away = desk.away(self.id)
+        ctx = self.desk_view.context_text(sec.context) if sec.context else ""
+        self.context.setText(f"· {ctx}" if ctx and away else "")
+        self.home_b.setVisible(away)
+        here = desk.where(self.id)[0]
+        self.tear_b.setVisible(not (here.made and len(here.sections()) == 1))
+
+
+class _Bar(QtWidgets.QWidget):
+    """A panel's title bar: drag to move, double-click to shrink or grow."""
+
+    def __init__(self, panel: Panel) -> None:
+        super().__init__()
+        self.panel = panel
+        self.setObjectName("mpanel-bar")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.press: QtCore.QPoint | None = None
+        self.start = QtCore.QPoint()
+        self.loose = False
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        self.panel.desk_view.op({"op": "raise", "surface": self.panel.id}, quiet=True)
+        self.press = e.globalPosition().toPoint()
+        self.start = self.panel.pos()
+        self.loose = False
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is None:
+            return
+        d = e.globalPosition().toPoint() - self.press
+        if not self.loose and d.manhattanLength() < 6:
+            return
+        dv = self.panel.desk_view
+        if not self.loose:
+            self.loose = True
+            if dv.desk.surface(self.panel.id).placement == "docked":
+                dv.op({"op": "float", "surface": self.panel.id}, animate=False)
+                self.start = self.panel.pos()
+            self.panel.raise_()
+        self.panel.move(self.start + d)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is not None and self.loose:
+            self.panel.desk_view.moved(self.panel)
+        self.press = None
+
+    def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.panel.toggle_size()
+
+    def contextMenuEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.panel.desk_view.surface_menu(self.panel.id, e.globalPos())
+
+
+class _Grip(QtWidgets.QLabel):
+    def __init__(self, panel: Panel) -> None:
+        super().__init__("◢", panel)
+        self.panel = panel
+        self.setObjectName("mpanel-grip")
+        self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self.press: QtCore.QPoint | None = None
+        self.size0 = QtCore.QSize()
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = e.globalPosition().toPoint()
+        self.size0 = self.panel.size()
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is not None:
+            d = e.globalPosition().toPoint() - self.press
+            z = self.panel.desk_view.desk.view["zoom"]
+            self.panel.resize(
+                max(round(160 * z), self.size0.width() + d.x()),
+                max(round(80 * z), self.size0.height() + d.y()),
+            )
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is not None:
+            self.panel.desk_view.sized(self.panel)
+        self.press = None
+
+
+class _Column(QtWidgets.QScrollArea):
+    """Scrolls up and down only: its sections take the column's width, never push past it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("mpanel-column")
+        self.setWidgetResizable(True)
+        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def resizeEvent(self, e) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(e)
+        if self.widget():
+            self.widget().setFixedWidth(self.viewport().width())
+
+
+class Panel(QtWidgets.QFrame):
+    """One surface drawn: bar, columns of sections, grip; its look in its own tone."""
+
+    by_hand = Signal()  # the person moved or resized it, and let go (MakeRoom)
+
+    def __init__(self, dv: MPanels, id: str) -> None:
+        super().__init__(dv)
+        self.desk_view, self.id = dv, id
+        self.setObjectName("mpanel")
+        self.setAcceptDrops(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        v = QtWidgets.QVBoxLayout(self)
+        v.setContentsMargins(1, 1, 1, 1)
+        v.setSpacing(0)
+        self.bar = _Bar(self)
+        h = self.bar_row = QtWidgets.QHBoxLayout(self.bar)
+        h.setContentsMargins(0, 2, 4, 2)
+        h.setSpacing(4)
+        self.strip = QtWidgets.QFrame()  # the family accent, at the bar's left
+        self.strip.setObjectName("mpanel-strip")
+        self.strip.setFixedWidth(4)
+        h.addWidget(self.strip)
+        h.addSpacing(4)
+        self.title = QtWidgets.QLabel()
+        self.title.setObjectName("mpanel-title")
+        h.addWidget(self.title)
+        self.controls: QtWidgets.QWidget | None = None
+        h.addStretch(1)
+        self.more_b = _tool(
+            "⋯",
+            "Options for this panel: text size, attention and its own",
+            self._more,
+            "mpanel-more",
+        )
+        self.size_b = _tool("◱", "", self.toggle_size)
+        self.dock_b = _tool("⇱", "", self._dock)
+        self.hide_b = _tool(
+            "×",
+            "Hide it (the View menu brings it back)",
+            lambda: dv.op({"op": "hide", "surface": id}),
+        )
+        for b in (self.more_b, self.size_b, self.dock_b, self.hide_b):
+            h.addWidget(b)
+        v.addWidget(self.bar)
+        self.body = QtWidgets.QWidget()
+        self.body.setObjectName("mpanel-inner")
+        self.cols = QtWidgets.QHBoxLayout(self.body)
+        v.addWidget(self.body, 1)
+        self.grip = _Grip(self)
+        self.mark = QtWidgets.QFrame(self)
+        self.mark.setObjectName("mpanel-drop")
+        self.mark.hide()
+        self.shape: list[list[str]] | None = None
+        self.columns: list[_Column] = []
+        self.target = None
+        self.granted: QtCore.QRect | None = None  # MakeRoom's place for it, while it has one
+        self._fx = None
+
+    # ---- drawing -------------------------------------------------------------------------------
+    def set_controls(self, controls: QtWidgets.QWidget | None, show_title: bool = True) -> None:
+        """A panel's own controls in its title row (one row instead of two)."""
+        if self.controls is not None and self.controls is not controls:
+            self.bar_row.removeWidget(self.controls)
+            self.controls.setParent(None)
+        self.controls = controls
+        if controls is not None:
+            self.bar_row.insertWidget(self.bar_row.indexOf(self.title) + 1, controls, 1)
+            controls.show()
+        self.title.setVisible(show_title)
+
+    def rebuild(self) -> None:
+        dv = self.desk_view
+        desk = dv.desk
+        s = desk.surface(self.id)
+        frames = dv.frames
+        shape = [list(c) for c in s.columns]
+        if shape != self.shape:
+            for col in self.columns:
+                inner = col.widget()
+                for fr in inner.findChildren(
+                    SectionFrame, options=Qt.FindChildOption.FindDirectChildrenOnly
+                ):
+                    fr.setParent(dv)
+                    fr.hide()
+                self.cols.removeWidget(col)
+                col.deleteLater()
+            self.columns = []
+            for col in shape:
+                sa = _Column()
+                w = QtWidgets.QWidget()
+                w.setObjectName("mpanel-inner")
+                lay = QtWidgets.QVBoxLayout(w)
+                lay.setContentsMargins(0, 0, 0, 0)
+                lay.setSpacing(5)
+                for sec in col:
+                    fr = frames[sec]
+                    fr.setParent(w)
+                    lay.addWidget(fr)
+                    fr.show()
+                sa.setWidget(w)
+                self.cols.addWidget(sa, 1)
+                self.columns.append(sa)
+            self.shape = shape
+        single = len(s.sections()) == 1 and not s.made
+        for col, ids in zip(self.columns, shape, strict=False):
+            lay = col.widget().layout()
+            any_open = False
+            for sec in ids:
+                fr = frames[sec]
+                fr.refresh(show_header=not single)
+                is_open = desk.sections[sec].fold == "open" or single
+                lay.setStretchFactor(fr, desk.sections[sec].weight if is_open else 0)
+                any_open |= is_open
+            if lay.count() and isinstance(lay.itemAt(lay.count() - 1), QtWidgets.QSpacerItem):
+                lay.takeAt(lay.count() - 1)
+            if not any_open:
+                lay.addStretch(1)
+        self._style(s)
+        title = dv.titles.get(self.id, s.title)
+        if s.made and len(s.sections()) == 1:
+            sec = desk.sections[s.sections()[0]]
+            ctx = dv.context_text(sec.context) if sec.context else ""
+            title = sec.title + (f" · {ctx}" if ctx else "")
+        elif s.made:
+            title = " + ".join(desk.sections[x].title for x in s.sections())
+        self.title.setText(title)
+        shrunk = s.placement == "shrunk"
+        self.size_b.setText("◳" if shrunk else "◱")
+        self.size_b.setToolTip("Grow it" if shrunk else "Shrink it")
+        self.dock_b.setVisible(not s.made)
+        docked = s.placement == "docked"
+        self.dock_b.setText("⇱" if docked else "⇲")
+        self.dock_b.setToolTip("Float it" if docked else "Dock it again")
+        self.grip.setVisible(not docked)
+        self.hide_b.setVisible(id_closable(dv, self.id))
+
+    def _style(self, s) -> None:
+        dv = self.desk_view
+        desk = dv.desk
+        look = desk.look
+        att = desk.attention(self.id, dv.hovered)
+        scheme = D.tone(look, att)
+        tone_moved = self.property("tone") != scheme
+        self.setProperty("tone", scheme)
+        px = max(6, round(dv.base_px * desk.font(self.id) * dv.text_zoom))
+        fam = D.family(s.family)
+        plain = self.id in dv.plain
+        key = (px, scheme, look["density"], fam, plain)
+        if self.property("sheetkey") != repr(key):
+            # a style sheet, not setFont: an app style sheet would put the old font back on
+            # every polish; the nearer sheet also beats the app's, so it carries the type scale
+            self.setProperty("sheetkey", repr(key))
+            sheet = D.chrome_qss(scheme, look["density"], px)
+            if not plain:
+                sheet += D.content_qss(scheme, look["density"], px)
+                sheet += f"QFrame#mpanel QWidget {{ font-size: {px}px; }}"
+            else:
+                sheet += (
+                    f"QFrame#mpanel QLabel#mpanel-title {{ font-size: {D.px(px, 'title')}px; }}"
+                )
+            sheet += (
+                f"QFrame#mpanel QLabel#mpanel-title {{ font-size: {D.px(px, 'title')}px; }}"
+                f"QFrame#mpanel-strip {{ background: {fam or 'transparent'}; border: none;"
+                f" border-top-left-radius: {D.RADIUS}px; }}"
+            )
+            self.setStyleSheet(sheet)
+        d = look["density"]
+        self.cols.setContentsMargins(D.space(1, d), D.space(0, d), D.space(1, d), D.space(1, d))
+        self.cols.setSpacing(D.space(1, d))
+        changed = self.property("placement") != s.placement or self.property("attention") != att
+        self.setProperty("placement", s.placement)
+        self.setProperty("attention", att)
+        if changed:
+            for w in (self, self.bar, self.title):
+                w.style().unpolish(w)
+                w.style().polish(w)
+        self._effect(s.placement, att, scheme)
+        if tone_moved:
+            dv.tone_changed.emit(self.id)
+
+    def _effect(self, placement: str, att: str, scheme: str) -> None:
+        """One graphics effect per widget: low fades the panel; a floating or shrunk one at
+        medium or high casts a shadow (stronger at high); a docked one sits flat. A plain panel
+        (one with a view of its own, such as the graph) takes no effect."""
+        dv = self.desk_view
+        if self.id in dv.plain:
+            want = None
+        elif att == "low":
+            want = ("fade", D.opacity(dv.desk.look, att))
+        elif placement != "docked" and D.ATTENTION_LOOK[att].elevation:
+            want = ("shadow", D.ATTENTION_LOOK[att].elevation, scheme)
+        else:
+            want = None
+        if self._fx == want:
+            return
+        self._fx = want
+        if want is None:
+            self.setGraphicsEffect(None)
+        elif want[0] == "fade":
+            fx = QtWidgets.QGraphicsOpacityEffect(self)
+            fx.setOpacity(want[1])
+            self.setGraphicsEffect(fx)
+        else:
+            blur, dy, alpha = D.shadow(want[1], want[2])
+            fx = QtWidgets.QGraphicsDropShadowEffect(self)
+            fx.setBlurRadius(blur)
+            fx.setOffset(0, dy)
+            fx.setColor(QtGui.QColor(0, 0, 0, alpha))
+            self.setGraphicsEffect(fx)
+
+    def resizeEvent(self, e) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(e)
+        self.grip.adjustSize()
+        self.grip.move(self.width() - self.grip.width() - 3, self.height() - self.grip.height() - 1)
+        self.grip.raise_()
+
+    def enterEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.desk_view.hover(self.id)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.desk_view.hover("", leaving=self.id)
+        super().leaveEvent(e)
+
+    def toggle_size(self) -> None:
+        s = self.desk_view.desk.surface(self.id)
+        op = "grow" if s.placement == "shrunk" else "shrink"
+        self.desk_view.op({"op": op, "surface": self.id})
+
+    def _dock(self) -> None:
+        s = self.desk_view.desk.surface(self.id)
+        op = "float" if s.placement == "docked" else "dock"
+        self.desk_view.op({"op": op, "surface": self.id})
+
+    def _more(self) -> None:
+        self.desk_view.options_menu(
+            self.id, self.more_b.mapToGlobal(QtCore.QPoint(0, self.more_b.height()))
+        )
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.desk_view.op({"op": "raise", "surface": self.id}, quiet=True)
+        super().mousePressEvent(e)
+
+    # ---- MakeRoom (D43): a floating panel is placed as a card is --------------------------------
+    def grant(self, rect: QtCore.QRect | None) -> None:
+        """MakeRoom's place for it (in its parent's coordinates), or None: its own again."""
+        self.granted = rect
+        if rect is None:
+            self.setGeometry(self.desk_view.px(self.desk_view.desk.rect(self.id)))
+        else:
+            self.setGeometry(rect)
+
+    def keep_grant(self) -> None:
+        """The person keeps it where MakeRoom put it: that becomes its own place."""
+        if self.granted is not None:
+            self.granted = None
+            self.desk_view.moved(self)
+            self.desk_view.sized(self)
+
+    # ---- dropping a section here -----------------------------------------------------------------
+    def _where(self, pos: QtCore.QPoint):
+        """(column, row, beside) for a drop at pos, and the rect to mark."""
+        if not self.columns:
+            return (0, None, True), self.body.geometry()
+        for c, col in enumerate(self.columns):
+            g = col.geometry().translated(self.body.pos())
+            if pos.x() > g.right() + 4 and c < len(self.columns) - 1:
+                continue
+            edge = max(24, g.width() // 6)
+            if pos.x() < g.left() + edge:
+                return (c, None, True), QtCore.QRect(g.left() - 5, g.top(), 8, g.height())
+            if pos.x() > g.right() - edge:
+                return (c + 1, None, True), QtCore.QRect(g.right() - 3, g.top(), 8, g.height())
+            lay = col.widget().layout()
+            frames = [lay.itemAt(k).widget() for k in range(lay.count())]
+            frames = [f for f in frames if isinstance(f, SectionFrame)]
+
+            def top(fr) -> int:
+                return fr.mapTo(self, QtCore.QPoint(0, 0)).y()
+
+            row = len(frames)
+            for k, fr in enumerate(frames):
+                if pos.y() < top(fr) + fr.height() // 2:
+                    row = k
+                    break
+            if row < len(frames):
+                y = top(frames[row])
+            else:
+                y = top(frames[-1]) + frames[-1].height() if frames else g.top()
+            y = min(max(y, g.top()), g.bottom())
+            return (c, row, False), QtCore.QRect(g.left(), y - 4, g.width(), 8)
+        return (len(self.columns), None, True), self.body.geometry()
+
+    def dragEnterEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if e.mimeData().hasFormat(MIME):
+            e.acceptProposedAction()
+
+    def dragMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if not e.mimeData().hasFormat(MIME):
+            return
+        self.target, rect = self._where(e.position().toPoint())
+        self.mark.setGeometry(rect)
+        self.mark.show()
+        self.mark.raise_()
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.mark.hide()
+
+    def dropEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.mark.hide()
+        sec = bytes(e.mimeData().data(MIME)).decode()
+        (col, row, beside), _ = self._where(e.position().toPoint())
+        e.acceptProposedAction()
+        op = {
+            "op": "put",
+            "section": sec,
+            "surface": self.id,
+            "column": col,
+            "row": row,
+            "beside": beside,
+        }
+        QtCore.QTimer.singleShot(0, lambda: self.desk_view.op(op))
+
+
+def id_closable(dv: MPanels, sid: str) -> bool:
+    return sid not in dv.fixed and not dv.desk.surface(sid).made
+
+
+class _AreaEdge(QtWidgets.QWidget):
+    """The gap between two docked areas: drag it to give one more room."""
+
+    def __init__(self, dv: MPanels, area: str) -> None:
+        super().__init__(dv)
+        self.dv, self.area = dv, area
+        across = area == "bottom"
+        self.setCursor(Qt.CursorShape.SizeVerCursor if across else Qt.CursorShape.SizeHorCursor)
+        self.press: QtCore.QPointF | None = None
+        self.size0 = 0.0
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = e.globalPosition()
+        self.size0 = self.dv.desk.sizes[self.area]
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is None:
+            return
+        d = e.globalPosition() - self.press
+        z = self.dv.desk.view["zoom"]
+        if self.area == "bottom":
+            share = -d.y() / max(1, self.dv.height()) / z
+        elif self.area == "left":
+            share = d.x() / max(1, self.dv.width()) / z
+        else:
+            share = -d.x() / max(1, self.dv.width()) / z
+        self.dv.op({"op": "area", "area": self.area, "size": self.size0 + share}, animate=False)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = None
+
+
+class MPanels(QtWidgets.QWidget):
+    """The desk: panels drawn from a ``Desk``. ``op`` is the one way in, for people, guides and
+    scripts alike.
+
+    ``contents``: a widget for each section; ``plain``: surfaces drawn without content styling
+    or graphics effects (a view with its own painting, such as the graph); ``fixed``: surfaces
+    without a hide button; ``extras``: a section's own options for the ⋯ menu (``fn(menu)``),
+    which travel with the section; ``context_text(name)``: what a section's data context shows
+    as, when it stands away from home."""
+
+    changed = Signal()  # after every op
+    look_changed = Signal()  # density, motion, scheme or tone changed
+    tone_changed = Signal(str)  # a panel took another scheme with its attention
+    shown_changed = Signal(str, bool)  # a surface was shown or hidden
+
+    def __init__(
+        self,
+        desk: Desk,
+        contents: dict[str, QtWidgets.QWidget],
+        *,
+        base_px: int = 13,
+        plain: tuple[str, ...] = (),
+        fixed: tuple[str, ...] = (),
+        extras: dict[str, Callable[[QtWidgets.QMenu], None]] | None = None,
+        context_text: Callable[[str], str] = lambda name: "",
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("mpanel-desk")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.desk = desk
+        self.base_px = base_px
+        self.plain, self.fixed = set(plain), set(fixed)
+        self.extras = dict(extras or {})
+        self.context_text = context_text
+        self.titles: dict[str, str] = {}
+        self.frames = {sid: SectionFrame(self, sid, w) for sid, w in contents.items()}
+        for fr in self.frames.values():
+            fr.setParent(self)
+            fr.hide()
+        self.panels: dict[str, Panel] = {}
+        self._controls: dict[str, tuple[QtWidgets.QWidget, bool]] = {}
+        self.edges = {a: _AreaEdge(self, a) for a in ("left", "right", "bottom")}
+        self.setAcceptDrops(True)
+        self.anims = QtCore.QParallelAnimationGroup(self)
+        self.hovered = ""  # the panel under the pointer: the attention rule spares it
+        self._look = dict(desk.look)
+        self._shown = {s.id: s.shown for s in desk.surfaces}
+        # geometry follows a zoom at once, text a moment later (one restyle when the wheel stops)
+        self.text_zoom = desk.view["zoom"]
+        self._text_timer = QtCore.QTimer(self)
+        self._text_timer.setSingleShot(True)
+        self._text_timer.setInterval(140)
+        self._text_timer.timeout.connect(self._catch_up_text)
+        self.pan_from: tuple[QtCore.QPointF, dict] | None = None
+        QtWidgets.QApplication.instance().installEventFilter(self)
+        self.sync(animate=False)
+
+    @property
+    def ms(self) -> int:  # reduced motion: no animation at all
+        return D.MOTION_MS[self.desk.look["motion"]]
+
+    # ---- the one way in --------------------------------------------------------------------------
+    def op(self, op: dict, animate: bool = True, quiet: bool = False, strict: bool = False) -> bool:
+        """Apply one op and draw it. A refused op shows why at the pointer and returns False
+        (``strict``: raises ``LayoutError``, for agents)."""
+        if quiet and op.get("op") == "raise":
+            s = self.desk.surface(op["surface"])
+            if s.placement == "docked" or self.desk.surfaces[-1] is s:
+                return True
+        try:
+            self.desk.apply(op)
+        except LayoutError as err:
+            if strict:
+                raise
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), str(err))
+            return False
+        if self.desk.look != self._look:
+            self._look = dict(self.desk.look)
+            self.look_changed.emit()
+        self.sync(animate)
+        if self.text_zoom != self.desk.view["zoom"]:
+            self._text_timer.start()
+        self.update()
+        shown = {s.id: s.shown for s in self.desk.surfaces}
+        for sid, on in shown.items():
+            if self._shown.get(sid) != on:
+                self.shown_changed.emit(sid, on)
+        self._shown = shown
+        self.changed.emit()
+        return True
+
+    def apply_strict(self, op: dict) -> None:
+        """For agents and scripts: one op, raising ``LayoutError`` when refused."""
+        self.op(op, strict=True)
+
+    def toggle_fold(self, sec: str) -> None:
+        f = self.desk.sections[sec].fold
+        self.op({"op": "unfold" if f == "folded" else "fold", "section": sec})
+
+    def set_title(self, surface: str, text: str) -> None:
+        self.titles[surface] = text
+        if surface in self.panels:
+            self.panels[surface].rebuild()
+
+    def set_controls(self, surface: str, controls: QtWidgets.QWidget, show_title: bool = True):
+        """A surface's own controls in its title row."""
+        self._controls[surface] = (controls, show_title)
+        if surface in self.panels:
+            self.panels[surface].set_controls(controls, show_title)
+
+    def panel(self, surface: str) -> Panel:
+        return self.panels[surface]
+
+    def panel_of(self, widget: QtWidgets.QWidget | None) -> str:
+        """The surface a widget stands in ("" for none)."""
+        while widget is not None:
+            if isinstance(widget, Panel) and widget.desk_view is self:
+                return widget.id
+            widget = widget.parentWidget()
+        return ""
+
+    def refresh(self) -> None:
+        for p in self.panels.values():
+            p.rebuild()
+
+    def hover(self, sid: str, leaving: str = "") -> None:
+        if leaving and self.hovered != leaving:
+            return
+        if self.hovered != sid:
+            self.hovered = sid
+            for p in self.panels.values():
+                p.rebuild()
+
+    # ---- drawing ---------------------------------------------------------------------------------
+    def px(self, r: Rect) -> QtCore.QRect:
+        r = self.desk.to_screen(r)
+        W, H = self.width(), self.height()  # noqa: N806
+        return QtCore.QRect(
+            round(r.x * W) + GAP,
+            round(r.y * H) + GAP,
+            max(40, round(r.w * W) - 2 * GAP),
+            max(30, round(r.h * H) - 2 * GAP),
+        )
+
+    def sync(self, animate: bool = True) -> None:
+        ids = [s.id for s in self.desk.surfaces]
+        for sid in list(self.panels):
+            if sid not in ids:
+                p = self.panels.pop(sid)
+                for fr in p.findChildren(SectionFrame):
+                    fr.setParent(self)
+                    fr.hide()
+                p.deleteLater()
+        for sid in ids:
+            if sid not in self.panels:
+                p = Panel(self, sid)
+                self.panels[sid] = p
+                if sid in self._controls:
+                    p.set_controls(*self._controls[sid])
+                p.setGeometry(self.px(self.desk.rect(sid)))
+        for sid in ids:
+            self.panels[sid].rebuild()
+        self.anims.stop()
+        self.anims = QtCore.QParallelAnimationGroup(self)
+        for sid in ids:
+            p, s = self.panels[sid], self.desk.surface(sid)
+            p.setVisible(s.shown)
+            if not s.shown or p.granted is not None:
+                continue
+            to = self.px(self.desk.rect(sid))
+            if animate and self.ms and self.isVisible() and p.geometry() != to:
+                a = QtCore.QPropertyAnimation(p, b"geometry")
+                a.setDuration(self.ms)
+                a.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+                a.setStartValue(p.geometry())
+                a.setEndValue(to)
+                self.anims.addAnimation(a)
+            else:
+                p.setGeometry(to)
+        self.anims.start()
+        # model order, then high attention in front of everything (the model is not changed)
+        high = [sid for sid in ids if self.desk.attention(sid, self.hovered) == "high"]
+        for sid in [x for x in ids if x not in high] + high:
+            self.panels[sid].raise_()
+        self._place_edges()
+
+    def _place_edges(self) -> None:
+        docked = self.desk.docked()
+        areas = {self.desk.surface(s).area for s in docked}
+        for area, edge in self.edges.items():
+            on = area in areas and "centre" in areas or area in areas and area == "bottom"
+            edge.setVisible(on)
+            if not on:
+                continue
+            box = [self.desk.rect(s) for s in docked if self.desk.surface(s).area == area]
+            x0 = min(r.x for r in box)
+            y0 = min(r.y for r in box)
+            x1 = max(r.x + r.w for r in box)
+            g = self.px(Rect(x0, y0, x1 - x0, max(r.y + r.h for r in box) - y0))
+            t = 2 * GAP + 2
+            if area == "bottom":
+                edge.setGeometry(g.left(), g.top() - t, g.width(), t)
+            elif area == "left":
+                edge.setGeometry(g.right() + 1, g.top(), t, g.height())
+            else:
+                edge.setGeometry(g.left() - t, g.top(), t, g.height())
+            edge.raise_()
+        for s in self.desk.surfaces:  # floating panels stay above the edges
+            if s.shown and s.placement != "docked":
+                self.panels[s.id].raise_()
+
+    def resizeEvent(self, e) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(e)
+        self.sync(animate=False)
+
+    def paintEvent(self, e) -> None:  # noqa: N802 - Qt override
+        """The desk's background; not at 100%, the home area's outline (where "the screen" is)."""
+        p = QtGui.QPainter(self)
+        opt = QtWidgets.QStyleOption()
+        opt.initFrom(self)
+        self.style().drawPrimitive(QtWidgets.QStyle.PrimitiveElement.PE_Widget, opt, p, self)
+        if self.desk.at_home():
+            return
+        home = self.desk.to_screen(Rect(0, 0, 1, 1))
+        r = QtCore.QRectF(
+            home.x * self.width(),
+            home.y * self.height(),
+            home.w * self.width(),
+            home.h * self.height(),
+        )
+        scheme = self.desk.look["scheme"]
+        p.setPen(
+            QtGui.QPen(QtGui.QColor(D.colour(scheme, "border-strong")), 1, Qt.PenStyle.DashLine)
+        )
+        p.setBrush(QtGui.QColor(D.colour(scheme, "canvas")))
+        p.drawRoundedRect(r, D.RADIUS, D.RADIUS)
+        p.setPen(QtGui.QColor(D.colour(scheme, "text-dim")))
+        label = f"home · {round(self.desk.view['zoom'] * 100)}%"
+        p.drawText(
+            r.adjusted(8, 4, -8, -4),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
+            label,
+        )
+
+    # ---- zoom and pan ----------------------------------------------------------------------------
+    def zoom_by(self, factor: float, at: QtCore.QPointF | None = None, animate: bool = False):
+        at = at if at is not None else QtCore.QPointF(self.width() / 2, self.height() / 2)
+        self.op(
+            {
+                "op": "zoom",
+                "value": self.desk.view["zoom"] * factor,
+                "at_x": at.x() / max(1, self.width()),
+                "at_y": at.y() / max(1, self.height()),
+            },
+            animate=animate,
+        )
+
+    def zoom_in(self) -> None:
+        self.zoom_by(ZOOM_STEP, animate=True)
+
+    def zoom_out(self) -> None:
+        self.zoom_by(1 / ZOOM_STEP, animate=True)
+
+    def zoom_home(self) -> None:
+        self.op({"op": "view"})
+
+    def fit(self) -> None:
+        self.op({"op": "fit"})
+
+    def _catch_up_text(self) -> None:
+        if self.text_zoom != self.desk.view["zoom"]:
+            self.text_zoom = self.desk.view["zoom"]
+            self.refresh()
+
+    def eventFilter(self, obj, e) -> bool:  # noqa: N802 - Qt override
+        """Ctrl+Shift+wheel anywhere on the desk zooms the desk."""
+        if (
+            e.type() == QtCore.QEvent.Type.Wheel
+            and isinstance(obj, QtWidgets.QWidget)
+            and (obj is self or self.isAncestorOf(obj))
+        ):
+            mods = e.modifiers()
+            if (
+                mods & Qt.KeyboardModifier.ControlModifier
+                and mods & Qt.KeyboardModifier.ShiftModifier
+            ):
+                d = e.angleDelta()
+                step = d.y() or d.x()
+                if step:
+                    pos = self.mapFromGlobal(e.globalPosition().toPoint())
+                    self.zoom_by(ZOOM_STEP if step > 0 else 1 / ZOOM_STEP, QtCore.QPointF(pos))
+                return True
+        return False
+
+    def wheelEvent(self, e) -> None:  # noqa: N802 - Qt override
+        """On the empty desk: Ctrl+wheel zooms at the pointer, the wheel pans (Shift: sideways)."""
+        d = e.angleDelta()
+        if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            step = d.y() or d.x()
+            if step:
+                self.zoom_by(ZOOM_STEP if step > 0 else 1 / ZOOM_STEP, e.position())
+            return
+        v, z = self.desk.view, self.desk.view["zoom"]
+        sideways = e.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        dx, dy = (d.y(), 0) if sideways else (d.x(), d.y())
+        x, y = v["x"] - dx / 120 * 0.08 / z, v["y"] - dy / 120 * 0.08 / z
+        self.op({"op": "pan", "x": x, "y": y}, animate=False)
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if e.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton):
+            self.pan_from = (e.position(), dict(self.desk.view))
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.pan_from is None:
+            return
+        at, v = self.pan_from
+        d = e.position() - at
+        z = v["zoom"]
+        x = v["x"] - d.x() / max(1, self.width()) / z
+        y = v["y"] - d.y() / max(1, self.height()) / z
+        self.op({"op": "pan", "x": x, "y": y}, animate=False)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.pan_from = None
+        self.unsetCursor()
+
+    def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.fit()
+
+    # ---- hand moves become ops -------------------------------------------------------------------
+    def moved(self, p: Panel) -> None:
+        W, H = self.width(), self.height()  # noqa: N806
+        g = p.geometry()
+        r = self.desk.rect(p.id)
+        x, y = self.desk.to_desk((g.x() - GAP) / max(1, W), (g.y() - GAP) / max(1, H))
+        if self.desk.at_home():  # 1:1: keep it on the screen
+            x, y = min(max(0.0, x), 1 - min(r.w, 1) * 0.3), min(max(0.0, y), 0.95)
+        else:  # zoomed: anywhere near the home area
+            x, y = min(max(-3.0, x), 4.0), min(max(-3.0, y), 4.0)
+        self.op({"op": "move", "surface": p.id, "x": round(x, 4), "y": round(y, 4)}, animate=False)
+        p.by_hand.emit()
+
+    def sized(self, p: Panel) -> None:
+        W, H = self.width(), self.height()  # noqa: N806
+        z = self.desk.view["zoom"]
+        self.op(
+            {
+                "op": "size",
+                "surface": p.id,
+                "w": round((p.width() + 2 * GAP) / max(1, W) / z, 4),
+                "h": round((p.height() + 2 * GAP) / max(1, H) / z, 4),
+            },
+            animate=False,
+        )
+        p.by_hand.emit()
+
+    # ---- menus (the same ops, for keyboard and mouse) --------------------------------------------
+    def section_menu(self, sec: str, at: QtCore.QPoint) -> None:
+        m = QtWidgets.QMenu(self)
+        folded = self.desk.sections[sec].fold == "folded"
+        m.addAction("Unfold" if folded else "Fold", lambda: self.toggle_fold(sec))
+        m.addAction(
+            "Tear out into a panel of its own", lambda: self.op({"op": "tear", "section": sec})
+        )
+        self._put_menus(m, sec)
+        if self.desk.away(sec):
+            m.addAction("Back home", lambda: self.op({"op": "home", "section": sec}))
+        m.exec(at)
+
+    def _put_menus(self, m: QtWidgets.QMenu, sec: str) -> None:
+        here = self.desk.where(sec)[0].id
+        beside, below = m.addMenu("Put beside, in"), m.addMenu("Put below, in")
+        for s in self.desk.surfaces:
+            if (s.id == here and len(s.sections()) == 1) or not s.shown:
+                continue
+            name = self.panels[s.id].title.text() if s.id in self.panels else s.title
+            beside.addAction(
+                name,
+                lambda s=s: self.op(
+                    {
+                        "op": "put",
+                        "section": sec,
+                        "surface": s.id,
+                        "column": len(s.columns),
+                        "beside": True,
+                    }
+                ),
+            )
+            below.addAction(
+                name,
+                lambda s=s: self.op(
+                    {
+                        "op": "put",
+                        "section": sec,
+                        "surface": s.id,
+                        "column": max(0, len(s.columns) - 1),
+                    }
+                ),
+            )
+
+    def surface_menu(self, sid: str, at: QtCore.QPoint) -> None:
+        s = self.desk.surface(sid)
+        m = QtWidgets.QMenu(self)
+        shrunk = s.placement == "shrunk"
+        m.addAction(
+            "Grow" if shrunk else "Shrink",
+            lambda: self.op({"op": "grow" if shrunk else "shrink", "surface": sid}),
+        )
+        if not s.made:
+            docked = s.placement == "docked"
+            m.addAction(
+                "Float it" if docked else "Dock it again",
+                lambda: self.op({"op": "float" if docked else "dock", "surface": sid}),
+            )
+        if len(s.sections()) == 1:
+            self._put_menus(m, s.sections()[0])
+        self._section_actions(m, s.sections())
+        if id_closable(self, sid):
+            m.addAction("Hide it", lambda: self.op({"op": "hide", "surface": sid}))
+        m.exec(at)
+
+    def _section_actions(self, m: QtWidgets.QMenu, secs: list[str]) -> None:
+        if len(secs) > 1:
+            m.addAction(
+                "Fold every section", lambda: [self.op({"op": "fold", "section": x}) for x in secs]
+            )  # noqa: E501
+            m.addAction(
+                "Unfold every section",
+                lambda: [self.op({"op": "unfold", "section": x}) for x in secs],
+            )  # noqa: E501
+        away = [x for x in secs if self.desk.away(x)]
+        if away:
+            m.addAction(
+                "Send its sections home",
+                lambda: [self.op({"op": "home", "section": x}) for x in away],
+            )  # noqa: E501
+
+    def options_menu(self, sid: str, at: QtCore.QPoint) -> None:
+        self.build_options(sid).exec(at)
+
+    def build_options(self, sid: str) -> QtWidgets.QMenu:
+        """The ⋯ menu: text size, attention, then each section's own options, then what any
+        panel offers."""
+        s = self.desk.surface(sid)
+        m = QtWidgets.QMenu(self)
+        row = QtWidgets.QWidget()
+        h = QtWidgets.QHBoxLayout(row)
+        h.setContentsMargins(12, 6, 12, 6)
+        h.addWidget(QtWidgets.QLabel("Text size"))
+        value = QtWidgets.QLabel()
+        value.setObjectName("mpanel-text-size")
+        value.setMinimumWidth(row.fontMetrics().horizontalAdvance("000%") + 8)
+        value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        def show() -> None:
+            value.setText(f"{round(self.desk.font(sid) * 100)}%")
+
+        def step(n: int) -> None:
+            self.op(
+                self.desk.font_step(sid, n) if n else {"op": "font", "surface": sid, "scale": 1}
+            )
+            show()
+
+        for text, n in (("−", -1), (None, 0), ("+", 1), ("reset", 0)):
+            if text is None:
+                h.addWidget(value)
+                continue
+            b = QtWidgets.QPushButton(text)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.clicked.connect(lambda _=False, n=n: step(n))
+            h.addWidget(b)
+        show()
+        wa = QtWidgets.QWidgetAction(m)
+        wa.setDefaultWidget(row)
+        m.addAction(wa)
+        m.addAction(self._attention_row(m, sid))
+        secs = s.sections()
+        for sec in secs:
+            if sec in self.extras:
+                m.addSeparator()
+                if len(secs) > 1:  # say whose options follow
+                    head = m.addAction(self.desk.sections[sec].title)
+                    head.setEnabled(False)
+                    f = QtGui.QFont(m.font())
+                    f.setBold(True)
+                    head.setFont(f)
+                self.extras[sec](m)
+        m.addSeparator()
+        self._section_actions(m, secs)
+        if id_closable(self, sid):
+            m.addAction("Hide it", lambda: self.op({"op": "hide", "surface": sid}))
+        return m
+
+    def _attention_row(self, m: QtWidgets.QMenu, sid: str) -> QtWidgets.QWidgetAction:
+        """Attention: auto / low / medium / high (the person's layer; auto lets the guide and the
+        covered-panel rule decide)."""
+        row = QtWidgets.QWidget()
+        h = QtWidgets.QHBoxLayout(row)
+        h.setContentsMargins(12, 2, 12, 6)
+        h.addWidget(QtWidgets.QLabel("Attention"))
+        group = QtWidgets.QButtonGroup(row)
+        now = self.desk.surface(sid).attention
+        for level in ("auto", *ATTENTION):
+            b = QtWidgets.QPushButton(level)
+            b.setObjectName(f"mpanel-attention-{level}")
+            b.setCheckable(True)
+            b.setChecked(level == now)
+            group.addButton(b)
+            b.clicked.connect(
+                lambda _=False, lv=level: self.op({"op": "attention", "surface": sid, "level": lv})
+            )
+            h.addWidget(b)
+        wa = QtWidgets.QWidgetAction(m)
+        wa.setDefaultWidget(row)
+        return wa
+
+    def look_menus(self, m: QtWidgets.QMenu) -> None:
+        """Density, Motion, Scheme and Tone for the whole desk, as checkable submenus."""
+        for name, key in (
+            ("Density", "density"),
+            ("Motion", "motion"),
+            ("Scheme", "scheme"),
+            ("Tone", "tone"),
+        ):
+            sub = m.addMenu(name)
+            group = QtGui.QActionGroup(sub)
+            for v in LOOK[key]:
+                a = sub.addAction(v, lambda k=key, v=v: self.op({"op": k, "value": v}))
+                a.setCheckable(True)
+                a.setChecked(self.desk.look[key] == v)
+                group.addAction(a)
+
+    def zoom_actions(self, m: QtWidgets.QMenu) -> None:
+        """Zoom out, in, 100% and fit, with their keys (the host binds the keys)."""
+        m.addAction("Zoom the desk out\tCtrl+Shift+−", self.zoom_out)
+        m.addAction("Zoom the desk in\tCtrl+Shift++", self.zoom_in)
+        m.addAction("Desk at 100%\tCtrl+Shift+0", self.zoom_home)
+        m.addAction("Fit every panel in view\tCtrl+Shift+9", self.fit)
+
+    def bind_keys(self, window: QtWidgets.QWidget) -> list[QtGui.QShortcut]:
+        """Ctrl+Shift+− / + / 0 / 9 in ``window``: zoom out, in, 100%, fit."""
+        out = []
+        for keys, fn in (
+            ("Ctrl+Shift+-", self.zoom_out),
+            ("Ctrl+Shift+=", self.zoom_in),
+            ("Ctrl+Shift++", self.zoom_in),
+            ("Ctrl+Shift+0", self.zoom_home),
+            ("Ctrl+Shift+9", self.fit),
+        ):
+            sc = QtGui.QShortcut(QtGui.QKeySequence(keys), window)
+            sc.setContext(Qt.ShortcutContext.WindowShortcut)
+            sc.activated.connect(fn)
+            out.append(sc)
+        return out
+
+
+class ZoomControls(QtWidgets.QWidget):
+    """− 100% + Fit all, for a host's bar: the desk's zoom at a glance."""
+
+    def __init__(self, dv: MPanels, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("mpanel-zoom")
+        self.dv = dv
+        h = QtWidgets.QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(4)
+        self.out_b = QtWidgets.QPushButton("−")
+        self.out_b.setToolTip("Zoom the desk out (Ctrl+Shift+−; Ctrl+Shift+wheel anywhere)")
+        self.level = QtWidgets.QPushButton("100%")
+        self.level.setToolTip("The desk at 100%, home in view (Ctrl+Shift+0)")
+        self.in_b = QtWidgets.QPushButton("+")
+        self.in_b.setToolTip("Zoom the desk in (Ctrl+Shift++)")
+        self.fit_b = QtWidgets.QPushButton("Fit all")
+        self.fit_b.setToolTip("Every panel in view (Ctrl+Shift+9; double-click the empty desk)")
+        for b, fn in (
+            (self.out_b, dv.zoom_out),
+            (self.level, dv.zoom_home),
+            (self.in_b, dv.zoom_in),
+            (self.fit_b, dv.fit),
+        ):
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.clicked.connect(lambda _=False, fn=fn: fn())
+            h.addWidget(b)
+        dv.changed.connect(self._show)
+        self._show()
+
+    def _show(self) -> None:
+        self.level.setText(f"{round(self.dv.desk.view['zoom'] * 100)}%")
+
+
+__all__ = ["MPanels", "Panel", "SectionFrame", "ZoomControls", "MIME"]
