@@ -84,6 +84,7 @@ LABEL_COLOR = (170, 170, 170)
 Z_LABEL = -10.0  # below pipes and nodes
 Z_BOX = -30.0  # containers below labels, the inner ones above the outer (D30)
 BOX_RADIUS = 10.0
+NO_GRID = NodeGraphQt.constants.ViewerEnum.GRID_DISPLAY_NONE.value  # a plane's picture: no grid
 # A host's layout: (each node's drawn size) -> (top-left corners, boxes in scene coordinates)
 Placer = Callable[
     [Callable[[str], tuple[float, float]]],
@@ -1325,6 +1326,128 @@ class ViewSync:
             if pipe.input_port is in_port.view:
                 return pipe
         return None
+
+    # ---- arranged by the host (D70): places, own lines, a picture and events from a plane ---
+    def centres(self) -> dict[str, tuple[float, float]]:
+        """The centre of every node shown, in scene units (y down)."""
+        out = {}
+        for mid, scene in self._scene.items():
+            item = scene.view
+            out[mid] = (item.x() + item.width / 2, item.y() + item.height / 2)
+        return out
+
+    def node_sizes(self) -> dict[str, tuple[float, float]]:
+        """The drawn width and height of every node shown, in scene units."""
+        return {mid: (scene.view.width, scene.view.height) for mid, scene in self._scene.items()}
+
+    def place_centres(self, centres: Mapping[str, tuple[float, float]] | None) -> None:
+        """Every node at its given centre from now on (the host's places, while no perspective
+        is in use); None: back to the layered layout."""
+        if centres is None:
+            self.placer = None
+        else:
+            wanted = dict(centres)
+
+            def placer(size):
+                at = {}
+                for mid, (x, y) in wanted.items():
+                    if mid in self._scene:
+                        w, h = size(mid)
+                        at[mid] = (x - w / 2, y - h / 2)
+                return at, ()
+
+            self.placer = placer
+        self.layout(glide=False)
+
+    def fade_edges(self, keep: Iterable[str] | None, faded: float = 0.08) -> None:
+        """Connections drawing edges outside ``keep`` fade; None: every connection plain."""
+        kept = None if keep is None else set(keep)
+        for eid, ports in self._edge_ports.items():
+            pipe = self._pipe(*ports)
+            if pipe is not None:
+                pipe.setOpacity(1.0 if kept is None or eid in kept else faded)
+
+    def picture(self, rect: QtCore.QRectF, scale: float = 2.0) -> QtGui.QImage:
+        """The scene inside ``rect`` drawn into a picture ``scale`` times its size, colours
+        multiplied by their see-through part (what a painter of planes takes)."""
+        image = QtGui.QImage(
+            max(1, int(rect.width() * scale)),
+            max(1, int(rect.height() * scale)),
+            QtGui.QImage.Format.Format_RGBA8888_Premultiplied,
+        )
+        image.fill(0)
+        scene = self.node_graph.viewer().scene()
+        grid, brush = scene.grid_mode, scene.backgroundBrush()
+        scene.grid_mode = NO_GRID  # a plane shows the nodes and lines alone, see-through
+        scene.setBackgroundBrush(QtGui.QBrush(QtCore.Qt.BrushStyle.NoBrush))
+        p = QtGui.QPainter(image)
+        p.setRenderHints(
+            QtGui.QPainter.RenderHint.Antialiasing | QtGui.QPainter.RenderHint.TextAntialiasing
+        )
+        try:
+            scene.render(p, QtCore.QRectF(image.rect()), rect)
+        finally:
+            p.end()
+            scene.grid_mode = grid
+            scene.setBackgroundBrush(brush)
+        return image
+
+    def node_at(self, at: QtCore.QPointF) -> str | None:
+        """The model node under a scene point, if any."""
+        for item in self.node_graph.viewer().scene().items(at):
+            mid = self.model_id_at(item)
+            if mid is not None:
+                return mid
+        return None
+
+    def send_mouse(self, kind: str, at: QtCore.QPointF, event) -> None:
+        """A mouse event (``press``, ``move``, ``release``) at a scene point, delivered to the
+        view as if it came from its own screen: a node on a plane cannot tell."""
+        types = {
+            "press": QtCore.QEvent.Type.MouseButtonPress,
+            "move": QtCore.QEvent.Type.MouseMove,
+            "release": QtCore.QEvent.Type.MouseButtonRelease,
+        }
+        viewer = self.node_graph.viewer()
+        pos = QtCore.QPointF(viewer.mapFromScene(at))
+        mouse = QtGui.QMouseEvent(
+            types[kind],
+            pos,
+            viewer.viewport().mapToGlobal(pos),
+            event.button(),
+            event.buttons(),
+            event.modifiers(),
+        )
+        QtWidgets.QApplication.sendEvent(viewer.viewport(), mouse)
+        if kind == "press":  # Qt gives the keyboard only for a click of its own
+            item = viewer.itemAt(viewer.mapFromScene(at))
+            if isinstance(item, QtWidgets.QGraphicsProxyWidget):
+                child = item.widget().childAt(item.mapFromScene(at).toPoint())
+                if child is not None and child.focusPolicy() & QtCore.Qt.FocusPolicy.ClickFocus:
+                    child.setFocus(QtCore.Qt.FocusReason.MouseFocusReason)
+
+    def send_key(self, event) -> None:
+        """A key event, delivered to the view's scene."""
+        scene = self.node_graph.viewer().scene()
+        QtWidgets.QApplication.sendEvent(
+            scene, QtGui.QKeyEvent(event.type(), event.key(), event.modifiers(), event.text())
+        )
+
+    def activate(self) -> None:
+        """The scene takes key focus as if its window were active (a hidden view on a plane)."""
+        scene = self.node_graph.viewer().scene()
+        QtWidgets.QApplication.sendEvent(scene, QtCore.QEvent(QtCore.QEvent.Type.WindowActivate))
+        QtWidgets.QApplication.sendEvent(scene, QtGui.QFocusEvent(QtCore.QEvent.Type.FocusIn))
+
+    def on_scene_changed(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """``callback()`` whenever anything drawn changes; returns the way to stop."""
+        scene = self.node_graph.viewer().scene()
+
+        def relay(*_args) -> None:
+            callback()
+
+        scene.changed.connect(relay)
+        return lambda: scene.changed.disconnect(relay)
 
     def layout(self, glide: bool = False) -> None:
         """Place every node: projected through the camera when the perspective arranges the

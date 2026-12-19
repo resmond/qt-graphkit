@@ -7,9 +7,11 @@ to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
 ``Accordion`` (lists that fold once something is picked, D46), ``MWidgets`` (malleable bars
 the person rearranges in place, D63). ``SequenceStrip`` (steps in a
 line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49).
-``RevelationView`` paints code from the core's reveal state (the Revelation-renderer, D66)."""
+``RevelationView`` paints code from the core's reveal state (the Revelation-renderer, D66).
+``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional)."""
 
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.arrangement import ArrangedView
 from qt_graphkit.widgets.backstage import BackstageWindow
 from qt_graphkit.widgets.capture import CaptureBar
 from qt_graphkit.widgets.card import MWidgetCard
@@ -26,6 +28,7 @@ from qt_graphkit.widgets.sequence import SequenceStrip
 from qt_graphkit.widgets.stage import Crumbs
 
 __all__ = [
+    "ArrangedView",
     "GraphWidget",
     "PresenterWindow",
     "PropertyPanel",
