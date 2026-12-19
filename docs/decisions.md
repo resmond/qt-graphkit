@@ -2112,3 +2112,68 @@ asked for a first slice folded into the composite-rules branch before the merge.
 formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
 spans; character-level fades and moves; other languages; the VS Code side; the merge tools' and
 `git diff --color-moved`'s prior art; whether "revelation" clashes with its use in the stack-and-meld draft.
+
+## D70. Arrangements: one layered graph flat, melded or as a stack of planes in space, which can be switched off (provisional) — 2026-12-19
+
+**Context.** Four 3D drafts (stack-and-meld, layers-in-space, focus-stage, layer-walk; 2026-12-14/15, kept outside
+the repositories with their promotion plan) tried showing the layers a thing comes from (presentation, return
+type, query, schema, lineage) as planes in space, flat, and two at once. Weighed on 2026-12-19 for added
+complexity against wider presentation options, for interfaces that fit our strategies (ADR 0006, the painter
+boundary for a later move into FreeCAD) and for the dependencies they burden or relieve, half of their value
+turned out not to be 3D at all. The owner: "Go with your suggestions or all the 2D value capture moved forward and
+my acknowledgement of the constraints moving forward. My motivation here is to retain the key-ability within our
+development tooling to show multiplanar views of graph data throwing different aspects up as a powerful way for
+human insight to reveal itself... look at something this way, then that way, realize you're misunderstanding
+something, change how it's aligned, look again... In time as our panel of 2D revelations grow in sophistication the
+3D use-cases may narrow to zero. ... I just want to promote the basic options into the platform with architectural
+consideration that we wish to retain the option to disable them in the future."
+
+**Decision.**
+1. **Words** (provisional; glossary, "Arrangements"): an **arrangement** in the D70 sense is how a layered graph is
+   laid out and drawn: **flat** (one layer), **meld** (two layers in one flat view, **stacked** or **woven**) and
+   **stack** (each layer on a plane in space). The **painter contract** is what a stack's painter may be asked.
+   "Arrangement" already means D25's binding of dimensions to axes: the clash is open for the owner (below).
+2. **The rules are core data** (graphkit-core `arrangement`, no Qt, its own import contract): a **layered graph**
+   (elements on layers, links from what is derived to its source; any graph whose nodes say their layer can be
+   arranged); **one set of places** for every arrangement, each element over the mean of what it is derived from,
+   rows folding after seven; melds; moves made in a flat view **carried back** to every arrangement; a node's
+   **own lines** through every layer; what is not shown **counted** ("+14 more"); the **kind of step decides the
+   move** (same kind slides, another turns) and the way back; and `Arranger`, the state with a log of who asked for
+   each change.
+3. **Picking is the core's.** A stack's camera (`StackCamera`) and "which point of which plane is under the mouse"
+   are plain Python, so any painter (OpenGL now, Coin inside FreeCAD later) answers the same and tests need no
+   window. The painter contract (`arrangement.painter`): a picture per plane, rows of lines, planes shown or not,
+   the camera.
+4. **Flat and meld are ordinary graph views.** qt-graphkit's `ArrangedView` shows them in a `GraphWidget` at the
+   arrangement's places (through a host placer), with the links as edges; one box size for every element, measured
+   from the largest drawn, so places never overlap. The words of an element are told in the title line when it is
+   chosen. Views change at once (no fades) so an arrangement switches whole.
+5. **Planes in space behind one door.** Everything that knows OpenGL is in `qt_graphkit.planes` (the painter and
+   usable planes), with its own Qt import point (`_qt_gl`); `ArrangedView` reaches it through `importlib` only, and
+   import contracts forbid any other route and forbid the planes to import widgets. A plane holds a hidden view of
+   its layer; `GraphWidget` gained the public hooks for that (a picture without the grid, the node under a point,
+   mouse and keys delivered as if on screen, centres, sizes, edges faded), so no method is replaced at run time.
+   numpy is the `planes` extra.
+6. **Switching it off.** The settings' `arrangements_space` (default on) and a painter's presence decide whether a
+   stack is offered (`available`); asking for one that is not gives a flat view with the same places and a reason
+   to show. With OpenGL or numpy missing, everything else works (a test runs with OpenGL blocked). Removing planes
+   in space later is deleting `planes/`.
+7. **Agents ask the same way** (graphkit-core `arrangement.tools`, group `arrangement`): `describe_arrangement`,
+   `set_arrangement`, `choose_element`; each change is logged as the model's.
+
+**Stays behind** (gate b): the focus room and the layer walk as ways of navigating (bearings over many steps
+untested); pencil and ink (to the showing-state draft and the Approved writes milestone); the drafts' own Neo4j
+readers and lineage queries (live layered graphs from a source are a later step; the example reads a fixture
+exported once); a Coin painter inside FreeCAD; a 2.5D painter (planes by Qt's projective transforms, untried);
+right-click menus and hover on a plane; thousands of nodes; the camera kept inside a room; the drafts' temporary
+words "revelation" and "3dsp".
+
+**Open, for the owner:** the word "arrangement" clashes with D25's; "layer" here is a layer of the layer stack
+(presentation, query, schema...), near D34's software layer; whether the stack or a flat view opens first (the
+stack does, as in the drafts).
+
+**Gates.** a) four drafts tried and pictured, the owner keeps multiplanar views as a lasting ability; b) the list
+above; c) the rules are graphkit-core's with tests (`test_arrangement.py`: places, melds, moves carried back, own
+lines, counts, steps, the switch, picking, the tools), the views qt-graphkit's with offscreen checks
+(`test_arrangement_view.py`: places, moves, own lines, counts, the switch, OpenGL blocked, a click on a plane, keys,
+lines, the painter drawing), and one entry point each: the app's View > Arrangement and the arrangement tools.

@@ -154,6 +154,22 @@ When a new term is agreed, add it here.
 | **history** | For now: the tense of a view of a change that has happened; the code is after it, the trail's dot where the span was, the arrow where it is. | | D66 |
 | **proposal** | For now: the tense of a view of a change that would happen; the code is as it is, the dot at the span, the arrow where it would go. | what-if | D66 |
 
+## Arrangements
+
+Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to each axis); the owner chooses.
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **arrangement** (D70, loose) | How a layered graph is laid out and drawn: flat, meld or stack, all from one set of places. Clashes with D25's arrangement. | layout (for this), revelation, 3dsp | D70 |
+| **layered graph** | Elements that each stand on one layer of the layer stack, and links from what is derived to what it is derived from. | | D70 |
+| **flat** | One layer shown in an ordinary graph view, at the arrangement's places. | | D70 |
+| **meld** | Two layers in one flat view. **Stacked**: the upper layer above the lower, the planes' order kept. **Woven**: each upper element just above what it is derived from. | merge (for this) | D70 |
+| **stack** | Every layer on a plane of its own in space, one above the other, with the lines between planes; can be switched off. | 3D view, 3dsp | D70 |
+| **own lines** | A chosen node's links through every layer: down to all it is derived from, up to all derived from it. The rest fade. | | D70 |
+| **carried back** | Of a move made in a flat view: kept by the same amount in every other arrangement. | synced | D70 |
+| **painter contract** | What a stack's painter may be asked: a picture per plane, lines, planes shown or not, the camera. Picking is the core camera's, the same for every painter. | renderer (for this) | D70 |
+| **slide / turn** | The move a change of focus makes: within one kind of node it slides, to another kind it turns. | | D70 |
+
 ## The view
 
 | Term | Definition | Avoid | Source |
