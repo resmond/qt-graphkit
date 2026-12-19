@@ -8,6 +8,10 @@ point at. It has no button for a verdict; it says that one is awaited and which 
 
 A host gives the sequence (``find``), the voice's words (``aloud``) and says when to look again
 (``follow``). What to say is ``graphkit_core.sequence``.
+
+**Answers** (2026-12-19): when the host's ``asks()`` names a question for the present step, a box
+under the words takes the person's answer (Enter keeps it, Shift+Enter starts a new line) and
+``answered(key, text)`` is emitted; ``answer_for(key)`` fills the box with the last one kept.
 """
 
 from __future__ import annotations
@@ -63,8 +67,22 @@ class Page(QtWidgets.QTextBrowser):
             self.setHtml(page)
 
 
+class AnswerBox(QtWidgets.QPlainTextEdit):
+    """Enter keeps the answer, Shift+Enter starts a new line."""
+
+    kept = Signal(str)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        if enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.kept.emit(self.toPlainText())
+            return
+        super().keyPressEvent(event)
+
+
 class PresenterWindow(QtWidgets.QWidget):
     closed = Signal()
+    answered = Signal(str, str)  # (the host's key for the question, the answer)
 
     def __init__(
         self,
@@ -79,6 +97,10 @@ class PresenterWindow(QtWidgets.QWidget):
         self.presenting = Presenting()
         self._of = ""  # the sequence the time belongs to
         self._told = ""
+        # the present step's question: (a key, the question), or None (the host's)
+        self.asks: Callable[[], tuple[str, str] | None] = lambda: None
+        self.answer_for: Callable[[str], str] = lambda key: ""  # the last answer kept
+        self._asked: tuple[str, str] | None = None
 
         self.title = QtWidgets.QLabel()
         self.title.setTextFormat(Qt.TextFormat.PlainText)
@@ -108,9 +130,28 @@ class PresenterWindow(QtWidgets.QWidget):
         self.words, self.beside = Page(), Page()
         self.pressed = QtWidgets.QLabel()
         self.pressed.setTextFormat(Qt.TextFormat.PlainText)
+        self.answer_part = QtWidgets.QWidget()
+        self.question = QtWidgets.QLabel()
+        self.question.setTextFormat(Qt.TextFormat.PlainText)
+        self.question.setWordWrap(True)
+        self.answer = AnswerBox()
+        self.answer.setObjectName("presenter-answer")
+        self.answer.setPlaceholderText("Your answer (Enter keeps it, Shift+Enter: a new line)")
+        self.answer.setTabChangesFocus(True)
+        self.answer.setMaximumHeight(140)
+        self.answer_state = QtWidgets.QLabel()
+        self.answer_state.setTextFormat(Qt.TextFormat.PlainText)
+        ask = QtWidgets.QVBoxLayout(self.answer_part)
+        ask.setContentsMargins(0, 6, 0, 0)
+        ask.setSpacing(4)
+        ask.addWidget(self.question)
+        ask.addWidget(self.answer)
+        ask.addWidget(self.answer_state)
+        self.answer_part.hide()
         left = QtWidgets.QVBoxLayout()
         left.addWidget(self.step)
         left.addWidget(self.words, 1)
+        left.addWidget(self.answer_part)
         body = QtWidgets.QHBoxLayout()
         body.setSpacing(28)
         body.addLayout(left, 5)
@@ -136,6 +177,8 @@ class PresenterWindow(QtWidgets.QWidget):
         layout.addWidget(self.pressed)
 
         self.again.clicked.connect(self._again)
+        self.answer.kept.connect(self._keep_answer)
+        self.answer.textChanged.connect(self._answer_edited)
         self.strip.changed.connect(self._show)
         self._tick = QtCore.QTimer(self)
         self._tick.setInterval(1000)
@@ -185,7 +228,38 @@ class PresenterWindow(QtWidgets.QWidget):
             self.step.setText(notes.title)
             self.words.show_html(self._words_page(notes))
             self.beside.show_html(self._beside_page(notes))
+        self._show_question()
         self._show_time()
+
+    # ---- the answer to the present step's question ---------------------------------------------
+    def _show_question(self) -> None:
+        asked = self.asks() if self.strip.track is not None else None
+        if asked == self._asked:
+            return
+        self._asked = asked
+        self.answer_part.setVisible(asked is not None)
+        if asked is None:
+            return
+        key, question = asked
+        self.question.setText(question)
+        last = self.answer_for(key)
+        self.answer.blockSignals(True)
+        self.answer.setPlainText(last)
+        self.answer.blockSignals(False)
+        self.answer_state.setText("Kept" if last else "")
+
+    def _keep_answer(self, text: str) -> None:
+        if self._asked is None:
+            return
+        if not text.strip():
+            self.answer_state.setText("Nothing to keep yet")
+            return
+        self.answered.emit(self._asked[0], text.strip())
+        self.answer_state.setText("Kept")
+
+    def _answer_edited(self) -> None:
+        if self.answer_state.text() == "Kept":
+            self.answer_state.setText("Changed: Enter keeps it")
 
     def _words_page(self, notes: Notes) -> str:
         quiet, parts = self._quiet(), []
@@ -267,6 +341,9 @@ class PresenterWindow(QtWidgets.QWidget):
         self.step.setFont(sized(1.9, True))
         self.words.setFont(sized(LARGER))
         self.beside.setFont(font)
+        self.question.setFont(sized(1.0, True))
+        self.answer.setFont(sized(LARGER))
+        self.answer_state.setFont(sized(0.85))
         for w in self.strip.findChildren(QtWidgets.QWidget):
             w.setFont(font)
         for w in (self.again, self.menu_button, self.pressed):

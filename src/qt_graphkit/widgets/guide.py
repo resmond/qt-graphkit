@@ -604,6 +604,9 @@ class GuideDisplay(QtCore.QObject):
         self.off_stage: Callable[[QtWidgets.QWidget], tuple[str, Callable[[], None]] | None] = (
             lambda widget: None
         )
+        # what brings up the panel that holds a target, when it is hidden (the host's; 2026-12-19):
+        # (the target's name, its widget or None) -> whether it did (then wait for its motion)
+        self.revealer: Callable[[str, QtWidgets.QWidget | None], bool] = lambda name, w: False
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         self._graph = None
@@ -1022,6 +1025,17 @@ class GuideDisplay(QtCore.QObject):
         arrived()
         if self._at is not None and (widget := self._widget(self._at)) is not None:
             self.pointed.emit(widget)
+
+    def reveal(self, name: str) -> bool:
+        """Bring up what holds ``name`` when it is not on the screen: the host's ``revealer``
+        shows the hidden panel it is in. True: something is coming, look again in a moment.
+        Only what is shown changes."""
+        meant = self._meant(name)
+        try:
+            widget = self._widget(meant)
+        except (KeyError, ValueError):
+            widget = None
+        return bool(self.revealer(meant, widget))
 
     def _widget(self, name: str) -> QtWidgets.QWidget | None:
         """The widget a target is in."""

@@ -17,7 +17,7 @@ from graphkit_core.sequence import (
 )
 from graphkit_core.talk import Aloud
 
-from qt_graphkit._qt import Qt, QtGui
+from qt_graphkit._qt import Qt, QtCore, QtGui
 from qt_graphkit.widgets import PresenterWindow, SequenceStrip
 
 
@@ -177,3 +177,31 @@ def test_larger_text_is_larger_everywhere(window):
     window.set_font(font)
     assert window.strip.line.font().pointSizeF() == 20 == window.beside.font().pointSizeF()
     assert window.step.font().pointSizeF() > window.words.font().pointSizeF() > 20
+
+
+def test_a_question_takes_an_answer_with_enter(window, qtbot):
+    """The presenter's window takes the answer to the present step's question (2026-12-19)."""
+    now, track = window.now, Walk("a", "b")
+    kept = {"a": "earlier"}
+    window.asks = lambda: ("a", "Is it one idea?") if track.cursor.at == "a" else None
+    window.answer_for = lambda key: kept.get(key, "")
+    got = []
+    window.answered.connect(lambda key, text: got.append((key, text)))
+    now.track = track
+    window.follow()
+    track.go("a")
+    window.follow()
+    assert window.answer_part.isVisible() and window.question.text() == "Is it one idea?"
+    assert window.answer.toPlainText() == "earlier" and window.answer_state.text() == "Kept"
+    window.answer.clear()
+    qtbot.keyClicks(window.answer, "two words")
+    qtbot.keyClick(
+        window.answer, QtCore.Qt.Key.Key_Return, QtCore.Qt.KeyboardModifier.ShiftModifier
+    )
+    qtbot.keyClicks(window.answer, "focus")
+    assert not got  # Shift+Enter is a new line
+    qtbot.keyClick(window.answer, QtCore.Qt.Key.Key_Return)
+    assert got == [("a", "two words\nfocus")] and window.answer_state.text() == "Kept"
+    track.go("b")
+    window.follow()
+    assert not window.answer_part.isVisible()
