@@ -243,7 +243,10 @@ class ArrangedView(QtWidgets.QWidget):
         p = self.arranger.places
         for k in range(len(self.layered.layers)):
             ids = self.layered.ids(k)
-            view = at_once(GraphWidget(parent=self))  # goes with this view
+            # A window of its own, never on screen, owned by this view: as a plain child it
+            # would paint over the stage.
+            view = at_once(GraphWidget(parent=self))
+            view.setWindowFlags(QtCore.Qt.WindowType.Window)
             view.setAttribute(QtCore.Qt.WidgetAttribute.WA_DontShowOnScreen, True)
             view.resize(int(p.wide) + 40, int(p.high) + 40)
             view.set_source(
