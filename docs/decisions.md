@@ -2068,7 +2068,7 @@ one that sets the same channel.
 
 **Context.** D65's Fail fast proposes a change to the code as a unified diff in a plain pane. The owner wants the
 code-change window in scope with more to it: actual code shown well, and animation and visualisation as tools
-(the design capture in `~/src/drafts/revelation-renderer/journal.md`, posts 0-5). The owner's name for it is the
+(the design capture, kept outside the repositories: its journal, posts 0-5). The owner's name for it is the
 "Revelation-enhanced structured information Renderer", the **Revelation-renderer** for short; on 2026-12-17 they
 asked for a first slice folded into the composite-rules branch before the merge.
 
