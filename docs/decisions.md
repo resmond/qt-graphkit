@@ -2257,15 +2257,21 @@ history and the behaviour reference; nothing was copied from it (ADR 0008), its 
 
 **Stays behind** (gate b): the draft's stand-in scene, its Neo4j slice reader and slice cache; the offscreen
 picture harness (`--shots`); the hand-written repeat-back file as the long-term route (it stays the file the panel
-reads; an MCP route is later); S1-mini on by default; Speak & Listen's own ladder (its levels 0-4, the settings
-page inside the window, the launch row, "send the others to the corners" from it, hover-near peeking) - the talk
-panel is unchanged; the 320 ms glide of a card unfolding from its chip; quick notes in the authoring window (they
+reads; an MCP route is later); S1-mini on by default; of Speak & Listen's own ladder, the settings page inside
+the window, the launch row, "send the others to the corners" from it and hover-near peeking (its unfolding is
+built: below); the 320 ms glide of a card unfolding from its chip; quick notes in the authoring window (they
 are the main window's for now).
 
 **Settled by the owner (2026-12-19):** when Speak & Listen and the Overview overlap at 1.5×, the panel desk decides
 (D69's attention rule: the covered card goes low and comes back on hover; no rule of its own); "stays put" is kept;
 the pace's default stays 600 ms; the main graph view does not play moves yet (looked at again with the scriptlets
-that exercise the panels); Speak & Listen unfolds the same way as the other cards (to build).
+that exercise the panels); Speak & Listen unfolds the same way as the other cards - built
+(2026-12-19): the talk panel, given its spec by `MWidgets.card`, is drawn at 1.5× with its own kept size, its title a
+grip that grows and shrinks it but never tears it free (the spec's `tears: false`: it is home), − / + / × and its
+level in dots; at its **low level** (1, core `unfolding.drawn_as` for items with the `line` look) each line shows only
+its state, open (2) the lines have their buttons, at its next level (3) Voice, the trigger word and Pin; a guide
+pointing at something folded away unfolds it that far without keeping the level; × hides it as the View menu's
+Talk panel does. Without a spec (other hosts) it is drawn whole, as before.
 
 **Gates.** a) every nugget of the draft's card is in production or listed above; b) the list above; c) the rules
 are graphkit-core's with tests (`test_notes.py`, `test_unfolding.py`, `test_authoring.py`), the widgets are

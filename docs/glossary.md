@@ -121,7 +121,7 @@ When a new term is agreed, add it here.
 | Term | Definition | Avoid | Source |
 |---|---|---|---|
 | **unfolding card** | An MWidget card drawn the unfolding way: greedy (1.5× by default), its title a grip, − / + / × beside it, its items in sections that unfold by level. | ladder (a draft word), panel | D68 |
-| **level**, **next level** | How far a card has unfolded: open is level 2; the next level (3) adds what is rarely needed (Tuning's steps, fine tuning, waits). | depth, tier | D68 |
+| **level**, **next level**, **low level** | How far a card has unfolded: open is level 2; the next level (3) adds what is rarely needed (Tuning's steps, fine tuning, waits); a card with lines (Speak & Listen) also has a low level (1), each line folded to its state. | depth, tier | D68 |
 | **road not taken** | The end of a two-way choice not chosen, lifted (amber, bold) with a line saying what it would do. | other option | D68 |
 | **row cursor** | On a card with many choices, the one row unfolded in full; the others show one line. Arrow keys move it. | focus row | D68 |
 | **grip** | A card's title held to pull it: into its corner shrinks, away grows, further **tears** it free; let go near a corner and it **lands** there (one card per corner). | drag handle | D68 |
