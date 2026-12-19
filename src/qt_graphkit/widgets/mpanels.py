@@ -339,7 +339,7 @@ class Panel(QtWidgets.QFrame):
             title = sec.title + (f" · {ctx}" if ctx else "")
         elif s.made:
             title = " + ".join(desk.sections[x].title for x in s.sections())
-        self.title.setText(title)
+        self.title.setText(title[:1].upper() + title[1:])  # capitalized (owner, 2026-12-19)
         shrunk = s.placement == "shrunk"
         self.size_b.setText("◳" if shrunk else "◱")
         self.size_b.setToolTip("Grow it" if shrunk else "Shrink it")
@@ -366,7 +366,7 @@ class Panel(QtWidgets.QFrame):
             # a style sheet, not setFont: an app style sheet would put the old font back on
             # every polish; the nearer sheet also beats the app's, so it carries the type scale
             self.setProperty("sheetkey", repr(key))
-            sheet = D.chrome_qss(scheme, look["density"], px)
+            sheet = D.chrome_qss(scheme, look["density"], px, D.bar_colour(scheme, fam))
             if not plain:
                 sheet += D.content_qss(scheme, look["density"], px)
                 sheet += f"QFrame#mpanel QWidget {{ font-size: {px}px; }}"
