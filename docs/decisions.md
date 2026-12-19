@@ -2144,8 +2144,8 @@ tests.
    sheets (chrome, content, app). Look ops: density, motion, scheme, tone; subject (emphasis).
 5. **Agents use the same ops** (`mwidget.tools`, group `layout`): `layout_state` and `layout_op`. The app lists
    them among its editor-link tools, so the MCP bridge routes them with no change of its own; the guide's named
-   targets include every panel and its bar buttons (`desk.<id>`, `desk.<id>.options`, `.size`, `.dock`,
-   `desk.zoom`), so a guide can point while it focuses, zooms and fits.
+   targets include every panel and its options button (`desk.<id>`, `desk.<id>.options`, `desk.zoom`), so a
+   guide can point while it focuses, zooms and fits.
 6. **The Qt host knows no app** (qt-graphkit `widgets.mpanels`): `MPanels` draws a `Desk` (bars with ⋯ ◱ ⇱ ×,
    section headers with ▾ ⇗ ⌂, scrolling columns, drop marks, area edges, grips; a fade or a shadow per panel;
    a style sheet per panel in its tone). Ctrl+wheel on the empty desk and Ctrl+Shift+wheel anywhere zoom (Ctrl+

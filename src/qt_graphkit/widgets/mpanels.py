@@ -604,7 +604,6 @@ class MPanels(QtWidgets.QWidget):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("mpanel-desk")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.desk = desk
         self.base_px = base_px
         self.plain, self.fixed = set(plain), set(fixed)
@@ -853,9 +852,7 @@ class MPanels(QtWidgets.QWidget):
     def paintEvent(self, e) -> None:  # noqa: N802 - Qt override
         """The desk's background; not at 100%, the home area's outline (where "the screen" is)."""
         p = QtGui.QPainter(self)
-        opt = QtWidgets.QStyleOption()
-        opt.initFrom(self)
-        self.style().drawPrimitive(QtWidgets.QStyle.PrimitiveElement.PE_Widget, opt, p, self)
+        p.fillRect(self.rect(), QtGui.QColor(D.colour(self.desk.look["scheme"], "window")))
         if self.desk.at_home():
             return
         home = self.desk.to_screen(Rect(0, 0, 1, 1))
@@ -994,7 +991,7 @@ class MPanels(QtWidgets.QWidget):
 
     # ---- menus (the same ops, for keyboard and mouse) --------------------------------------------
     def section_menu(self, sec: str, at: QtCore.QPoint) -> None:
-        m = QtWidgets.QMenu(self)
+        m = self.menu()
         folded = self.desk.sections[sec].fold == "folded"
         m.addAction("Unfold" if folded else "Fold", lambda: self.toggle_fold(sec))
         m.addAction(
@@ -1038,7 +1035,7 @@ class MPanels(QtWidgets.QWidget):
 
     def surface_menu(self, sid: str, at: QtCore.QPoint) -> None:
         s = self.desk.surface(sid)
-        m = QtWidgets.QMenu(self)
+        m = self.menu()
         shrunk = s.placement == "shrunk"
         m.addAction(
             "Grow" if shrunk else "Shrink",
@@ -1073,6 +1070,14 @@ class MPanels(QtWidgets.QWidget):
                 lambda: [self.op({"op": "home", "section": x}) for x in away],
             )  # noqa: E501
 
+    def menu(self) -> QtWidgets.QMenu:
+        """A menu in the desk's scheme (its own style sheet: a window-wide one would restyle
+        every widget in every panel)."""
+        m = QtWidgets.QMenu(self)
+        look = self.desk.look
+        m.setStyleSheet(D.app_qss(look["scheme"], look["density"], self.base_px))
+        return m
+
     def options_menu(self, sid: str, at: QtCore.QPoint) -> None:
         self.build_options(sid).exec(at)
 
@@ -1080,7 +1085,7 @@ class MPanels(QtWidgets.QWidget):
         """The ⋯ menu: text size, then each section's own options, then attention and what any
         panel offers."""
         s = self.desk.surface(sid)
-        m = QtWidgets.QMenu(self)
+        m = self.menu()
         row = QtWidgets.QWidget()
         h = QtWidgets.QHBoxLayout(row)
         h.setContentsMargins(12, 6, 12, 6)
