@@ -621,6 +621,8 @@ class MPanels(QtWidgets.QWidget):
         self.setAcceptDrops(True)
         self.anims = QtCore.QParallelAnimationGroup(self)
         self.hovered = ""  # the panel under the pointer: the attention rule spares it
+        # surfaces kept out of sight without hiding them in the model (MakeRoom's strips)
+        self.held: set[str] = set()
         self._look = dict(desk.look)
         self._shown = {s.id: s.shown for s in desk.surfaces}
         # geometry follows a zoom at once, text a moment later (one restyle when the wheel stops)
@@ -689,6 +691,12 @@ class MPanels(QtWidgets.QWidget):
     def panel(self, surface: str) -> Panel:
         return self.panels[surface]
 
+    def hold(self, surface: str, held: bool) -> None:
+        """Keep a shown surface out of sight (``held``) or let it be drawn again; the model is
+        not changed, so a layout kept meanwhile still has it shown."""
+        (self.held.add if held else self.held.discard)(surface)
+        self.sync(animate=False)
+
     def panel_of(self, widget: QtWidgets.QWidget | None) -> str:
         """The surface a widget stands in ("" for none)."""
         while widget is not None:
@@ -742,8 +750,8 @@ class MPanels(QtWidgets.QWidget):
         self.anims = QtCore.QParallelAnimationGroup(self)
         for sid in ids:
             p, s = self.panels[sid], self.desk.surface(sid)
-            p.setVisible(s.shown)
-            if not s.shown or p.granted is not None:
+            p.setVisible(s.shown and sid not in self.held)
+            if not s.shown or sid in self.held or p.granted is not None:
                 continue
             to = self.px(self.desk.rect(sid))
             if animate and self.ms and self.isVisible() and p.geometry() != to:

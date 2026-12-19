@@ -109,3 +109,11 @@ def test_options_menu_has_text_size_attention_and_extras(desk_view):
     assert m.findChild(QtWidgets.QPushButton, "mpanel-attention-high") is not None
     desk_view.look_menus(m)
     assert any(a.text() == "Tone" for a in m.actions())
+
+
+def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
+    desk_view.hold("console", True)
+    assert not desk_view.panel("console").isVisible()
+    assert desk_view.desk.surface("console").shown
+    desk_view.hold("console", False)
+    assert desk_view.panel("console").isVisible()
