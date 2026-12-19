@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import design as D
-from graphkit_core.mwidget.desk import ATTENTION, LOOK, ZOOM_STEP, Desk, LayoutError, Rect
+from graphkit_core.mwidget.desk import ATTENTION, LOOK, THEME, ZOOM_STEP, Desk, LayoutError, Rect
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
@@ -355,7 +355,7 @@ class Panel(QtWidgets.QFrame):
         desk = dv.desk
         look = desk.look
         att = desk.attention(self.id, dv.hovered)
-        scheme = D.tone(look, att)
+        scheme = D.tone(desk.theme, att)
         tone_moved = self.property("tone") != scheme
         self.setProperty("tone", scheme)
         px = max(6, round(dv.base_px * desk.font(self.id) * dv.text_zoom))
@@ -406,7 +406,7 @@ class Panel(QtWidgets.QFrame):
         if self.id in dv.plain:
             want = None
         elif att == "low":
-            want = ("fade", D.opacity(dv.desk.look, att))
+            want = ("fade", D.opacity(dv.desk.theme, att))
         elif placement != "docked" and D.ATTENTION_LOOK[att].elevation:
             want = ("shadow", D.ATTENTION_LOOK[att].elevation, scheme)
         else:
@@ -627,7 +627,7 @@ class MPanels(QtWidgets.QWidget):
         self.hovered = ""  # the panel under the pointer: the attention rule spares it
         # surfaces kept out of sight without hiding them in the model (MakeRoom's strips)
         self.held: set[str] = set()
-        self._look = dict(desk.look)
+        self._look = {**desk.look, **desk.theme}
         self._shown = {s.id: s.shown for s in desk.surfaces}
         # geometry follows a zoom at once, text a moment later (one restyle when the wheel stops)
         self.text_zoom = desk.view["zoom"]
@@ -658,8 +658,8 @@ class MPanels(QtWidgets.QWidget):
                 raise
             QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), str(err))
             return False
-        if self.desk.look != self._look:
-            self._look = dict(self.desk.look)
+        if {**self.desk.look, **self.desk.theme} != self._look:
+            self._look = {**self.desk.look, **self.desk.theme}
             self.look_changed.emit()
         self.sync(animate)
         if self.text_zoom != self.desk.view["zoom"]:
@@ -726,7 +726,7 @@ class MPanels(QtWidgets.QWidget):
         """A kept layout (``Desk.to_json``), once every surface is added; False: it did not fit
         these surfaces and the layout stays as registered."""
         ok = self.desk.restore(data)
-        self._look = dict(self.desk.look)
+        self._look = {**self.desk.look, **self.desk.theme}
         self.text_zoom = self.desk.view["zoom"]
         self.sync(animate=False)
         self.look_changed.emit()
@@ -856,7 +856,7 @@ class MPanels(QtWidgets.QWidget):
     def paintEvent(self, e) -> None:  # noqa: N802 - Qt override
         """The desk's background; not at 100%, the home area's outline (where "the screen" is)."""
         p = QtGui.QPainter(self)
-        p.fillRect(self.rect(), QtGui.QColor(D.colour(self.desk.look["scheme"], "window")))
+        p.fillRect(self.rect(), QtGui.QColor(D.colour(self.desk.theme["scheme"], "window")))
         if self.desk.at_home():
             return
         home = self.desk.to_screen(Rect(0, 0, 1, 1))
@@ -866,7 +866,7 @@ class MPanels(QtWidgets.QWidget):
             home.w * self.width(),
             home.h * self.height(),
         )
-        scheme = self.desk.look["scheme"]
+        scheme = self.desk.theme["scheme"]
         p.setPen(
             QtGui.QPen(QtGui.QColor(D.colour(scheme, "border-strong")), 1, Qt.PenStyle.DashLine)
         )
@@ -1079,7 +1079,7 @@ class MPanels(QtWidgets.QWidget):
         every widget in every panel)."""
         m = QtWidgets.QMenu(self)
         look = self.desk.look
-        m.setStyleSheet(D.app_qss(look["scheme"], look["density"], self.base_px))
+        m.setStyleSheet(D.app_qss(self.desk.theme["scheme"], look["density"], self.base_px))
         return m
 
     def options_menu(self, sid: str, at: QtCore.QPoint) -> None:
@@ -1163,7 +1163,8 @@ class MPanels(QtWidgets.QWidget):
         return wa
 
     def look_menus(self, m: QtWidgets.QMenu) -> None:
-        """Density, Motion, Scheme and Tone for the whole desk, as checkable submenus."""
+        """Density and Motion (the look) and Scheme and Tone (the theme) for the whole desk, as
+        checkable submenus."""
         for name, key in (
             ("Density", "density"),
             ("Motion", "motion"),
@@ -1172,10 +1173,11 @@ class MPanels(QtWidgets.QWidget):
         ):
             sub = m.addMenu(name)
             group = QtGui.QActionGroup(sub)
-            for v in LOOK[key]:
+            values, now = (LOOK, self.desk.look) if key in LOOK else (THEME, self.desk.theme)
+            for v in values[key]:
                 a = sub.addAction(v, lambda k=key, v=v: self.op({"op": k, "value": v}))
                 a.setCheckable(True)
-                a.setChecked(self.desk.look[key] == v)
+                a.setChecked(now[key] == v)
                 group.addAction(a)
 
     def zoom_actions(self, m: QtWidgets.QMenu) -> None:

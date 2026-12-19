@@ -2338,6 +2338,12 @@ table and list touches (6); the talk panel and the View card stay overlays of th
 is a panel beside the Cypher viewer rather than a tab behind it; the area sizes, `COVERED` and the default text
 size are guesses to try.
 
+**Changed 2026-12-19: the boundary between intent and presentation** (the owner's morning talk; agreed fixes 1-4).
+1. The desk's `look` holds intent only (density, motion); scheme and tone moved to `Desk.theme`, which the desk keeps and logs but its rules never read. A layout kept before keeps its scheme and tone.
+2. `Desk.intent(id)` gives what is meant for a surface in closed words (placement, area, attention, folds, family, font, density, motion), and `design.tone` / `design.opacity` take the theme.
+3. `Desk.emphasis(item, related)` gives an item's emphasis state (subject, related, faded, plain); `design.EMPHASIS_ROLE` / `emphasis_colour` draw it.
+4. An import contract keeps the intent modules (desk, layout, state, spec, tools, unfolding) from importing `design` or the palette, and a test finds no colour spelt in them.
+
 ## D70. Arrangements: one layered graph flat, melded or as a stack of planes in space, which can be switched off (provisional) — 2026-12-19
 
 **Context.** Four 3D drafts (stack-and-meld, layers-in-space, focus-stage, layer-walk; 2026-12-14/15, kept outside
