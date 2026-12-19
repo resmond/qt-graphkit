@@ -2112,3 +2112,62 @@ asked for a first slice folded into the composite-rules branch before the merge.
 formatting; boxes and breadcrumbs beyond the one trail; several moves at once; walkthroughs that point with
 spans; character-level fades and moves; other languages; the VS Code side; the merge tools' and
 `git diff --color-moved`'s prior art; whether "revelation" clashes with its use in the stack-and-meld draft.
+
+## D69. MPanels: the window's panels on one desk, promoted from the whiteboard draft (provisional) — 2026-12-18
+
+**Context.** The whiteboard draft (Sentences & Cypher over a read-only capture) grew "floaties": panels that dock,
+float and shrink, with folding sections that tear out and dock inside other panels, then attention and tones, a
+desk that zooms and pans, and the touch-ups (design values, type scale, depth, hover and focus). The owner, on
+2026-12-18: "This is getting really close. I think we are ready to do the promotion into a branch and then another
+review in the morning before the merge." They chose main as the base (apart from the unmerged D67/D68 work) and
+the scope "Framework + all panels": every panel of the app moves onto the desk. Promoted from the draft as it
+stood at its commit b1deb51 and before; rewritten, not copied (ADR 0008), with the draft's checks as acceptance
+tests.
+
+**Decision.**
+1. **The model is the core's, with no Qt** (graphkit-core `mwidget.desk`): a `Desk` of surfaces and sections.
+   A surface's **placement** (docked, floating, shrunk) is a setting beside the MWidget states, not one of them.
+   Areas: left, centre, right, bottom (the bottom spans the width, the sides stand above it, the centre between;
+   a hidden surface gives up its room; a registered surface whose sections are all away hides until one comes
+   home). Sections fold, tear out, go beside or below in another surface, go home (they travel as items do,
+   `Layout.away`); `standard` puts everything back. Every change is one logged op that replays; per-surface
+   options (text size) and per-section preferences; `to_json` / `restore` keep the layout (never a guide's step).
+2. **Attention in three layers** (the person's choice over a guide's step, `guide_focus {surfaces, active}` and
+   `guide_clear`, over the rule: mostly covered by the front floating surface is low). **Tones** follow it (the
+   owner: light for the focus panel(s), medium for the active ones): low dark, medium medium, high light;
+   `TONE_LOW_OPACITY` 0.8 fades a low one. Tone *one* keeps every panel in the desk's scheme.
+3. **The desk view:** zoom 20% to 200%, pan, fit, a view op; kept with the layout, reset by `standard` (the owner:
+   "zoom out pan around and reposition panels then zoom back in and scroll as needed ... I want to hold onto that
+   with a high bias").
+4. **Design values** (`mwidget.design`, on the palette): dark / medium / light schemes, radius, spacing,
+   elevation, a type scale, motion, densities (comfortable, compact), family accents, the tones, and the style
+   sheets (chrome, content, app). Look ops: density, motion, scheme, tone; subject (emphasis).
+5. **Agents use the same ops** (`mwidget.tools`, group `layout`): `layout_state` and `layout_op`. The app lists
+   them among its editor-link tools, so the MCP bridge routes them with no change of its own; the guide's named
+   targets include every panel and its bar buttons (`desk.<id>`, `desk.<id>.options`, `.size`, `.dock`,
+   `desk.zoom`), so a guide can point while it focuses, zooms and fits.
+6. **The Qt host knows no app** (qt-graphkit `widgets.mpanels`): `MPanels` draws a `Desk` (bars with ⋯ ◱ ⇱ ×,
+   section headers with ▾ ⇗ ⌂, scrolling columns, drop marks, area edges, grips; a fade or a shadow per panel;
+   a style sheet per panel in its tone). Ctrl+wheel on the empty desk and Ctrl+Shift+wheel anywhere zoom (Ctrl+
+   wheel alone stays with the widget under it: the graph keeps its own zoom); the wheel or a drag on the empty desk
+   pans; a double-click there fits; text catches up a moment after the wheel stops; not at 100%, the home area is
+   outlined. Surfaces can be added one by one, a kept layout restored, and each has a dock-like handle (show,
+   hide, raise, title) for hosts leaving `QDockWidget`. A floating panel takes part in MakeRoom (D43) as a card
+   does, and MakeRoom's strips hold a panel out of sight without hiding it in the model. The ⋯ menu: text size,
+   the panel's own options, then Attention. Of D46's accordion only the fold glyphs are reused (the Accordion is a
+   pick-list widget, not a container).
+7. **The app is one desk** (qt-graphkit-app): the graph in the centre (drawn plain: no effect over its view),
+   work items on the left, Lenses, Review and the Revelation-renderer on the right, the Cypher viewer, the chat,
+   the job builder and the console along the bottom. The panel buttons over the graph (D28) show and hide them,
+   floating by default or docked as last chosen. A Layout menu (standard, Make room, zoom, density, motion,
+   scheme, tone, the panels), − 100% + Fit all in the bottom bar, Ctrl+Shift+− / + / 0 / 9. The appearance
+   setting's light and dark pick the desk's scheme. Panel text (Settings, 140% by default) sets the desk's text
+   size, so the whiteboard's doubling is not needed. The layout is kept between runs; panels start shown or
+   hidden as before.
+
+**Sliced off:** the whiteboard itself (capture, board, the pattern language) stays a draft.
+
+**Not yet (deferred, noted with the owner's touch-up picks):** icons for the bar buttons (touch-up 5) and the
+table and list touches (6); the talk panel and the View card stay overlays of the graph (not surfaces); the chat
+is a panel beside the Cypher viewer rather than a tab behind it; the area sizes, `COVERED` and the default text
+size are guesses to try.
