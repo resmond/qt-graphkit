@@ -117,3 +117,29 @@ def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
     assert desk_view.desk.surface("console").shown
     desk_view.hold("console", False)
     assert desk_view.panel("console").isVisible()
+
+
+def test_a_surface_added_later_and_its_dock_like_handle(desk_view, qtbot):
+    desk_view.add("chat", "Chat", QtWidgets.QLabel("chat"), area="bottom", shown=False)
+    h = desk_view.handle("chat")
+    assert h is desk_view.handle("chat") and h.isHidden()
+    seen = []
+    h.visibilityChanged.connect(seen.append)
+    h.show()
+    assert not h.isHidden() and h.isVisible() and seen == [True]
+    h.setWindowTitle("Talk")
+    assert h.windowTitle() == "Talk" and desk_view.panel("chat").title.text() == "Talk"
+    assert not h.isFloating() and h.widget().text() == "chat"
+    h.close()
+    assert h.isHidden() and seen == [True, False]
+
+
+def test_a_kept_layout_comes_back(desk_view):
+    desk_view.op({"op": "float", "surface": "console"}, animate=False)
+    desk_view.op({"op": "zoom", "value": 0.5}, animate=False)
+    kept = desk_view.desk.to_json()
+    desk_view.op({"op": "standard"}, animate=False)
+    assert desk_view.restore(kept)
+    assert desk_view.desk.surface("console").placement == "floating"
+    assert desk_view.text_zoom == 0.5
+    assert not desk_view.restore({"surfaces": []})

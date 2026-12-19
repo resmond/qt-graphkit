@@ -617,6 +617,7 @@ class MPanels(QtWidgets.QWidget):
             fr.hide()
         self.panels: dict[str, Panel] = {}
         self._controls: dict[str, tuple[QtWidgets.QWidget, bool]] = {}
+        self._handles: dict[str, SurfaceHandle] = {}
         self.edges = {a: _AreaEdge(self, a) for a in ("left", "right", "bottom")}
         self.setAcceptDrops(True)
         self.anims = QtCore.QParallelAnimationGroup(self)
@@ -681,6 +682,8 @@ class MPanels(QtWidgets.QWidget):
         self.titles[surface] = text
         if surface in self.panels:
             self.panels[surface].rebuild()
+        if surface in self._handles:
+            self._handles[surface].windowTitleChanged.emit(text)
 
     def set_controls(self, surface: str, controls: QtWidgets.QWidget, show_title: bool = True):
         """A surface's own controls in its title row."""
@@ -690,6 +693,54 @@ class MPanels(QtWidgets.QWidget):
 
     def panel(self, surface: str) -> Panel:
         return self.panels[surface]
+
+    def add(
+        self,
+        id: str,
+        title: str,
+        content: QtWidgets.QWidget,
+        *,
+        plain: bool = False,
+        fixed: bool = False,
+        **register,
+    ) -> Panel:
+        """One more surface of one section, ``content``, after the desk was made (a host that
+        builds its panels one by one); ``register``: the ``Desk.register`` options."""
+        self.desk.register(id, title, **register)
+        fr = SectionFrame(self, id, content)
+        fr.setParent(self)
+        fr.hide()
+        self.frames[id] = fr
+        if plain:
+            self.plain.add(id)
+        if fixed:
+            self.fixed.add(id)
+        self._shown[id] = self.desk.surface(id).shown
+        self.sync(animate=False)
+        return self.panels[id]
+
+    def restore(self, data: dict | None) -> bool:
+        """A kept layout (``Desk.to_json``), once every surface is added; False: it did not fit
+        these surfaces and the layout stays as registered."""
+        ok = self.desk.restore(data)
+        self._look = dict(self.desk.look)
+        self.text_zoom = self.desk.view["zoom"]
+        self.sync(animate=False)
+        self.look_changed.emit()
+        shown = {s.id: s.shown for s in self.desk.surfaces}
+        for sid, on in shown.items():
+            if self._shown.get(sid) != on:
+                self.shown_changed.emit(sid, on)
+        self._shown = shown
+        self.changed.emit()
+        return ok
+
+    def handle(self, surface: str) -> SurfaceHandle:
+        """A dock-like handle on a surface (show, hide, raise, title), for a host moving from
+        ``QDockWidget``s; one per surface."""
+        if surface not in self._handles:
+            self._handles[surface] = SurfaceHandle(self, surface)
+        return self._handles[surface]
 
     def hold(self, surface: str, held: bool) -> None:
         """Keep a shown surface out of sight (``held``) or let it be drawn again; the model is
@@ -1026,7 +1077,7 @@ class MPanels(QtWidgets.QWidget):
         self.build_options(sid).exec(at)
 
     def build_options(self, sid: str) -> QtWidgets.QMenu:
-        """The ⋯ menu: text size, attention, then each section's own options, then what any
+        """The ⋯ menu: text size, then each section's own options, then attention and what any
         panel offers."""
         s = self.desk.surface(sid)
         m = QtWidgets.QMenu(self)
@@ -1060,7 +1111,6 @@ class MPanels(QtWidgets.QWidget):
         wa = QtWidgets.QWidgetAction(m)
         wa.setDefaultWidget(row)
         m.addAction(wa)
-        m.addAction(self._attention_row(m, sid))
         secs = s.sections()
         for sec in secs:
             if sec in self.extras:
@@ -1072,6 +1122,8 @@ class MPanels(QtWidgets.QWidget):
                     f.setBold(True)
                     head.setFont(f)
                 self.extras[sec](m)
+        m.addSeparator()
+        m.addAction(self._attention_row(m, sid))
         m.addSeparator()
         self._section_actions(m, secs)
         if id_closable(self, sid):
@@ -1141,6 +1193,68 @@ class MPanels(QtWidgets.QWidget):
         return out
 
 
+class SurfaceHandle(QtCore.QObject):
+    """A surface seen as a dock was: ``show``, ``hide``, ``raise_``, ``isHidden``, its title.
+    Every call is an op on the desk, so the layout is kept and logged as any other change."""
+
+    visibilityChanged = Signal(bool)  # noqa: N815 - the QDockWidget name
+    windowTitleChanged = Signal(str)  # noqa: N815 - the QDockWidget name
+
+    def __init__(self, dv: MPanels, surface: str) -> None:
+        super().__init__(dv)
+        self.desk_view, self.id = dv, surface
+        dv.shown_changed.connect(self._shown)
+
+    def _shown(self, sid: str, on: bool) -> None:
+        if sid == self.id:
+            self.visibilityChanged.emit(on)
+
+    def objectName(self) -> str:  # noqa: N802 - the QDockWidget name
+        return f"{self.id}-panel"
+
+    def widget(self) -> QtWidgets.QWidget:
+        return self.desk_view.frames[self.id].content
+
+    def panel(self) -> Panel:
+        return self.desk_view.panel(self.id)
+
+    def windowTitle(self) -> str:  # noqa: N802 - the QDockWidget name
+        return self.desk_view.titles.get(self.id, self.desk_view.desk.surface(self.id).title)
+
+    def setWindowTitle(self, text: str) -> None:  # noqa: N802 - the QDockWidget name
+        if text != self.windowTitle():
+            self.desk_view.set_title(self.id, text)
+
+    def isHidden(self) -> bool:  # noqa: N802 - the QDockWidget name
+        return not self.desk_view.desk.surface(self.id).shown
+
+    def isVisible(self) -> bool:  # noqa: N802 - the QDockWidget name
+        return self.panel().isVisible()
+
+    def isVisibleTo(self, ancestor: QtWidgets.QWidget) -> bool:  # noqa: N802 - the Qt name
+        return self.panel().isVisibleTo(ancestor)
+
+    def isFloating(self) -> bool:  # noqa: N802 - the QDockWidget name
+        return self.desk_view.desk.surface(self.id).placement != "docked"
+
+    def setVisible(self, on: bool) -> None:  # noqa: N802 - the QDockWidget name
+        if on != (not self.isHidden()):
+            self.desk_view.op({"op": "show" if on else "hide", "surface": self.id})
+
+    def show(self) -> None:
+        self.setVisible(True)
+
+    def hide(self) -> None:
+        self.setVisible(False)
+
+    def close(self) -> bool:
+        self.hide()
+        return True
+
+    def raise_(self) -> None:
+        self.desk_view.op({"op": "raise", "surface": self.id}, quiet=True)
+
+
 class ZoomControls(QtWidgets.QWidget):
     """− 100% + Fit all, for a host's bar: the desk's zoom at a glance."""
 
@@ -1175,4 +1289,4 @@ class ZoomControls(QtWidgets.QWidget):
         self.level.setText(f"{round(self.dv.desk.view['zoom'] * 100)}%")
 
 
-__all__ = ["MPanels", "Panel", "SectionFrame", "ZoomControls", "MIME"]
+__all__ = ["MPanels", "Panel", "SectionFrame", "SurfaceHandle", "ZoomControls", "MIME"]
