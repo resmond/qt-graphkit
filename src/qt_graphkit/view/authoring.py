@@ -13,47 +13,25 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+
+from graphkit_core.mwidget import design as D
+from graphkit_core.mwidget.card_looks import CARD_LOOKS, CardLook
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view.shapes import outline_path
 
 P, R = QtCore.QPointF, QtCore.QRectF
-BACK = "#1d2023"
-AMBER = "#f0b040"
-BLUE = "#8fb8e0"
-WHITE = "#f2f4f6"
+SCHEME = "dark"  # the authoring scene's colours: design's roles (D69) in this scheme
+BACK = D.colour(SCHEME, "canvas")
+AMBER = D.colour(SCHEME, "mark")
+BLUE = D.colour(SCHEME, "accent-text")
+WHITE = D.colour(SCHEME, "title")
 
 
-@dataclass(frozen=True)
-class Look:
-    fill: str
-    border: str
-    text: str
-    dashed: bool
-    size: float  # point size
-    bold: bool
-    rest: float = 1.0  # opacity at rest, for the faintest offer (the busiest is opaque)
-
-
-# contrast (the owner, 2026-12-15): near-white on darker fills, tabs and phantoms bright at rest
-STRONG = {
-    "chosen": Look("#2f5f8f", BLUE, "#ffffff", False, 11, True),
-    "step": Look("#1c2127", "#a9b4c0", "#f4f6f8", True, 9.5, False, 0.72),
-    "filter": Look("#1b2a20", "#93c7a0", "#ecf7ef", True, 9.5, False, 0.72),
-    "more": Look("#1c2127", "#a9b4c0", "#f4f6f8", True, 9.5, True, 0.72),
-    "mod": Look("#3a3320", "#c9a14a", "#f0dcae", False, 9, False),
-    "rim": Look("#202a35", "#5d7fa3", "#ffffff", False, 9, False),
-}
-SOFT = {
-    "chosen": Look("#34506b", "#7c98b4", "#dde6ee", False, 11, True),
-    "step": Look("#22272d", "#7d8792", "#c4cad0", True, 9.5, False, 0.5),
-    "filter": Look("#212b24", "#76967e", "#c4d2c8", True, 9.5, False, 0.5),
-    "more": Look("#22272d", "#7d8792", "#c4cad0", True, 9.5, True, 0.5),
-    "mod": Look("#36311f", "#a08443", "#d8c69c", False, 9, False),
-    "rim": Look("#222a32", "#4d6680", "#dde6ee", False, 9, False),
-}
-LOOKS = {"strong": STRONG, "soft": SOFT}
+# the cards' own looks, tuned by hand for contrast: design data in the core (D69, round 2)
+Look = CardLook
+STRONG, SOFT = CARD_LOOKS["strong"], CARD_LOOKS["soft"]
+LOOKS = CARD_LOOKS
 
 
 def font(size: float, bold: bool = False, italic: bool = False) -> QtGui.QFont:
@@ -158,16 +136,18 @@ class BoxItem(QtWidgets.QGraphicsObject, Pointable):
     def paint(self, p: QtGui.QPainter, _option, _widget=None) -> None:
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         if self.lit:
-            p.setPen(QtGui.QPen(QtGui.QColor(240, 176, 64, 120), 9))
+            p.setPen(QtGui.QPen(QtGui.QColor(*D.rgba_of(AMBER, 120)), 9))
             p.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(self.rect.adjusted(-3, -3, 3, 3), 9, 9)
+            glow = D.radius("large")
+            p.drawRoundedRect(self.rect.adjusted(-3, -3, 3, 3), glow, glow)
         ring = self.cursor_ring
         pen = QtGui.QPen(QtGui.QColor(AMBER if ring else self.look.border), 3 if ring else 1.3)
         if self.look.dashed:
             pen.setStyle(QtCore.Qt.PenStyle.DashLine)
         p.setPen(pen)
         p.setBrush(QtGui.QColor(self.look.fill))
-        p.drawRoundedRect(self.rect, 7, 7)
+        corner = D.radius("medium")
+        p.drawRoundedRect(self.rect, corner, corner)
         if not self.text:
             return
         p.setPen(QtGui.QColor(self.look.text))
@@ -275,36 +255,37 @@ class PhantomItem(QtWidgets.QGraphicsObject, Pointable):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         r = self.rect
         if self.lit:
-            p.setPen(QtGui.QPen(QtGui.QColor(240, 176, 64, 110), 8))
+            p.setPen(QtGui.QPen(QtGui.QColor(*D.rgba_of(AMBER, 110)), 8))
             p.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), 10, 10)
+            glow = D.radius("xlarge")
+            p.drawRoundedRect(r.adjusted(-3, -3, 3, 3), glow, glow)
         pen = QtGui.QPen(QtGui.QColor(BLUE), 1.6)
         pen.setStyle(QtCore.Qt.PenStyle.DashLine)
         p.setPen(pen)
-        p.setBrush(QtGui.QColor(34, 56, 79, 230))
+        p.setBrush(QtGui.QColor(*D.rgba_of(D.colour(SCHEME, "accent-soft"), 230)))
         path = outline_path(self.outline, r.width(), r.height()).translated(r.topLeft())
         if self.outline == "box":
             path = QtGui.QPainterPath()
-            path.addRoundedRect(r, 8, 8)
+            path.addRoundedRect(r, D.radius("large"), D.radius("large"))
         p.drawPath(path)
         inset = 22 if self.outline in ("hexagon", "slanted", "pill") else 12
         y = r.top() + self.top
-        text = QtGui.QColor("#c4cad0" if self.soft else "#ffffff")
+        text = QtGui.QColor(D.colour(SCHEME, "text" if self.soft else "title"))
         p.setPen(text)
         p.setFont(self.f_head)
         centre = QtCore.Qt.AlignmentFlag.AlignCenter
         p.drawText(R(r.left() + inset, y, r.width() - 2 * inset, self.h_head), centre, self.title)
         y += self.h_head
         if self.band:  # a header band, as a class box in a diagram
-            p.setPen(QtGui.QPen(QtGui.QColor(143, 184, 224, 120), 1))
+            p.setPen(QtGui.QPen(QtGui.QColor(*D.rgba_of(BLUE, 120)), D.BORDER["thin"]))
             p.drawLine(P(r.left(), y + 2), P(r.right(), y + 2))
         y += 6
-        p.setPen(QtGui.QColor("#e6f0fa") if not self.soft else text)
+        p.setPen(QtGui.QColor(WHITE) if not self.soft else text)
         p.setFont(self.f_phrase)
         mp = QtGui.QFontMetricsF(self.f_phrase).height() * (self.phrase.count("\n") + 1)
         p.drawText(R(r.left() + inset, y, r.width() - 2 * inset, mp), centre, self.phrase)
         y += mp + 6
-        p.setPen(QtGui.QColor("#d4e2ee") if not self.soft else text)
+        p.setPen(QtGui.QColor(D.colour(SCHEME, "text")) if not self.soft else text)
         p.setFont(self.f_line)
         ml = QtGui.QFontMetricsF(self.f_line).height()
         for line in self.lines:
@@ -429,8 +410,8 @@ def cone(
         "bottom": (s.bottomLeft(), t.topLeft(), t.topRight(), s.bottomRight()),
     }[side]
     grad = QtGui.QLinearGradient(s.center(), t.center())
-    grad.setColorAt(0.0, QtGui.QColor(240, 176, 64, 70))
-    grad.setColorAt(1.0, QtGui.QColor(240, 176, 64, 18))
+    grad.setColorAt(0.0, QtGui.QColor(*D.rgba_of(AMBER, 70)))
+    grad.setColorAt(1.0, QtGui.QColor(*D.rgba_of(AMBER, 18)))
     return QtGui.QPolygonF(list(corners)), grad
 
 

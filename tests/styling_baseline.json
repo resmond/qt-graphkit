@@ -1,0 +1,154 @@
+{
+ "totals": {
+  "colour": 9,
+  "px": 22,
+  "margins": 44,
+  "radius": 25
+ },
+ "files": {
+  "qt_graphkit/view/lines.py": {
+   "colour": 2,
+   "px": 0,
+   "margins": 0,
+   "radius": 1
+  },
+  "qt_graphkit/view/shapes.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 2
+  },
+  "qt_graphkit/view/text_viewer.py": {
+   "colour": 1,
+   "px": 0,
+   "margins": 0,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/accordion.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 1
+  },
+  "qt_graphkit/widgets/arrangement.py": {
+   "colour": 1,
+   "px": 1,
+   "margins": 1,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/authoring.py": {
+   "colour": 0,
+   "px": 1,
+   "margins": 0,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/backstage.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 2,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/capture.py": {
+   "colour": 0,
+   "px": 4,
+   "margins": 3,
+   "radius": 3
+  },
+  "qt_graphkit/widgets/change.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/cues.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 1
+  },
+  "qt_graphkit/widgets/evidence.py": {
+   "colour": 2,
+   "px": 0,
+   "margins": 4,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/graph_widget.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 1,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/guide.py": {
+   "colour": 0,
+   "px": 2,
+   "margins": 2,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/marks.py": {
+   "colour": 2,
+   "px": 2,
+   "margins": 1,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/mwidget.py": {
+   "colour": 0,
+   "px": 3,
+   "margins": 4,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/overlays.py": {
+   "colour": 0,
+   "px": 1,
+   "margins": 0,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/presenter.py": {
+   "colour": 0,
+   "px": 4,
+   "margins": 11,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/property_panel.py": {
+   "colour": 1,
+   "px": 0,
+   "margins": 0,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/receding.py": {
+   "colour": 0,
+   "px": 1,
+   "margins": 1,
+   "radius": 1
+  },
+  "qt_graphkit/widgets/room.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 1
+  },
+  "qt_graphkit/widgets/sequence.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 0,
+   "radius": 3
+  },
+  "qt_graphkit/widgets/stage.py": {
+   "colour": 0,
+   "px": 3,
+   "margins": 5,
+   "radius": 2
+  },
+  "qt_graphkit/widgets/supernotes.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 3,
+   "radius": 0
+  },
+  "qt_graphkit/widgets/unfolding.py": {
+   "colour": 0,
+   "px": 0,
+   "margins": 6,
+   "radius": 0
+  }
+ }
+}

@@ -18,6 +18,7 @@ from collections.abc import Callable
 
 from graphkit_core.live import LiveNode
 from graphkit_core.model import NOTE_AT_SCALE
+from graphkit_core.mwidget import design as D
 from graphkit_core.perspective import Row
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
@@ -43,7 +44,11 @@ HORIZONTAL = NodeGraphQt.constants.LayoutDirectionEnum.HORIZONTAL.value
 PORT_SIDES = {"top-bottom": VERTICAL, "left-right": HORIZONTAL}
 SLOT_LABEL_PAD = 4.0
 HALO = 7.0  # how far a halo reaches beyond the node
-SELECTED_EDGE = (254, 207, 42)  # an outline's edge while the node is selected
+SCHEME = "dark"  # the scene's own colours: design's roles (D69) in this scheme
+SELECTED_EDGE = D.rgba_of(D.colour(SCHEME, "selected"), 255)[:3]  # a selected node's outline
+NOTE_BACK = D.rgba_of(D.colour(SCHEME, "canvas"), 240)  # a note card: see-through canvas
+NOTE_KIND = D.mix(D.colour(SCHEME, "text-dim"), D.colour(SCHEME, "text"), 0.5)
+NOTE_TEXT = D.colour(SCHEME, "title")
 CLICK = 4  # a press and release closer than this (px) is a click, not a drag
 
 
@@ -97,12 +102,13 @@ class NoteItem(QtWidgets.QGraphicsItem):
         painter.save()
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
         painter.setPen(QtGui.QPen(QtGui.QColor(*self.node.border_color[:3]).lighter(135), 1))
-        painter.setBrush(QtGui.QColor(24, 25, 27, 240))
-        painter.drawRoundedRect(R(0, 0, self.WIDE, self.h), 4, 4)
-        painter.setPen(QtGui.QColor(175, 180, 186))
+        painter.setBrush(QtGui.QColor(*NOTE_BACK))
+        corner = D.radius("small")
+        painter.drawRoundedRect(R(0, 0, self.WIDE, self.h), corner, corner)
+        painter.setPen(QtGui.QColor(NOTE_KIND))
         painter.setFont(self._font(bold=True))
         painter.drawText(R(8, 3, self.WIDE - 16, 16), LEFT, self.node.live.fact.type)
-        painter.setPen(QtGui.QColor(235, 235, 235))
+        painter.setPen(QtGui.QColor(NOTE_TEXT))
         painter.setFont(self._font())
         painter.drawText(R(8, 20, self.WIDE - 16, self.h), LEFT, self.node.graphkit_note)
         painter.restore()
@@ -233,7 +239,8 @@ class GraphkitNodeItem(_NodeItem):
             return None
         if self.graphkit_form == "repeat":
             path = QtGui.QPainterPath()
-            path.addRoundedRect(R(0, 0, self._width, self._height), 7, 7)
+            corner = D.radius("medium")  # as the repeat form draws it
+            path.addRoundedRect(R(0, 0, self._width, self._height), corner, corner)
             return path
         return outline_path(self.graphkit_outline, self._width, self._height)
 
@@ -359,13 +366,15 @@ class GraphkitNodeItem(_NodeItem):
                 c = QtGui.QColor(color)
                 c.setAlpha(alpha)
                 painter.setPen(QtGui.QPen(c, k))
-                painter.drawRoundedRect(rect.adjusted(-k / 2, -k / 2, k / 2, k / 2), 6, 6)
+                corner = D.radius("medium")
+                painter.drawRoundedRect(rect.adjusted(-k / 2, -k / 2, k / 2, k / 2), corner, corner)
         else:
             pen = QtGui.QPen(color, 3.5 if e == "strong" else 2.0)
             if e == "dashed":
                 pen.setStyle(QtCore.Qt.PenStyle.DashLine)
             painter.setPen(pen)
-            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 4, 4)
+            corner = D.radius("small")
+            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), corner, corner)
         painter.restore()
 
     # ---- controls inside the node (D33) --------------------------------------------------

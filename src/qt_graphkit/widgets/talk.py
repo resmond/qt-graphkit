@@ -38,6 +38,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import Spec, Store
+from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 from graphkit_core.talk import (
     ALL,
@@ -88,7 +89,13 @@ DETAIL_TIPS = {
     ALL: "Everything the agent wrote to be spoken",
 }
 AGAIN, PREFER = "Say it again as", "I prefer this one"
-COLOURS = {IDLE: "", TALKING: "#ff9f1c", HEARING: "#e5484d", WORKING: "#4c9be8"}
+SCHEME = "dark"  # the activity dots: design's agent roles (D69) in this scheme
+COLOURS = {
+    IDLE: "",
+    TALKING: D.colour(SCHEME, "agent"),
+    HEARING: D.colour(SCHEME, "hearing"),
+    WORKING: D.colour(SCHEME, "working"),
+}
 TRIGGER, VOICE, PIN = "trigger", "voice", "pin"  # the parts ``arrange`` knows besides the rows
 LINES = (SPEAKING, LISTENING, TRIGGER, SELECTING)  # the lines, in their first order
 # a guide's target (``talk.<name>...``) -> the line or part it is in, for ``reveal``
@@ -113,20 +120,24 @@ def _style(palette: QtGui.QPalette) -> str:
         *(round(b + (t - b) * 0.5) for b, t in zip(back.getRgb(), text.getRgb(), strict=True))
     ).name()
     button = "QPushButton#talk-choice"
+    thin, thick, s0, s1 = D.BORDER["thin"], D.BORDER["thick"], D.space(0), D.space(1)
+    rl, rs = D.radius("large"), D.radius("small")
     return (
-        "QFrame#talk-panel { background: palette(window); border: 1px solid palette(mid);"
-        " border-radius: 8px; }"
+        "QFrame#talk-panel { background: palette(window);"
+        f" border: {thin}px solid palette(mid); border-radius: {rl}px; }}"
         f" {button} {{ background: palette(button); color: palette(button-text);"
-        " border: 1px solid palette(mid); border-radius: 5px; padding: 3px 10px; }"
+        f" border: {thin}px solid palette(mid); border-radius: {rs}px; padding: {s0}px {s1}px; }}"
         f" {button}:hover, {button}:focus {{ border-color: palette(highlight); }}"
         f' {button}[look="off"] {{ background: {off}; color: palette(window-text);'
         " font-weight: bold; }"
         f' {button}[look="on"] {{ background: palette(highlight);'
         " color: palette(highlighted-text); border-color: palette(highlight); font-weight: bold; }"
         f' {button}[look="waiting"] {{ background: transparent; color: palette(window-text);'
-        " border: 2px dashed palette(window-text); padding: 2px 9px; font-weight: bold; }"
+        f" border: {thick}px dashed palette(window-text);"
+        f" padding: {s0 - thick + thin}px {s1 - thick + thin}px; font-weight: bold; }}"
         " QToolButton#talk-more { background: palette(button); color: palette(button-text);"
-        " border: 1px solid palette(mid); border-radius: 5px; padding: 3px 8px; }"
+        f" border: {thin}px solid palette(mid); border-radius: {rs}px;"
+        f" padding: {s0}px {s1}px; }}"
         " QToolButton#talk-more:checked { font-weight: bold; border-color: palette(highlight); }"
         " QToolButton#talk-more:hover, QToolButton#talk-more:focus"
         " { border-color: palette(highlight); }"
@@ -164,7 +175,7 @@ class TalkPanel(QtWidgets.QFrame):
         self._colours: tuple[str, str] | None = None  # the style sheet was made for
         self._restyle()
         grid = QtWidgets.QGridLayout(self)
-        grid.setContentsMargins(12, 8, 12, 8)
+        grid.setContentsMargins(D.space(2), D.space(1), D.space(2), D.space(1))
         grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(5)
         self.head = self._head()
@@ -208,7 +219,7 @@ class TalkPanel(QtWidgets.QFrame):
         self.trigger_line = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(self.trigger_line)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        row.setSpacing(D.space(0))
         row.addWidget(self.trigger)
         row.addWidget(self.word)
         self.answers = self._choice(
@@ -238,8 +249,8 @@ class TalkPanel(QtWidgets.QFrame):
 
         head = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(head)
-        row.setContentsMargins(0, 0, 0, 2)
-        row.setSpacing(4)
+        row.setContentsMargins(0, 0, 0, 0)  # the grid spaces the rows
+        row.setSpacing(D.space(0))
         self.grip = Grip(self, "Talk panel")  # type: ignore[arg-type] - it has the grab_* calls
         self.grip.setToolTip(GRIP_TIP)
         self.dots = QtWidgets.QLabel()
@@ -333,7 +344,8 @@ class TalkPanel(QtWidgets.QFrame):
         for w in (self.dots, *self.level_buttons.values()):
             w.setFont(font)
         z = self.zoom if self.spec is not None else 1.0
-        self.layout().setContentsMargins(round(12 * z), round(8 * z), round(12 * z), round(8 * z))
+        side, top = round(D.space(2) * z), round(D.space(1) * z)
+        self.layout().setContentsMargins(side, top, side, top)
         self._lay_out()
         self.refresh()
 
@@ -477,7 +489,7 @@ class TalkPanel(QtWidgets.QFrame):
     def _how(self) -> QtWidgets.QWidget:
         part = QtWidgets.QWidget()
         box = QtWidgets.QGridLayout(part)
-        box.setContentsMargins(14, 0, 0, 4)
+        box.setContentsMargins(D.space(2), 0, 0, D.space(0))
         box.setHorizontalSpacing(8)
         box.setVerticalSpacing(5)
         box.setColumnStretch(3, 1)
@@ -523,7 +535,7 @@ class TalkPanel(QtWidgets.QFrame):
         box.addWidget(self.questions, 1, 3, 1, 2, Qt.AlignmentFlag.AlignRight)
         box.addWidget(self.voice, 2, 1, 1, 2)
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(D.space(1))
         row.addWidget(self.again)
         row.addWidget(self.prefer)
         row.addStretch(1)

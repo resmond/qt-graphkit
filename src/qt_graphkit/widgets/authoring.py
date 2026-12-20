@@ -53,6 +53,7 @@ from graphkit_core.authoring.rich import EXAMPLES
 from graphkit_core.authoring.snuggle import CORNERS, SIDE_NAMES, more
 from graphkit_core.model.framing import Rect, frame, reading_floor
 from graphkit_core.model.packed import PHANTOM_ROOM, packed_tree
+from graphkit_core.mwidget import design as D
 from graphkit_core.perspective import Rule
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -61,6 +62,7 @@ from qt_graphkit.view.authoring import (
     BACK,
     BLUE,
     LOOKS,
+    SCHEME,
     WHITE,
     BoxItem,
     GhostItem,
@@ -550,7 +552,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         )
         head.setZValue(0.5)
         t = self._scene.addSimpleText(verb(c.rel) + ("  (if any)" if c.optional else ""), font(10))
-        t.setBrush(QtGui.QColor("#d2e6fa"))
+        t.setBrush(QtGui.QColor(D.colour(SCHEME, "text")))
         mid = path.pointAtPercent(0.5)
         t.setPos(mid.x() - t.boundingRect().width() / 2, mid.y() - 18)
 
@@ -608,7 +610,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
             p0, side = P(cg.scene_outer().right(), cg.scene_card().center().y()), "right"
         b = ph.rect.translated(ph.pos())
         p1 = P(b.left(), b.center().y())
-        colour = QtGui.QColor(170, 205, 240, 255 if strong else 200)
+        colour = QtGui.QColor(*D.rgba_of(BLUE, 255 if strong else 200))
         pen = QtGui.QPen(colour, 1.6)
         pen.setStyle(Qt.PenStyle.DashLine)
         path = leaving(p0, side, p1)
@@ -689,16 +691,21 @@ class AuthoringView(QtWidgets.QGraphicsView):
 
     def _card_frame(self, html: str) -> tuple[QtWidgets.QFrame, QtWidgets.QVBoxLayout]:
         frame = QtWidgets.QFrame()
+        c = D.COLOURS[D.scheme_of(SCHEME)]
+        thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
         frame.setStyleSheet(
-            f"QFrame {{ background: #262c33; border: 1px solid {AMBER}; border-radius: 6px; }}"
+            f"QFrame {{ background: {c['surface']}; border: {thin}px solid {AMBER};"
+            f" border-radius: {D.radius('medium')}px; }}"
             f"QLabel {{ border: none; background: transparent; color: {WHITE}; }}"
-            f"QPushButton {{ background: #2f3439; color: {WHITE}; border: 1px solid #565c64;"
-            " border-radius: 4px; padding: 4px 10px; } QPushButton:hover { background: #3f4650; }"
-            f"QListWidget {{ background: #1d2023; color: {WHITE}; border: 1px solid #4a5058; }}"
-            "QListWidget::item:hover { background: #33608f; }"
+            f"QPushButton {{ background: {c['surface-raised']}; color: {WHITE};"
+            f" border: {thin}px solid {c['border-strong']}; border-radius: {D.radius('small')}px;"
+            f" padding: {s0}px {s1}px; }} QPushButton:hover {{ background: {c['hover']}; }}"
+            f"QListWidget {{ background: {c['input']}; color: {WHITE};"
+            f" border: {thin}px solid {c['border-strong']}; }}"
+            f"QListWidget::item:hover {{ background: {c['accent-soft']}; }}"
         )
         lay = QtWidgets.QVBoxLayout(frame)
-        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setContentsMargins(s1, s1, s1, s1)
         label = QtWidgets.QLabel(html)
         label.setWordWrap(True)
         label.setMinimumWidth(300)
@@ -715,7 +722,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
 
     def _offer_card(self, o: Offer) -> QtWidgets.QFrame:
         q = self.query
-        mono = "<span style='font-family:monospace; color:#a8c8e8'>"
+        mono = f"<span style='font-family:monospace; color:{BLUE}'>"
         if o.step is not None:
             s = o.step
             new, phrase = q.would_be(o)
@@ -964,7 +971,7 @@ class AuthoringView(QtWidgets.QGraphicsView):
         detail.setPos(at.center())
         poly, grad = cone(r, at, side)
         tie = self._scene.addPolygon(
-            poly, QtGui.QPen(QtGui.QColor(240, 176, 64, 70), 1), QtGui.QBrush(grad)
+            poly, QtGui.QPen(QtGui.QColor(*D.rgba_of(AMBER, 70)), 1), QtGui.QBrush(grad)
         )
         tie.setZValue(39)
         tie.setAcceptHoverEvents(False)
@@ -1296,7 +1303,8 @@ class Overview(QtWidgets.QGraphicsView):
         self.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setStyleSheet("border: 1px solid #6b7480; background: #15181b;")
+        thin, c = D.BORDER["thin"], D.COLOURS[D.scheme_of(SCHEME)]
+        self.setStyleSheet(f"border: {thin}px solid {c['faded']}; background: {c['canvas']};")
         self.whole = QtCore.QRectF()
         self.set_size("small")
 
@@ -1318,7 +1326,7 @@ class Overview(QtWidgets.QGraphicsView):
     def drawForeground(self, p: QtGui.QPainter, _rect) -> None:  # noqa: N802 - Qt's name
         seen = self.main.mapToScene(self.main.viewport().rect()).boundingRect()
         p.setPen(QtGui.QPen(QtGui.QColor(AMBER), 0))
-        p.setBrush(QtGui.QColor(240, 176, 64, 30))
+        p.setBrush(QtGui.QColor(*D.rgba_of(AMBER, 30)))
         p.drawRect(seen)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt's name
@@ -1343,11 +1351,14 @@ class FocusSteps(QtWidgets.QWidget):
         self.buttons: dict[str, QtWidgets.QPushButton] = {}
         self.motions: dict[str, QtWidgets.QLabel] = {}
         self.times: dict[str, QtWidgets.QLabel] = {}
+        c = D.COLOURS[D.scheme_of(SCHEME)]
+        now = D.mix(c["surface"], AMBER, 0.35)
         self.setStyleSheet(
-            "QPushButton { text-align: left; padding: 3px 10px; min-width: 150px; }"
-            "QPushButton:checked { border: 2px solid #f0b040; }"
-            'QPushButton[state="past"] { background: #2a3442; color: white; }'
-            'QPushButton[state="now"] { background: #5a4512; color: white; }'
+            f"QPushButton {{ text-align: left; padding: {D.space(0)}px {D.space(1)}px;"
+            " min-width: 150px; }"
+            f"QPushButton:checked {{ border: {D.BORDER['thick']}px solid {AMBER}; }}"
+            f'QPushButton[state="past"] {{ background: {c["accent-soft"]}; color: {WHITE}; }}'
+            f'QPushButton[state="now"] {{ background: {now}; color: {WHITE}; }}'
         )
         for row, (key, title, _tune, what) in enumerate(STEPS):
             b = QtWidgets.QPushButton(title)

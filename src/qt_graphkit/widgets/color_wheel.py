@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.perspective.palette import Palette, Swatch
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
@@ -22,6 +23,10 @@ SIZE = 260  # the wheel's side
 DOT = 30  # a swatch's diameter
 ROLE_H = 26
 CAPTION = 22  # the name (and roles) of the colour pointed at, under the wheel
+# the wheel's own chrome: design's roles (D69) in this scheme; the swatches' colours are the
+# palette's, the content, never written here
+SCHEME = "dark"
+C = D.COLOURS[SCHEME]
 
 
 class ColorWheel(QtWidgets.QWidget):
@@ -41,17 +46,23 @@ class ColorWheel(QtWidgets.QWidget):
         roles = palette.roles
         self.role_box = QtWidgets.QWidget(self)
         flow = QtWidgets.QGridLayout(self.role_box)
-        flow.setContentsMargins(8, 0, 8, 8)
-        flow.setSpacing(4)
+        s0, s1 = D.space(0), D.space(1)
+        flow.setContentsMargins(s1, 0, s1, s1)
+        flow.setSpacing(s0)
         self.role_buttons: dict[str, QtWidgets.QPushButton] = {}
         for i, (alias, sw) in enumerate(roles):
             b = QtWidgets.QPushButton(alias)
             b.setToolTip(f"the role: now {sw.name} ({sw.hex})")
-            fg = "#111" if QtGui.QColor(sw.hex).lightness() > 150 else "#f2f2f2"
-            ring = "2px solid #fff" if current and _same(current, alias) else "1px solid #222"
+            fg = C["on-mark"] if QtGui.QColor(sw.hex).lightness() > 150 else C["title"]
+            picked = current and _same(current, alias)
+            ring = (
+                f"{D.BORDER['thick']}px solid {C['title']}"
+                if picked
+                else f"{D.BORDER['thin']}px solid {C['window']}"
+            )
             b.setStyleSheet(
                 f"QPushButton {{ background: {sw.hex}; color: {fg}; border: {ring};"
-                " border-radius: 10px; padding: 2px 8px; }"
+                f" border-radius: {D.radius('xlarge')}px; padding: {s0 // 2}px {s1}px; }}"
             )
             b.clicked.connect(lambda _=False, a=alias: self._choose(a))
             flow.addWidget(b, i // 2, i % 2)
@@ -122,16 +133,17 @@ class ColorWheel(QtWidgets.QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt's name
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
-        p.fillRect(self.rect(), QtGui.QColor(36, 38, 42))
+        p.fillRect(self.rect(), QtGui.QColor(C["surface"]))
         for spot, s in self._spots:
             r = DOT / 2 + (3 if s is self.hover else 0)
             mark = s is self.current
-            p.setPen(QtGui.QPen(QtGui.QColor("#ffffff" if mark else "#15171a"), 2.5 if mark else 1))
+            edge = QtGui.QColor(C["title"] if mark else C["canvas"])
+            p.setPen(QtGui.QPen(edge, 2.5 if mark else 1))
             p.setBrush(QtGui.QColor(s.hex))
             p.drawEllipse(spot, r, r)
         shown = self.hover or self.current
         if shown is not None:
-            p.setPen(QtGui.QColor("#e8e8e8"))
+            p.setPen(QtGui.QColor(C["title"]))
             text = shown.name + (f"  ·  {', '.join(shown.aliases)}" if shown.aliases else "")
             box = QtCore.QRectF(4, SIZE, SIZE - 8, CAPTION)
             p.drawText(box, QtCore.Qt.AlignmentFlag.AlignCenter, text)

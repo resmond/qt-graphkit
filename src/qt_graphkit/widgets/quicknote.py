@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.notes import TAGS, Folder, Note, Offer, amend, make_note, parse, target_name
 from graphkit_core.notes.statement import Op
 from graphkit_core.talk.cleaning import NAME as CLEANER_NAME
@@ -25,32 +26,57 @@ from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
-AMBER, DIM, RED, BLUE, GREEN = "#e0a43a", "#8b93a1", "#d9774f", "#5b8bbd", "#7fc28a"
-STYLE = f"""
-QFrame#note {{ background: palette(window); border: 1px solid {AMBER}; border-radius: 10px; }}
+SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
+AMBER, DIM, RED, BLUE, GREEN = (
+    D.colour(SCHEME, r) for r in ("mark", "text-dim", "error", "info", "ok")
+)
+
+
+def note_style(scheme: str = SCHEME) -> str:
+    """The note card's sheet, in design's roles, corners, borders and spacing."""
+    c = D.COLOURS[D.scheme_of(scheme)]
+    mark, dim, info, ok = c["mark"], c["text-dim"], c["info"], c["ok"]
+    thin, s0, s1, s2 = D.BORDER["thin"], D.space(0), D.space(1), D.space(2)
+    big, tiny = D.radius("xlarge"), D.radius("tiny")
+    quiet = D.rgba(dim, 60)
+    return f"""
+QFrame#note {{ background: palette(window); border: {thin}px solid {mark};
+    border-radius: {big}px; }}
 QFrame#note QWidget {{ font-size: 12pt; }}
 QLabel#notetitle {{ font-weight: bold; font-size: 13pt; }}
-QLabel#keys {{ color: {DIM}; font-size: 9.5pt; }}
-QLabel#pill {{ border-radius: 9px; padding: 1px 10px; background: rgba(120, 130, 150, 60); }}
-QLabel#pill[state="edit"] {{ background: rgba(91, 139, 189, 90); }}
-QLabel#pill[state="listening"] {{ background: rgba(127, 194, 138, 90); }}
-QLabel#ctx {{ color: {DIM}; font-size: 10.5pt; }}
-QPushButton#pick {{ border-radius: 10px; padding: 3px 10px; }}
-QPushButton#pick:checked {{ background: rgba(91, 139, 189, 110); border: 1px solid {BLUE}; }}
-QPushButton#tag:checked {{ background: {AMBER}; color: #111; }}
-QPushButton#save {{ background: {AMBER}; color: #111; padding: 4px 14px; }}
-QPushButton#save:disabled {{ background: rgba(120, 130, 150, 60); color: {DIM}; }}
-QPushButton#mic:checked {{ background: rgba(127, 194, 138, 90); border: 1px solid {GREEN}; }}
-QProgressBar#level {{ border: 1px solid palette(mid); border-radius: 3px; }}
-QProgressBar#level::chunk {{ background: {GREEN}; }}
-QProgressBar#level[clip="true"]::chunk {{ background: {RED}; }}
+QLabel#keys {{ color: {dim}; font-size: 9.5pt; }}
+QLabel#pill {{ border-radius: {big}px; padding: {thin}px {s1}px; background: {quiet}; }}
+QLabel#pill[state="edit"] {{ background: {D.rgba(info, 90)}; }}
+QLabel#pill[state="listening"] {{ background: {D.rgba(ok, 90)}; }}
+QLabel#ctx {{ color: {dim}; font-size: 10.5pt; }}
+QPushButton#pick {{ border-radius: {big}px; padding: {s0}px {s1}px; }}
+QPushButton#pick:checked {{ background: {D.rgba(info, 110)}; border: {thin}px solid {info}; }}
+QPushButton#tag:checked {{ background: {mark}; color: {c["on-mark"]}; }}
+QPushButton#save {{ background: {mark}; color: {c["on-mark"]}; padding: {s0}px {s2}px; }}
+QPushButton#save:disabled {{ background: {quiet}; color: {dim}; }}
+QPushButton#mic:checked {{ background: {D.rgba(ok, 90)}; border: {thin}px solid {ok}; }}
+QProgressBar#level {{ border: {thin}px solid palette(mid); border-radius: {tiny}px; }}
+QProgressBar#level::chunk {{ background: {ok}; }}
+QProgressBar#level[clip="true"]::chunk {{ background: {c["error"]}; }}
 """
-BUBBLE_STYLE = f"""
-QLabel#bubble {{ background: rgba(48, 56, 70, 205); color: #e6e9ee; border-radius: 12px;
-    border: 1px solid rgba(224, 164, 58, 110); padding: 6px 12px; font-size: 10.5pt; }}
-QLabel#bubble[editing="true"] {{ border: 2px solid {BLUE}; background: rgba(43, 63, 85, 235); }}
-QLabel#bubble:hover {{ background: rgba(62, 72, 90, 235); border-color: {AMBER}; }}
+
+
+def bubble_style(scheme: str = SCHEME) -> str:
+    """The bubbles' sheet: see-through raised surfaces, the one being changed outlined."""
+    c = D.COLOURS[D.scheme_of(scheme)]
+    thin, thick, s0, s2 = D.BORDER["thin"], D.BORDER["thick"], D.space(0), D.space(2)
+    return f"""
+QLabel#bubble {{ background: {D.rgba(c["surface-raised"], 205)}; color: {c["title"]};
+    border-radius: {D.radius("xlarge")}px; border: {thin}px solid {D.rgba(c["mark"], 110)};
+    padding: {s0}px {s2}px; font-size: 10.5pt; }}
+QLabel#bubble[editing="true"] {{ border: {thick}px solid {c["info"]};
+    background: {D.rgba(c["accent-soft"], 235)}; }}
+QLabel#bubble:hover {{ background: {D.rgba(c["pressed"], 235)}; border-color: {c["mark"]}; }}
 """
+
+
+STYLE = note_style()
+BUBBLE_STYLE = bubble_style()
 
 
 def polish(w: QtWidgets.QWidget) -> None:
@@ -158,8 +184,9 @@ class NoteCard(QtWidgets.QFrame):
         self._reset()
 
         col = QtWidgets.QVBoxLayout(self)
-        col.setContentsMargins(12, 8, 12, 10)
-        col.setSpacing(6)
+        s0, s1, s2 = D.space(0), D.space(1), D.space(2)
+        col.setContentsMargins(s2, s1, s2, s1)
+        col.setSpacing(s0)
         top = QtWidgets.QHBoxLayout()
         title = QtWidgets.QLabel("Quick note")
         title.setObjectName("notetitle")
@@ -746,12 +773,13 @@ class OfferToast(QtWidgets.QFrame):
         self.setObjectName("offer")
         self.setAutoFillBackground(True)
         self.setStyleSheet(
-            f"QFrame#offer {{ border: 1px solid {AMBER}; border-radius: 8px;"
+            f"QFrame#offer {{ border: {D.BORDER['thin']}px solid {AMBER};"
+            f" border-radius: {D.radius('large')}px;"
             " background: palette(window); } QFrame#offer QWidget { font-size: 12pt; }"
         )
         self.offer = offer
         row = QtWidgets.QHBoxLayout(self)
-        row.setContentsMargins(12, 6, 8, 6)
+        row.setContentsMargins(D.space(2), D.space(0), D.space(1), D.space(0))
         row.addWidget(QtWidgets.QLabel("✎  " + offer.prompt), 1)
         yes = QtWidgets.QPushButton("Note it")
         yes.clicked.connect(lambda: (self.accepted.emit(offer), self.deleteLater()))
@@ -779,7 +807,7 @@ class Bubbles(QtWidgets.QWidget):
         self.notes: list[Note] = []
         self.col = QtWidgets.QVBoxLayout(self)
         self.col.setContentsMargins(0, 0, 0, 0)
-        self.col.setSpacing(6)
+        self.col.setSpacing(D.space(0))
         self.bottom_left = QtCore.QPoint(14, 0)
         self.ms = 0
         self.marked: str | None = None  # the note being changed, outlined

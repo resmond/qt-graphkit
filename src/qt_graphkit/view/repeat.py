@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.perspective import Row
 
 from qt_graphkit._qt import QtCore, QtGui
@@ -18,10 +19,13 @@ from qt_graphkit.view.shapes import LEFT, P, R, text_size
 
 PAD = 12.0  # inside the box, at its sides
 WIDE = 260.0  # a row's text wraps here
-MARKS = {"raise": "#e0605a"}  # a mark's colour
-FOLD_FILL = {"raise": "#7d2f2f"}  # an open fold's fill
-MOVED = "#f0b54a"  # amber: a row shown earlier than the graph has it
-SELECTED = (254, 207, 42)
+SCHEME = "dark"  # the scene's colours: design's roles (D69) in this scheme
+MARKS = {"raise": D.colour(SCHEME, "danger")}  # a mark's colour
+FOLD_FILL = {"raise": D.mix(D.colour(SCHEME, "surface"), MARKS["raise"], 0.45)}  # an open fold's
+MOVED = D.colour(SCHEME, "mark")  # amber: a row shown earlier than the graph has it
+SELECTED = D.rgba_of(D.colour(SCHEME, "selected"), 255)[:3]
+NO_MARK, NO_FILL = D.colour(SCHEME, "text-dim"), D.colour(SCHEME, "border")
+FOLD_TEXT = D.colour(SCHEME, "title")
 
 
 @dataclass(frozen=True)
@@ -87,7 +91,7 @@ class RepeatForm:
         pen = QtGui.QPen(QtGui.QColor(*SELECTED), 2.6) if selected else QtGui.QPen(edge, 2.2)
         painter.setPen(pen)
         painter.setBrush(fill)
-        painter.drawRoundedRect(R(0, 0, w, h), 7, 7)
+        painter.drawRoundedRect(R(0, 0, w, h), D.radius("medium"), D.radius("medium"))
         if not words:
             painter.restore()
             return
@@ -133,10 +137,10 @@ class RepeatForm:
                 )
             if b.fold:
                 box = R(PAD + 14, b.y + b.height + 4, w - PAD * 2 - 14, b.fold_height)
-                painter.setPen(QtGui.QPen(QtGui.QColor(MARKS.get(r.mark or "", "#888888")), 1))
-                painter.setBrush(QtGui.QColor(FOLD_FILL.get(r.mark or "", "#444444")))
-                painter.drawRoundedRect(box, 5, 5)
-                painter.setPen(QtGui.QColor(245, 235, 235))
+                painter.setPen(QtGui.QPen(QtGui.QColor(MARKS.get(r.mark or "", NO_MARK)), 1))
+                painter.setBrush(QtGui.QColor(FOLD_FILL.get(r.mark or "", NO_FILL)))
+                painter.drawRoundedRect(box, D.radius("small"), D.radius("small"))
+                painter.setPen(QtGui.QColor(FOLD_TEXT))
                 painter.setFont(self.fold_font)
                 painter.drawText(box.adjusted(7, 5, -7, -5), LEFT, b.fold)
         painter.restore()

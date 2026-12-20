@@ -84,10 +84,11 @@ class SectionFrame(QtWidgets.QFrame):
         self.setObjectName("mpanel-section")
         v = QtWidgets.QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(3)
+        v.setSpacing(D.space(0))
         self.header = _Header(self)
         h = QtWidgets.QHBoxLayout(self.header)
-        h.setContentsMargins(4, 1, 2, 1)
+        half = D.space(0) // 2
+        h.setContentsMargins(D.space(0), half, half, half)
         self.arrow = _tool(
             OPEN, "Fold or unfold it (or double-click the header)", lambda: dv.toggle_fold(id)
         )
@@ -226,12 +227,14 @@ class Panel(QtWidgets.QFrame):
         self.setAcceptDrops(True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         v = QtWidgets.QVBoxLayout(self)
-        v.setContentsMargins(1, 1, 1, 1)
+        edge = D.BORDER["thin"]  # room for the frame's own border
+        v.setContentsMargins(edge, edge, edge, edge)
         v.setSpacing(0)
         self.bar = _Bar(self)
         h = self.bar_row = QtWidgets.QHBoxLayout(self.bar)
-        h.setContentsMargins(0, 2, 4, 2)
-        h.setSpacing(4)
+        half = D.space(0) // 2
+        h.setContentsMargins(0, half, D.space(0), half)
+        h.setSpacing(D.space(0))
         self.strip = QtWidgets.QFrame()  # the family accent, at the bar's left
         self.strip.setObjectName("mpanel-strip")
         self.strip.setFixedWidth(4)
@@ -307,7 +310,7 @@ class Panel(QtWidgets.QFrame):
                 w.setObjectName("mpanel-inner")
                 lay = QtWidgets.QVBoxLayout(w)
                 lay.setContentsMargins(0, 0, 0, 0)
-                lay.setSpacing(5)
+                lay.setSpacing(D.space(0))
                 for sec in col:
                     fr = frames[sec]
                     fr.setParent(w)
@@ -425,7 +428,9 @@ class Panel(QtWidgets.QFrame):
             fx = QtWidgets.QGraphicsDropShadowEffect(self)
             fx.setBlurRadius(blur)
             fx.setOffset(0, dy)
-            fx.setColor(QtGui.QColor(0, 0, 0, alpha))
+            shade = QtGui.QColor(Qt.GlobalColor.black)  # a shadow is black; design gives its alpha
+            shade.setAlpha(alpha)
+            fx.setColor(shade)
             self.setGraphicsEffect(fx)
 
     def resizeEvent(self, e) -> None:  # noqa: N802 - Qt override
@@ -1092,7 +1097,7 @@ class MPanels(QtWidgets.QWidget):
         m = self.menu()
         row = QtWidgets.QWidget()
         h = QtWidgets.QHBoxLayout(row)
-        h.setContentsMargins(12, 6, 12, 6)
+        h.setContentsMargins(D.space(2), D.space(0), D.space(2), D.space(0))
         h.addWidget(QtWidgets.QLabel("Text size"))
         value = QtWidgets.QLabel()
         value.setObjectName("mpanel-text-size")
@@ -1144,7 +1149,8 @@ class MPanels(QtWidgets.QWidget):
         covered-panel rule decide)."""
         row = QtWidgets.QWidget()
         h = QtWidgets.QHBoxLayout(row)
-        h.setContentsMargins(12, 2, 12, 6)
+        half = D.space(0) // 2
+        h.setContentsMargins(D.space(2), half, D.space(2), D.space(0))
         h.addWidget(QtWidgets.QLabel("Attention"))
         group = QtWidgets.QButtonGroup(row)
         now = self.desk.surface(sid).attention
@@ -1275,7 +1281,7 @@ class ZoomControls(QtWidgets.QWidget):
         self.dv = dv
         h = QtWidgets.QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(4)
+        h.setSpacing(D.space(0))
         self.out_b = QtWidgets.QPushButton("−")
         self.out_b.setToolTip("Zoom the desk out (Ctrl+Shift+−; Ctrl+Shift+wheel anywhere)")
         self.level = QtWidgets.QPushButton("100%")

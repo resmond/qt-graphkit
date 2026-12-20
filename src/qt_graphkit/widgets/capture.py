@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.talk import HEARING
 from graphkit_core.talk.capture import Capture
 from graphkit_core.talk.controls import LISTENING
@@ -19,7 +20,7 @@ from qt_graphkit.widgets.overlays import CAPTURE, window_room
 MARGIN = 12  # px above the status bar
 SHARE, NARROWEST, WIDEST = 0.5, 480, 900  # of the window's width; px
 LARGER = 1.15  # than a callout's text
-HEARD = "#e5484d"  # as in the talk panel
+HEARD = D.colour("dark", "hearing")  # design's hearing role, as in the talk panel
 
 
 def _blend(a: QtGui.QColor, b: QtGui.QColor, share: float) -> QtGui.QColor:

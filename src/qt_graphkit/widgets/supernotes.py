@@ -14,12 +14,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.notes import Folder, Statement, Undo, check, parse
 from graphkit_core.notes.statement import Op
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
-AMBER, DIM, FLAG = "#e0a43a", "#8b93a1", "#e8b76a"
+SCHEME = "dark"  # super-notes' colours: design's roles (D69) in this scheme
+AMBER, DIM = D.colour(SCHEME, "mark"), D.colour(SCHEME, "text-dim")
+FLAG = D.mix(AMBER, D.colour(SCHEME, "title"), 0.25)  # a lighter amber
 CURSOR = "__cursor__"
 INDENT_PX = 26  # per level, at 1×
 DRAG_PX = 6
@@ -59,7 +62,7 @@ class PointRow(QtWidgets.QFrame):
         self.assembly, self.id, self.depth = assembly, point_id, depth
         self.setObjectName("cursorrow" if point_id == CURSOR else "point")
         lay = QtWidgets.QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 4, 0)
+        lay.setContentsMargins(0, 0, D.space(0), 0)
         lay.setSpacing(0)
         self.stripe = Stripe(self)
         lay.addWidget(self.stripe)
@@ -122,7 +125,7 @@ class Assembly(QtWidgets.QScrollArea):
         self.inner = QtWidgets.QWidget()
         self.inner.setObjectName("assemblyinner")
         self.col = QtWidgets.QVBoxLayout(self.inner)
-        self.col.setContentsMargins(0, 4, 0, 4)
+        self.col.setContentsMargins(0, D.space(0), 0, D.space(0))
         self.col.setSpacing(2)
         self.col.addStretch(1)
         self.setWidget(self.inner)
@@ -376,20 +379,22 @@ class SuperPanels(QtWidgets.QWidget):
         def px(n: float) -> int:
             return round(n * self.k)
 
+        slate, thick = D.colour(SCHEME, "faded"), D.BORDER["thick"]
+        rt, rs = D.radius("tiny"), D.radius("small")
         self.setStyleSheet(
             f"""
 #assemblyinner QLabel#words {{ font-size: {px(17)}px; }}
 #superhead {{ font-size: {px(16)}px; font-weight: bold; color: {AMBER}; }}
-#repeat {{ font-size: {px(16)}px; padding: 10px; }}
+#repeat {{ font-size: {px(16)}px; padding: {D.space(1)}px; }}
 #found {{ font-size: {px(15)}px; color: {FLAG}; }}
 #count {{ font-size: {px(13)}px; color: {DIM}; }}
-QPlainTextEdit#pointedit {{ font-size: {px(17)}px; border: 2px solid {AMBER}; }}
-QFrame#stripe {{ background: rgba(90, 105, 130, 70); border-radius: 3px; }}
+QPlainTextEdit#pointedit {{ font-size: {px(17)}px; border: {thick}px solid {AMBER}; }}
+QFrame#stripe {{ background: {D.rgba(slate, 70)}; border-radius: {rt}px; }}
 QFrame#stripe QToolButton {{ font-size: {px(13)}px; min-width: {px(18)}px; }}
 QFrame#cursorrow QLabel#words {{ color: {AMBER}; }}
-QFrame#point[at="true"] {{ background: rgba(90, 105, 130, 60); border-radius: 4px; }}
-QFrame#point[marked="true"] {{ background: rgba(224, 164, 58, 45); border-radius: 4px; }}
-QFrame#point[dragged="true"] {{ background: rgba(224, 164, 58, 90); }}
+QFrame#point[at="true"] {{ background: {D.rgba(slate, 60)}; border-radius: {rs}px; }}
+QFrame#point[marked="true"] {{ background: {D.rgba(AMBER, 45)}; border-radius: {rs}px; }}
+QFrame#point[dragged="true"] {{ background: {D.rgba(AMBER, 90)}; }}
 QFrame#point[flagged="true"] QLabel#words {{ color: {FLAG}; }}
 QFrame#dropline {{ background: {AMBER}; }}
 """

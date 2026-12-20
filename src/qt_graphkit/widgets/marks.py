@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.talk import OFF, SELECTING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
@@ -28,7 +29,7 @@ from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard
 
 COLOUR = "#1fb6a6"  # the person's marks; the agent's pointer is orange, a selection blue
-AGENT_COLOUR = "#ff9f1c"
+AGENT_COLOUR = D.colour("dark", "agent")  # design's agent role (D69)
 NAMED_MS = 3500  # how long the bubble names a new mark
 FADE_MS = 500
 FOLLOW_MS = 150

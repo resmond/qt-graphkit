@@ -14,15 +14,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.revelation import Reveal, Trail, background, text_colour
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 
 GLIDE_MS = 600
-EMPHASIS = QtGui.QColor(254, 207, 42, 60)  # the band behind an emphasised line
-EMPHASIS_EDGE = QtGui.QColor(254, 207, 42, 200)
-TRAIL = QtGui.QColor(254, 207, 42)
-GUTTER_TEXT = QtGui.QColor(120, 120, 110)
+SCHEME = "dark"  # the marks over the code: design's roles (D69) in this scheme
+_YELLOW = D.colour(SCHEME, "selected")  # the highlighter: the selection's yellow
+EMPHASIS = QtGui.QColor(*D.rgba_of(_YELLOW, 60))  # the band behind an emphasised line
+EMPHASIS_EDGE = QtGui.QColor(*D.rgba_of(_YELLOW, 200))
+TRAIL = QtGui.QColor(_YELLOW)
+GUTTER_TEXT = QtGui.QColor(D.colour(SCHEME, "text-dim"))
 PAD = 8.0  # around the code
 
 
