@@ -2279,6 +2279,10 @@ qt-graphkit's with offscreen checks of the draft's pictured stages (`test_unfold
 `test_quick_notes.py`, `test_authoring_view.py`), and each widget is behind one entry point: the authoring window's
 cards (View, "Author a query on the schema") and Quick note (View menu, bottom bar, Quick notes card).
 
+**Changed 2026-12-20: Item.needs renamed only_when.** A spec item's condition (the `(key, choice)` pairs while
+which it applies, else it is greyed) is `only_when`, in YAML too, freeing the word "needs" for what an item requires
+of the metadata (the owner's ruling). The old YAML key `needs` is still read as `only_when`.
+
 ## D69. MPanels: the window's panels on one desk, promoted from the whiteboard draft (provisional) — 2026-12-18
 
 **Context.** The whiteboard draft (Sentences & Cypher over a read-only capture) grew "floaties": panels that dock,

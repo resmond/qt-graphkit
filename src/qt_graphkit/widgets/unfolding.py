@@ -624,7 +624,7 @@ class UnfoldingBody(MWidgetCardBody):
         if mwidget != self.id or key not in self.mw.specs[mwidget].keys:
             return
         spec = self.mw.specs[mwidget]
-        needed = any(key == k for i in spec.items for k, _v in i.needs)
+        needed = any(key == k for i in spec.items for k, _v in i.only_when)
         if needed or spec.item(key).kind == "choice":
             # the rows that depend on it, the road not taken, the folded rows' words: drawn
             # again after the click is over (a slider being dragged is left alone)
