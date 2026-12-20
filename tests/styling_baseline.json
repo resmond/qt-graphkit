@@ -1,17 +1,11 @@
 {
  "totals": {
-  "colour": 25,
+  "colour": 18,
   "px": 24,
   "margins": 47,
-  "radius": 30
+  "radius": 26
  },
  "files": {
-  "qt_graphkit/view/items.py": {
-   "colour": 3,
-   "px": 0,
-   "margins": 0,
-   "radius": 4
-  },
   "qt_graphkit/view/lines.py": {
    "colour": 2,
    "px": 0,
@@ -131,12 +125,6 @@
    "px": 1,
    "margins": 1,
    "radius": 1
-  },
-  "qt_graphkit/widgets/revelation.py": {
-   "colour": 4,
-   "px": 0,
-   "margins": 0,
-   "radius": 0
   },
   "qt_graphkit/widgets/room.py": {
    "colour": 0,
