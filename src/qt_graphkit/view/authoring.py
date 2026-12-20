@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from graphkit_core.mwidget import design as D
+from graphkit_core.mwidget.card_looks import CARD_LOOKS, CardLook
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view.shapes import outline_path
@@ -28,36 +28,10 @@ BLUE = D.colour(SCHEME, "accent-text")
 WHITE = D.colour(SCHEME, "title")
 
 
-@dataclass(frozen=True)
-class Look:
-    fill: str
-    border: str
-    text: str
-    dashed: bool
-    size: float  # point size
-    bold: bool
-    rest: float = 1.0  # opacity at rest, for the faintest offer (the busiest is opaque)
-
-
-# the cards' own looks, tuned by hand for contrast (not design's roles yet)
-# contrast (the owner, 2026-12-15): near-white on darker fills, tabs and phantoms bright at rest
-STRONG = {
-    "chosen": Look("#2f5f8f", BLUE, "#ffffff", False, 11, True),
-    "step": Look("#1c2127", "#a9b4c0", "#f4f6f8", True, 9.5, False, 0.72),
-    "filter": Look("#1b2a20", "#93c7a0", "#ecf7ef", True, 9.5, False, 0.72),
-    "more": Look("#1c2127", "#a9b4c0", "#f4f6f8", True, 9.5, True, 0.72),
-    "mod": Look("#3a3320", "#c9a14a", "#f0dcae", False, 9, False),
-    "rim": Look("#202a35", "#5d7fa3", "#ffffff", False, 9, False),
-}
-SOFT = {
-    "chosen": Look("#34506b", "#7c98b4", "#dde6ee", False, 11, True),
-    "step": Look("#22272d", "#7d8792", "#c4cad0", True, 9.5, False, 0.5),
-    "filter": Look("#212b24", "#76967e", "#c4d2c8", True, 9.5, False, 0.5),
-    "more": Look("#22272d", "#7d8792", "#c4cad0", True, 9.5, True, 0.5),
-    "mod": Look("#36311f", "#a08443", "#d8c69c", False, 9, False),
-    "rim": Look("#222a32", "#4d6680", "#dde6ee", False, 9, False),
-}
-LOOKS = {"strong": STRONG, "soft": SOFT}
+# the cards' own looks, tuned by hand for contrast: design data in the core (D69, round 2)
+Look = CardLook
+STRONG, SOFT = CARD_LOOKS["strong"], CARD_LOOKS["soft"]
+LOOKS = CARD_LOOKS
 
 
 def font(size: float, bold: bool = False, italic: bool = False) -> QtGui.QFont:

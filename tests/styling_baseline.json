@@ -1,17 +1,11 @@
 {
  "totals": {
-  "colour": 45,
+  "colour": 33,
   "px": 36,
   "margins": 71,
   "radius": 40
  },
  "files": {
-  "qt_graphkit/view/authoring.py": {
-   "colour": 12,
-   "px": 0,
-   "margins": 0,
-   "radius": 0
-  },
   "qt_graphkit/view/items.py": {
    "colour": 3,
    "px": 0,
