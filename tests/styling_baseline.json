@@ -1,9 +1,9 @@
 {
  "totals": {
-  "colour": 33,
-  "px": 36,
-  "margins": 71,
-  "radius": 40
+  "colour": 32,
+  "px": 31,
+  "margins": 61,
+  "radius": 37
  },
  "files": {
   "qt_graphkit/view/items.py": {
@@ -173,12 +173,6 @@
    "px": 0,
    "margins": 3,
    "radius": 0
-  },
-  "qt_graphkit/widgets/talk.py": {
-   "colour": 1,
-   "px": 5,
-   "margins": 10,
-   "radius": 3
   },
   "qt_graphkit/widgets/unfolding.py": {
    "colour": 0,
