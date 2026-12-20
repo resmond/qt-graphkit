@@ -1,6 +1,7 @@
 """The styling ratchet (D69, 2026-12-20): hard-coded styling in ``src/qt_graphkit`` - colours,
-pixel sizes, margins and spacing, corner radii, counted per file and kind as the night run's
-styling hook counts them (``graphkit_core.mwidget.hard_coded``) - may fall, never rise.
+pixel sizes, margins and spacing, corner radii, counted per file and kind by real value
+(``graphkit_core.mwidget.hard_coded``, round 2: a literal, not a token; the night hook still
+counts every padding, margin and radius line) - may fall, never rise.
 
 Use design's tokens (``graphkit_core.mwidget.design``: colour roles, space, radius, BORDER, px)
 instead of a literal. When a count falls, lower the baseline with
