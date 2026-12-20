@@ -1,9 +1,9 @@
 {
  "totals": {
   "colour": 32,
-  "px": 31,
-  "margins": 61,
-  "radius": 37
+  "px": 24,
+  "margins": 56,
+  "radius": 32
  },
  "files": {
   "qt_graphkit/view/items.py": {
@@ -122,9 +122,9 @@
   },
   "qt_graphkit/widgets/overlays.py": {
    "colour": 0,
-   "px": 8,
-   "margins": 5,
-   "radius": 5
+   "px": 1,
+   "margins": 0,
+   "radius": 0
   },
   "qt_graphkit/widgets/presenter.py": {
    "colour": 0,

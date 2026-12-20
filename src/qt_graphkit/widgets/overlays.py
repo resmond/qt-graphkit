@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
+
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 CAPTURE = "capture"  # the capture window's object name
@@ -128,7 +130,8 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         pad = round(3 * MESSAGE_SIZES[name])
         self.setStyleSheet(
             "QLabel#message-bubble { background: palette(window); color: palette(window-text);"
-            f" border: 1px solid palette(mid); border-radius: 8px; padding: {pad}px {2 * pad}px;"
+            f" border: {D.BORDER['thin']}px solid palette(mid);"
+            f" border-radius: {D.radius('large')}px; padding: {pad}px {2 * pad}px;"
             f" font-size: {pt:.1f}pt; }}"
         )
         self._place()
@@ -230,8 +233,9 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         self.setAutoFillBackground(True)
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
         self.setStyleSheet(
-            "QFrame#floating-card { background: palette(window); border: 1px solid palette(mid);"
-            " border-radius: 6px; }"
+            "QFrame#floating-card { background: palette(window);"
+            f" border: {D.BORDER['thin']}px solid palette(mid);"
+            f" border-radius: {D.radius('medium')}px; }}"
         )
         self.title_bar = _TitleBar(self)
         self.title = QtWidgets.QLabel(title)
@@ -252,12 +256,13 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         self.close_button.clicked.connect(self.closed)
         self.close_button.setVisible(closable)
         self.title_row = row = QtWidgets.QHBoxLayout(self.title_bar)
-        row.setContentsMargins(8, 2, 2, 2)
+        half = D.space(0) // 2
+        row.setContentsMargins(D.space(1), half, half, half)
         row.addWidget(self.title, 1)
         row.addWidget(self.dock_button)
         row.addWidget(self.close_button)
         self.body = QtWidgets.QVBoxLayout()
-        self.body.setContentsMargins(4, 0, 4, 0)
+        self.body.setContentsMargins(D.space(0), 0, D.space(0), 0)
         grip_row = QtWidgets.QHBoxLayout()
         grip_row.setContentsMargins(0, 0, 0, 0)
         grip_row.addStretch(1)
@@ -265,7 +270,8 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         self.grip.installEventFilter(self)
         grip_row.addWidget(self.grip)
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(1, 1, 1, 1)
+        edge = D.BORDER["thin"]  # room for the frame's own border
+        layout.setContentsMargins(edge, edge, edge, edge)
         layout.setSpacing(0)
         layout.addWidget(self.title_bar)
         layout.addLayout(self.body, 1)
@@ -398,7 +404,8 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(
             "QToolButton#panel-button { background: palette(button); color: palette(button-text);"
-            " border: 1px solid palette(mid); border-radius: 7px; }"
+            f" border: {D.BORDER['thin']}px solid palette(mid);"
+            f" border-radius: {D.radius('large')}px; }}"
             " QToolButton#panel-button:hover { border-color: palette(highlight); }"
             " QToolButton#panel-button:checked { background: palette(highlight);"
             " color: palette(highlighted-text); border-color: palette(highlight); }"
@@ -475,7 +482,8 @@ class ButtonRow(Aside, QtWidgets.QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(
             "QToolButton#choice-button { background: palette(button); color: palette(button-text);"
-            " border: 1px solid palette(mid); border-radius: 7px; padding: 0 10px; }"
+            f" border: {D.BORDER['thin']}px solid palette(mid);"
+            f" border-radius: {D.radius('large')}px; padding: 0 {D.space(1)}px; }}"
             " QToolButton#choice-button:hover { border-color: palette(highlight); }"
             " QToolButton#choice-button:checked { background: palette(highlight);"
             " color: palette(highlighted-text); border-color: palette(highlight); }"
@@ -603,8 +611,9 @@ class ActionRing(QtCore.QObject):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet(
                 "QToolButton#action-button { background: palette(window);"
-                " color: palette(window-text); border: 1px solid palette(highlight);"
-                " border-radius: 11px; padding: 0 9px; }"
+                " color: palette(window-text);"
+                f" border: {D.BORDER['thin']}px solid palette(highlight);"
+                f" border-radius: {self.HEIGHT // 2}px; padding: 0 {D.space(1)}px; }}"
                 " QToolButton#action-button:hover { background: palette(highlight);"
                 " color: palette(highlighted-text); }"
                 " QToolButton#action-button:disabled { color: palette(mid);"
