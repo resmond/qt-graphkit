@@ -1,9 +1,9 @@
 {
  "totals": {
-  "colour": 18,
-  "px": 24,
-  "margins": 47,
-  "radius": 26
+  "colour": 13,
+  "px": 22,
+  "margins": 44,
+  "radius": 25
  },
  "files": {
   "qt_graphkit/view/lines.py": {
@@ -59,12 +59,6 @@
    "px": 0,
    "margins": 0,
    "radius": 2
-  },
-  "qt_graphkit/widgets/color_wheel.py": {
-   "colour": 5,
-   "px": 2,
-   "margins": 3,
-   "radius": 1
   },
   "qt_graphkit/widgets/cues.py": {
    "colour": 1,
