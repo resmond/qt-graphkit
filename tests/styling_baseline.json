@@ -1,8 +1,8 @@
 {
  "totals": {
-  "colour": 32,
+  "colour": 31,
   "px": 24,
-  "margins": 56,
+  "margins": 47,
   "radius": 32
  },
  "files": {
@@ -107,12 +107,6 @@
    "px": 2,
    "margins": 1,
    "radius": 2
-  },
-  "qt_graphkit/widgets/mpanels.py": {
-   "colour": 1,
-   "px": 0,
-   "margins": 9,
-   "radius": 0
   },
   "qt_graphkit/widgets/mwidget.py": {
    "colour": 0,
