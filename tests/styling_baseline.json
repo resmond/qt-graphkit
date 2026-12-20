@@ -1,8 +1,8 @@
 {
  "totals": {
-  "colour": 81,
-  "px": 62,
-  "margins": 136,
+  "colour": 77,
+  "px": 51,
+  "margins": 132,
   "radius": 65
  },
  "files": {
@@ -157,9 +157,9 @@
    "radius": 0
   },
   "qt_graphkit/widgets/quicknote.py": {
-   "colour": 4,
-   "px": 11,
-   "margins": 10,
+   "colour": 0,
+   "px": 0,
+   "margins": 6,
    "radius": 6
   },
   "qt_graphkit/widgets/receding.py": {
