@@ -1,9 +1,9 @@
 {
  "totals": {
-  "colour": 31,
+  "colour": 25,
   "px": 24,
   "margins": 47,
-  "radius": 32
+  "radius": 30
  },
  "files": {
   "qt_graphkit/view/items.py": {
@@ -17,12 +17,6 @@
    "px": 0,
    "margins": 0,
    "radius": 1
-  },
-  "qt_graphkit/view/repeat.py": {
-   "colour": 6,
-   "px": 0,
-   "margins": 0,
-   "radius": 2
   },
   "qt_graphkit/view/shapes.py": {
    "colour": 0,
