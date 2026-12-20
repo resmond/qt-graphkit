@@ -39,6 +39,7 @@ from typing import Protocol
 
 from graphkit_core.cues import Cue
 from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
@@ -52,7 +53,8 @@ from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
-ACCENT = "#ff9f1c"  # not the selection's colour, so the guide is never taken for a selection
+# design's agent role (D69): not the selection's colour, so the guide is never taken for one
+ACCENT = D.colour("dark", "agent")
 MARGIN = 10  # px between the guide's parts, and to the window's edge
 GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now

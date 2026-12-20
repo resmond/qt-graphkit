@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from graphkit_core.mwidget import design as D
+
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 
-COLOR = "#ff9f1c"  # the guide's
+COLOR = D.colour("dark", "agent")  # the guide's: design's agent role (D69)
 VEIL = 0.5  # of the background, over what is not lit
 STRONG, FAINT = 1.0, 0.5
 FADE_MS = 260
