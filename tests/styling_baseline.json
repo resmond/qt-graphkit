@@ -1,8 +1,8 @@
 {
  "totals": {
-  "colour": 91,
-  "px": 67,
-  "margins": 141,
+  "colour": 81,
+  "px": 62,
+  "margins": 136,
   "radius": 65
  },
  "files": {
@@ -73,9 +73,9 @@
    "radius": 2
   },
   "qt_graphkit/widgets/backstage.py": {
-   "colour": 12,
-   "px": 5,
-   "margins": 14,
+   "colour": 2,
+   "px": 0,
+   "margins": 9,
    "radius": 3
   },
   "qt_graphkit/widgets/capture.py": {

@@ -68,6 +68,7 @@ from graphkit_core.backstage import (
     trace_posts,
 )
 from graphkit_core.model import Graph
+from graphkit_core.mwidget import design as D
 from graphkit_core.perspective import Detail, Trail
 from graphkit_core.perspective.palette import palette
 
@@ -123,20 +124,31 @@ STRIP_GAP = 130.0  # between the trace's cards: room for the step on each edge
 SLIDER_STEPS = 1000
 SLIDER_WIDTH = 200  # a measure's slider: room to move, and the card is sized to hold it
 EDITOR_WIDTH = 360  # the controls inside a card, at least
-EDITOR_STYLE = """
-QWidget#backstage-editor { background: transparent; color: #e8e8e8; }
-QLabel { color: #e8e8e8; background: transparent; }
-QLabel#error { color: #ff8a7a; }
-QLabel#add { color: #9aa4ae; }
-QToolButton { color: #e8e8e8; background: #2b2f35; border: 1px solid #50565e;
-              border-radius: 4px; padding: 1px 5px; }
-QToolButton:checked { background: #c9962a; color: #111; border-color: #c9962a; }
-QToolButton#remove { background: transparent; border: none; color: #9aa4ae; }
-QToolButton#add-channel { background: transparent; border: 1px dashed #6a727c; color: #c8cdd2; }
-QSpinBox, QDoubleSpinBox, QLineEdit { background: #1f2226; color: #e8e8e8;
-              border: 1px solid #50565e; border-radius: 3px; }
-QCheckBox { color: #e8e8e8; background: transparent; }
+SCHEME = "dark"  # the window's own scheme (design's roles, D69)
+
+
+def editor_style(scheme: str = SCHEME) -> str:
+    """A card's editor: its labels, buttons and fields in design's roles."""
+    c = D.COLOURS[D.scheme_of(scheme)]
+    thin, s0, rs, rt = D.BORDER["thin"], D.space(0), D.radius("small"), D.radius("tiny")
+    return f"""
+QWidget#backstage-editor {{ background: transparent; color: {c["text"]}; }}
+QLabel {{ color: {c["text"]}; background: transparent; }}
+QLabel#error {{ color: {c["error"]}; }}
+QLabel#add {{ color: {c["text-dim"]}; }}
+QToolButton {{ color: {c["text"]}; background: {c["surface-raised"]};
+  border: {thin}px solid {c["border-strong"]}; border-radius: {rs}px; padding: {thin}px {s0}px; }}
+QToolButton:checked {{ background: {c["mark"]}; color: {c["on-mark"]}; border-color: {c["mark"]}; }}
+QToolButton#remove {{ background: transparent; border: none; color: {c["text-dim"]}; }}
+QToolButton#add-channel {{ background: transparent; border: {thin}px dashed {c["faded"]};
+  color: {c["text"]}; }}
+QSpinBox, QDoubleSpinBox, QLineEdit {{ background: {c["input"]}; color: {c["text"]};
+  border: {thin}px solid {c["border-strong"]}; border-radius: {rt}px; }}
+QCheckBox {{ color: {c["text"]}; background: transparent; }}
 """
+
+
+EDITOR_STYLE = editor_style()
 
 
 def sync_graph(target: Graph, new: Graph) -> None:
@@ -181,7 +193,7 @@ class FieldEditor(QtWidgets.QWidget):
         self._pending: Any = None
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(4)
+        row.setSpacing(D.space(0))
         self.set_value: Callable[[Any], None]
         if f.kind in ("number", "whole"):
             self._number(row, f)
@@ -290,7 +302,8 @@ class FieldEditor(QtWidgets.QWidget):
             self.field_value = v
             hexa = palette().hex_of(v) if isinstance(v, str) else None
             swatch.setStyleSheet(
-                f"QToolButton {{ background: {hexa}; border: 1px solid #111; border-radius: 4px; }}"
+                f"QToolButton {{ background: {hexa}; border: {D.BORDER['thin']}px solid"
+                f" {D.colour(SCHEME, 'on-mark')}; border-radius: {D.radius('small')}px; }}"
                 if hexa
                 else ""
             )
@@ -355,21 +368,21 @@ class NodeEditor(QtWidgets.QWidget):
         self.setStyleSheet(EDITOR_STYLE)
         self.setMinimumWidth(EDITOR_WIDTH)
         self.form = QtWidgets.QFormLayout()
-        self.form.setContentsMargins(0, 4, 0, 0)
-        self.form.setVerticalSpacing(4)
+        self.form.setContentsMargins(0, D.space(0), 0, 0)
+        self.form.setVerticalSpacing(D.space(0))
         self.add_label = QtWidgets.QLabel("Add:")
         self.add_label.setObjectName("add")
         self.add_box = QtWidgets.QWidget()
         self.add_row = QtWidgets.QGridLayout(self.add_box)
         self.add_row.setContentsMargins(0, 0, 0, 0)
-        self.add_row.setSpacing(4)
+        self.add_row.setSpacing(D.space(0))
         self.error = QtWidgets.QLabel()
         self.error.setObjectName("error")
         self.error.setWordWrap(True)
         self.error.hide()
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(4)
+        lay.setSpacing(D.space(0))
         lay.addLayout(self.form)
         lay.addWidget(self.add_label)
         lay.addWidget(self.add_box)
@@ -461,7 +474,8 @@ class BackstageWindow(QtWidgets.QWidget):
         self.template_button = QtWidgets.QPushButton("Save walk as template…")
         self.template_button.clicked.connect(self.save_template)
         bar = QtWidgets.QHBoxLayout()
-        bar.setContentsMargins(8, 2, 8, 4)
+        s0, s1 = D.space(0), D.space(1)
+        bar.setContentsMargins(s1, s0 // 2, s1, s0)
         bar.addWidget(self.count, 1)
         bar.addWidget(self.template_button)
         bar.addWidget(self.save_button)
@@ -478,7 +492,7 @@ class BackstageWindow(QtWidgets.QWidget):
         self.strip.selection_changed.connect(self._stop_chosen)
         self.trace: Trace | None = None
         self.trace_title = QtWidgets.QLabel("Trace")
-        self.trace_title.setContentsMargins(8, 2, 8, 0)
+        self.trace_title.setContentsMargins(s1, s0 // 2, s1, 0)
         strip_box = QtWidgets.QWidget()
         sl = QtWidgets.QVBoxLayout(strip_box)
         sl.setContentsMargins(0, 0, 0, 0)
