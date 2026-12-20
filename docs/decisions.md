@@ -2344,6 +2344,11 @@ size are guesses to try.
 3. `Desk.emphasis(item, related)` gives an item's emphasis state (subject, related, faded, plain); `design.EMPHASIS_ROLE` / `emphasis_colour` draw it.
 4. An import contract keeps the intent modules (desk, layout, state, spec, tools, unfolding) from importing `design` or the palette, and a test finds no colour spelt in them.
 
+**Changed 2026-12-20: a styling ratchet, and the hottest widgets on design's tokens** (the owner's pick: ratchet and move).
+1. Ratchet: `tests/test_styling_ratchet.py` counts the hard-coded colours, px sizes, margins and radii in `src/qt_graphkit`, per file and kind, as the night run's styling hook counts them (`graphkit_core.mwidget.hard_coded`), and fails when any count rises above `tests/styling_baseline.json`; a fall passes with a warning to lower the baseline (`uv run python tests/test_styling_ratchet.py`).
+2. Design gained corner radii by kind (`RADII`: tiny 3, small 4, medium 6, large 8, xlarge 10, pill; `radius(kind, zoom)`), border widths (`BORDER`), `rgba()` / `rgba_of()` for colours with alpha, and the signal roles mark (amber), on-mark, info (blue), ok (green) and error (red) in every scheme. The intent modules still import neither design nor the palette.
+3. Moved onto the tokens (dark scheme, where a widget knows no other): `widgets/backstage.py`, `widgets/quicknote.py`, `widgets/unfolding.py`, `view/authoring.py`, `widgets/authoring.py`, `widgets/supernotes.py`. The look moved to the nearest token: Nord-toned neutrals, one amber (#e0a43a) for the marks, spacing on the 4 px scale. The authoring cards' hand-tuned looks (`STRONG`, `SOFT`) stay as they are; overlays and the talk panel are not moved yet.
+
 ## D70. Arrangements: one layered graph flat, melded or as a stack of planes in space, which can be switched off (provisional) — 2026-12-19
 
 **Context.** Four 3D drafts (stack-and-meld, layers-in-space, focus-stage, layer-walk; 2026-12-14/15, kept outside
