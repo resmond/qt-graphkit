@@ -28,13 +28,15 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import Item
+from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
 
-AMBER = "#e0a43a"
+SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
+AMBER = D.colour(SCHEME, "mark")
 SHARES = {**CORNERS, "bottom-right": (1.0, 1.0)}
 TYPE = 1.0  # the card's own type size, before its zoom
 
@@ -45,32 +47,36 @@ def zoom_style(z: float, type_k: float = 1.0) -> str:
     def px(n: float) -> int:
         return max(1, round(n * z * type_k))
 
+    c = D.COLOURS[D.scheme_of(SCHEME)]
+    mark, thin, thick = c["mark"], D.BORDER["thin"], D.BORDER["thick"]
+    rt = D.radius("tiny", z * type_k)
+    glow, slate = D.rgba(mark, 40), D.rgba(c["faded"], 90)
     return f"""
 QWidget {{ font-size: {px(10)}pt; }}
 QLabel#grip {{ font-size: {px(11)}pt; font-weight: bold; padding-right: {px(4)}px; }}
-QLabel#dots {{ font-size: {px(8)}pt; color: {AMBER}; }}
+QLabel#dots {{ font-size: {px(8)}pt; color: {mark}; }}
 QLabel#detail {{ font-size: {px(8.5)}pt; color: palette(mid); padding-left: {px(20)}px;
     padding-bottom: {px(2)}px; }}
 QLabel#detail:disabled {{ color: palette(midlight); }}
-QLabel#explain {{ font-size: {px(9)}pt; border-left: {px(3)}px solid {AMBER};
-    border-radius: {px(3)}px; padding: {px(3)}px {px(7)}px; background: rgba(224, 164, 58, 40); }}
+QLabel#explain {{ font-size: {px(9)}pt; border-left: {px(3)}px solid {mark};
+    border-radius: {rt}px; padding: {px(3)}px {px(7)}px; background: {glow}; }}
 QRadioButton#end {{ color: palette(mid); }}
-QRadioButton#end[other="true"] {{ color: {AMBER}; font-weight: bold; }}
-QLabel#strip {{ background: rgba(90, 105, 130, 90); color: {AMBER}; font-weight: bold;
-    padding: {px(2)}px {px(7)}px; margin-top: {px(3)}px; border-radius: {px(3)}px; }}
+QRadioButton#end[other="true"] {{ color: {mark}; font-weight: bold; }}
+QLabel#strip {{ background: {slate}; color: {mark}; font-weight: bold;
+    padding: {px(2)}px {px(7)}px; margin-top: {px(3)}px; border-radius: {rt}px; }}
 QLabel#row {{ padding: {px(2)}px {px(7)}px; }}
-QLabel#row:hover {{ color: {AMBER}; }}
-QFrame#cursorrow {{ border-left: {px(3)}px solid {AMBER}; border-radius: {px(3)}px;
-    background: rgba(90, 105, 130, 60); }}
+QLabel#row:hover {{ color: {mark}; }}
+QFrame#cursorrow {{ border-left: {px(3)}px solid {mark}; border-radius: {rt}px;
+    background: {D.rgba(c["faded"], 60)}; }}
 QLabel#rowtitle {{ font-weight: bold; }}
-QLabel#here {{ color: {AMBER}; font-weight: bold; }}
-QPushButton#try {{ border: 1px solid {AMBER}; color: {AMBER}; padding: {px(2)}px {px(8)}px; }}
-QLabel#pacetitle {{ color: {AMBER}; }}
+QLabel#here {{ color: {mark}; font-weight: bold; }}
+QPushButton#try {{ border: {thin}px solid {mark}; color: {mark}; padding: {px(2)}px {px(8)}px; }}
+QLabel#pacetitle {{ color: {mark}; }}
 QPushButton#seg {{ padding: {px(2)}px {px(9)}px; }}
-QPushButton#seg:checked {{ background: {AMBER}; color: #111; }}
+QPushButton#seg:checked {{ background: {mark}; color: {c["on-mark"]}; }}
 QToolButton {{ min-width: {px(16)}px; min-height: {px(16)}px; padding: {px(1)}px {px(3)}px; }}
 QRadioButton::indicator, QCheckBox::indicator {{ width: {px(11)}px; height: {px(11)}px; }}
-[picked="true"] {{ border: 2px dashed {AMBER}; border-radius: 4px; }}
+[picked="true"] {{ border: {thick}px dashed {mark}; border-radius: {D.radius("small")}px; }}
 """
 
 
@@ -85,7 +91,7 @@ class Ends(QtWidgets.QWidget):
         super().__init__()
         col = QtWidgets.QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(4)
+        col.setSpacing(D.space(0))
         row = QtWidgets.QHBoxLayout()
         self.group = QtWidgets.QButtonGroup(self)
         now = item.choices.index(U.chosen(item, value))
@@ -154,7 +160,7 @@ def radios(item: Item, value, put: Callable[[int], None]) -> QtWidgets.QWidget:
     long = bool(item.details) or sum(len(c) for c in item.choices) > 26
     lay: QtWidgets.QBoxLayout = QtWidgets.QVBoxLayout(box) if long else QtWidgets.QHBoxLayout(box)
     lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(1 if long else 12)
+    lay.setSpacing(1 if long else D.space(2))
     group = QtWidgets.QButtonGroup(box)
     for i in U.ordered(item):
         r = QtWidgets.QRadioButton(item.choices[i])
@@ -446,8 +452,9 @@ class UnfoldingBody(MWidgetCardBody):
             for i in pace:
                 self.body.addWidget(self._pace(i))
         self.setStyleSheet(
-            "QFrame#mwidget-card { background: palette(window); border: 1px solid palette(mid);"
-            " border-radius: 8px; }" + zoom_style(self.zoom, self.type_k)
+            "QFrame#mwidget-card { background: palette(window);"
+            f" border: {D.BORDER['thin']}px solid palette(mid);"
+            f" border-radius: {D.radius('large')}px; }}" + zoom_style(self.zoom, self.type_k)
         )
         lay = self.layout()
         m = round(8 * self.zoom)

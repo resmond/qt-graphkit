@@ -1,8 +1,8 @@
 {
  "totals": {
-  "colour": 77,
-  "px": 51,
-  "margins": 132,
+  "colour": 75,
+  "px": 47,
+  "margins": 131,
   "radius": 65
  },
  "files": {
@@ -205,9 +205,9 @@
    "radius": 3
   },
   "qt_graphkit/widgets/unfolding.py": {
-   "colour": 2,
-   "px": 4,
-   "margins": 18,
+   "colour": 0,
+   "px": 0,
+   "margins": 17,
    "radius": 5
   }
  }
