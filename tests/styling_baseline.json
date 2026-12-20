@@ -1,6 +1,6 @@
 {
  "totals": {
-  "colour": 75,
+  "colour": 62,
   "px": 47,
   "margins": 131,
   "radius": 65
@@ -13,7 +13,7 @@
    "radius": 0
   },
   "qt_graphkit/view/authoring.py": {
-   "colour": 25,
+   "colour": 12,
    "px": 0,
    "margins": 0,
    "radius": 4
