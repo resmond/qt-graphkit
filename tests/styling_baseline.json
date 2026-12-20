@@ -1,7 +1,7 @@
 {
  "totals": {
-  "colour": 48,
-  "px": 41,
+  "colour": 47,
+  "px": 36,
   "margins": 130,
   "radius": 65
  },
@@ -193,8 +193,8 @@
    "radius": 2
   },
   "qt_graphkit/widgets/supernotes.py": {
-   "colour": 1,
-   "px": 5,
+   "colour": 0,
+   "px": 0,
    "margins": 10,
    "radius": 3
   },
