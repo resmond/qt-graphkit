@@ -2425,3 +2425,34 @@ above; c) the rules are graphkit-core's with tests (`test_arrangement.py`: place
 lines, counts, steps, the switch, picking, the tools), the views qt-graphkit's with offscreen checks
 (`test_arrangement_view.py`: places, moves, own lines, counts, the switch, OpenGL blocked, a click on a plane, keys,
 lines, the painter drawing), and one entry point each: the app's View > Arrangement and the arrangement tools.
+
+## D71. A lens of one group: the working-graph engine's groupings as lenses (provisional) — 2026-12-21
+
+**Context.** D26 gave lenses two kinds of definition: a named query and a results collection (model tags, reviewed).
+The lenses brief (cadcam-kg) asks for one real lens walked through for someone who does not know FreeCAD. The only real
+lens so far, DAG mutators, rests on model tags with two verdicts. The working-graph engine (graphkit-core
+`graphkit_core.working`, second slice) now groups a module's files from facts, by links and by shared commits, and keeps
+a grouping as a **candidate lens**: its rule, settings and revision, rebuilt from the facts and saying when it is stale.
+For PartDesign the grouping by links shows feature families across the App and Gui folders. The owner chose a lens of one
+such group for the walkthrough (2026-12-21).
+
+**Decision.**
+1. **A third kind, `[grouping]`.** A lens file may name one group of a candidate lens: `candidate` (the candidate lens's
+   YAML, beside the lens file in `lenses/` or a path), and either `holding` (a unit or file the group holds) or `group`
+   (its number, 1 the largest). `holding` keeps its meaning when a rebuild renumbers the groups.
+2. **Members as saved.** The members are the group's files as the candidate lens kept them when it was made, so a lens
+   resolves without the facts or the clustering library. Working the grouping out again stays the candidate lens's
+   (`rebuild`), which says whether it is stale and how much still holds.
+3. **Keys.** `key` (default `"{id}"`) turns the engine's member ids into the source's uids, e.g. `"freecad:{id}"` for
+   codegraph, so graphkit stays source-agnostic.
+4. **Said as what it is.** A grouping lens's membership says which group of how many, its size, its most linked units,
+   the revision it was worked out at and how firm it is across seeds, and that it is a way of looking, not a fact
+   (`Membership.about`, and `read_lens` for agents).
+5. **Combining** is unchanged (D26: intersection or union by uid). Lenses of different node types (files and functions)
+   meet only through containment, which is not done yet.
+6. **Review.** A grouping lens has no verdicts of its own yet; the walkthrough's judgement is the person's (does the
+   group make sense to someone who does not know FreeCAD?).
+
+**Where it lives.** `graphkit_core.lens.format` (the kind, `members`, `candidate_for`) and
+`graphkit_core.working.candidate` (each unit's files, the stability and the most linked units kept with the candidate).
+The app needs no change: its lens picker, highlight and Show in view work on uids.
