@@ -2,7 +2,8 @@
 id: brief-2026-12-21-talk-chip-click-and-readable-card
 kind: brief
 track: T2
-status: in-progress
+status: done
+closed_by: qt-graphkit@6453554
 read_first:
   - src/qt_graphkit/widgets/card.py
   - src/qt_graphkit/widgets/receding.py
@@ -89,3 +90,6 @@ readable text.
 Both parts' tests pass with `uv run lint-imports`, `ruff check`, `ruff format --check` and `pytest`;
 and the owner, in the app on the codegraph source, reads the properties grid without selecting a row,
 and finds the talk panel no longer opens as the pointer passes the bottom of the window.
+
+## Tried by the owner (2026-12-22)
+Part 1: one click on the chip opened the talk panel, a second click closed it (part 2, the readable card, was 885e32b).
