@@ -48,20 +48,65 @@ def test_it_rests_as_one_line_in_the_status_bar(host):
     assert "Speaking on" in chip.text()
 
 
-def test_the_pointer_opens_it_over_the_rest_and_it_recedes(host):
+def test_the_pointer_passing_by_leaves_it_resting(host):
     chip, panel = host.receding.chip, host.display.talk_panel
-    by = chip.geometry().topLeft() - QtCore.QPoint(20, 20)
-    look(host, by - QtCore.QPoint(60, 60), 0)
+    for now, at in enumerate((chip.geometry().topLeft(), chip.geometry().center())):
+        look(host, at, now * 10)
+        look(host, at, now * 10 + 5)
+        assert chip.isVisible() and not panel.isVisible()
+
+
+def test_a_click_on_the_chip_opens_it_the_pointer_holds_it_and_it_recedes(qtbot, host):
+    chip, panel = host.receding.chip, host.display.talk_panel
+    host.edit.setFocus()
+    assert chip.toolTip() == "Click to open"
+    qtbot.mouseClick(chip, Qt.MouseButton.RightButton)
     assert not panel.isVisible()
-    look(host, by, 1)
-    assert panel.isVisible() and not chip.isVisible()
-    assert panel.geometry().contains(chip.geometry().center())
-    assert host.rect().contains(panel.geometry())
-    look(host, QtCore.QPoint(5, 5), 2)
-    look(host, QtCore.QPoint(5, 5), 3.4)
+    qtbot.mouseClick(chip, Qt.MouseButton.LeftButton)
+    settle()
+    assert panel.isVisible() and host.rect().contains(panel.geometry())
+    assert not panel.isAncestorOf(QtWidgets.QApplication.focusWidget())  # left where it was
+    on = panel.geometry().center()
+    look(host, on, 1)
+    look(host, on, 50)
+    assert panel.isVisible()  # the pointer is on it
+    look(host, chip.geometry().center(), 51)
+    look(host, chip.geometry().center(), 60)
+    assert panel.isVisible()  # or on its chip
+    look(host, QtCore.QPoint(5, 5), 62)
+    look(host, QtCore.QPoint(5, 5), 63.4)
     assert panel.isVisible()
-    look(host, None, 3.6)
+    look(host, None, 63.6)
     assert chip.isVisible() and not panel.isVisible()
+
+
+def test_a_second_click_on_the_chip_rests_it(qtbot, host):
+    r, panel = host.receding, host.display.talk_panel
+    host.edit.setFocus()
+    host.activateWindow()
+    settle()
+    r.open()  # by its key: the keyboard is in it
+    settle()
+    assert r.chip.isVisible() and r.chip.toolTip() == "Click to close"
+    assert not panel.geometry().intersects(r.chip.geometry())
+    qtbot.mouseClick(r.chip, Qt.MouseButton.LeftButton)
+    settle()
+    assert r.chip.isVisible() and not panel.isVisible()
+    assert QtWidgets.QApplication.focusWidget() is host.edit
+    panel.pin.setChecked(True)
+    qtbot.mouseClick(r.chip, Qt.MouseButton.LeftButton)
+    assert panel.isVisible()  # pinned: its pin says so
+
+
+def test_a_double_click_opens_it_and_a_release_elsewhere_is_no_click(qtbot, host):
+    chip, panel, left = host.receding.chip, host.display.talk_panel, Qt.MouseButton.LeftButton
+    qtbot.mousePress(chip, left)
+    qtbot.mouseRelease(chip, left, pos=QtCore.QPoint(-30, -30))
+    assert not panel.isVisible()
+    qtbot.mouseClick(chip, left)
+    qtbot.mouseDClick(chip, left)  # press, release, second press, release
+    qtbot.mouseRelease(chip, left)
+    assert panel.isVisible()
 
 
 def test_its_key_takes_the_keyboard_there_and_escape_brings_it_back(qtbot, host):
@@ -113,7 +158,7 @@ def test_a_pin_keeps_it_and_its_place_is_for_both_sizes(qtbot, host):
     assert chip.isVisible() and panel.by_hand
     at = chip.geometry()
     host.receding.open()
-    assert panel.geometry().contains(at)
+    assert panel.geometry().contains(at) and not chip.isVisible()
 
 
 def test_hidden_is_hidden(host):
@@ -139,8 +184,7 @@ def test_the_talk_panel_is_a_card_with_four_states_its_pin_kept(host, tmp_path):
     mw = MWidgets({"talk": spec}, store, Defaults(tmp_path / "r.json"))
     mw.card("talk", r)
     assert r.state == "label"
-    by = r.chip.geometry().center()
-    look(host, by, 1)
+    r.click()
     assert r.state == "peek" and panel.isVisible()
     look(host, QtCore.QPoint(5, 5), 2)
     look(host, QtCore.QPoint(5, 5), 9)

@@ -3,7 +3,8 @@
 At rest there is a small **chip** (the card's label) that says what is on (``Talk.short``). It
 stands at the right end of the window's status bar, where nothing else is covered; without one,
 where the panel would, out of the way of code and of the buttons a person answers with. The panel
-opens over it, around the same place, and moves nothing.
+opens when asked (a click on the chip, its key, a guide), never because the pointer passes by; a
+second click on the chip rests it. It opens above the chip, or around its place, and moves nothing.
 """
 
 from __future__ import annotations
