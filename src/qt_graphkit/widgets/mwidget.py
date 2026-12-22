@@ -317,7 +317,23 @@ class MWidgetBar(QtWidgets.QWidget):
                 self.row.addWidget(w)
                 w.show()
                 self.shown[p.ref] = w
+        self._give_font()
         self.rebuilt.emit()
+
+    def _give_font(self) -> None:
+        """The bar's own buttons in the font its host gives it (``setFont``, or a style sheet such
+        as the status bar's). Qt hands a style sheet's font on to them only with an attribute of
+        the application, and never to buttons made after. Without one they keep their own; the
+        host's parts are the host's."""
+        given = self.font() != QtWidgets.QApplication.font(self)
+        for w in self.shown.values():
+            if w not in self.mw.parts.values():
+                w.setFont(self.font() if given else QtGui.QFont())
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.FontChange and hasattr(self, "shown"):
+            self._give_font()
 
     def _make(self, p: Placed) -> QtWidgets.QWidget | None:
         full = f"{p.home}/{p.item.key}"

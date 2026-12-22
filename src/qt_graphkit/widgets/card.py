@@ -30,7 +30,7 @@ from graphkit_core.mwidget import CARD, card_state
 from graphkit_core.presence import BUTTON, CLICK, KEYBOARD, MENU, Presence, Traits, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.overlays import MARGIN
+from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, status_bar_of
 
 LOOK_MS = 80
 OPEN_TIP, REST_TIP, PINNED_TIP = "Click to open", "Click to close", "Pinned open"
@@ -66,6 +66,9 @@ class MWidgetCard(QtCore.QObject):
         panel.pin.toggled.connect(self._pin)
         panel.sent_away.connect(self.rest)
         self.window.installEventFilter(self)
+        self._bar_floor = 0  # the least height the host gave the status bar
+        self._bar_given = 0  # the one given here, for the label
+        StatusBarWatch(self.window, self).changed.connect(self.place)
         self.clicks = CLICK in traits.wakes_by  # a click on its label opens and rests it
         self._pressed = False  # a press on the label that may become a click
         if self.clicks:
@@ -180,11 +183,19 @@ class MWidgetCard(QtCore.QObject):
 
     # ---- where ---------------------------------------------------------------------------------
     def _status_bar(self) -> QtWidgets.QStatusBar | None:
-        if not isinstance(self.window, QtWidgets.QMainWindow):
-            return None
-        find = Qt.FindChildOption.FindDirectChildrenOnly
-        bars = self.window.findChildren(QtWidgets.QStatusBar, "", find)
-        return bars[0] if bars and bars[0].isVisibleTo(self.window) else None
+        bar = status_bar_of(self.window)
+        return bar if bar is not None and bar.isVisibleTo(self.window) else None
+
+    def _make_room(self, bar: QtWidgets.QStatusBar) -> None:
+        """The status bar at least as high as the label needs, and never lower than the host's
+        items or its own minimum make it. While those suffice nothing is set here: an explicit
+        minimum would keep the bar from following its items."""
+        if bar.minimumHeight() != self._bar_given:
+            self._bar_floor = bar.minimumHeight()  # the host set it since
+        sides = bar.contentsMargins()
+        need = max(self._bar_floor, self.chip.height() + 4 + sides.top() + sides.bottom())
+        self._bar_given = need if need > bar.minimumSizeHint().height() else 0
+        bar.setMinimumHeight(self._bar_given)
 
     def _label_stays(self) -> bool:
         """Whether the label is there beside the open body, for the click that rests it."""
@@ -216,7 +227,7 @@ class MWidgetCard(QtCore.QObject):
             return
         bar = self._status_bar() if self.in_status_bar else None
         if bar is not None:
-            bar.setMinimumHeight(chip.height() + 4)  # so that it fits, whatever the text's size
+            self._make_room(bar)  # so that it fits, whatever the text's size
         if panel.by_hand:
             chip.move(panel.at_share(chip.size()))
         elif bar is not None:
@@ -224,7 +235,8 @@ class MWidgetCard(QtCore.QObject):
             kids = bar.findChildren(QtWidgets.QAbstractButton)
             ends = [b.mapTo(self.window, QtCore.QPoint(0, 0)).x() for b in kids if b.isVisible()]
             right = min([at.right() - 16, *ends]) - MARGIN
-            chip.move(right - chip.width(), at.center().y() - chip.height() // 2 + 1)
+            middle = at.top() + bar.contentsRect().center().y()  # in the host's margins
+            chip.move(right - chip.width(), middle - chip.height() // 2 + 1)
         else:
             chip.move(self.aside(QtCore.QRect(panel.at_share(chip.size()), chip.size())))
         if panel.isVisible() or self.presence.open:

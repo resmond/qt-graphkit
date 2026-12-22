@@ -15,7 +15,7 @@ from graphkit_core.talk.capture import Capture
 from graphkit_core.talk.controls import LISTENING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.overlays import CAPTURE, window_room
+from qt_graphkit.widgets.overlays import CAPTURE, StatusBarWatch, window_room
 
 MARGIN = 12  # px above the status bar
 SHARE, NARROWEST, WIDEST = 0.5, 480, 900  # of the window's width; px
@@ -195,6 +195,7 @@ class CaptureBar(QtWidgets.QFrame):
         for part in (self.microphone, self.discard, self.field, self.said, self.go):
             row.addWidget(part, 1 if part is self.field else 0)
         window.installEventFilter(self)
+        StatusBarWatch(window, self).changed.connect(self.place)
         capture.changed = self.refresh
         self.hide()
         self.refresh()

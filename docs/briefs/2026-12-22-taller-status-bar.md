@@ -2,7 +2,7 @@
 id: brief-2026-12-22-taller-status-bar
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - src/qt_graphkit/widgets/card.py
   - src/qt_graphkit/widgets/receding.py
@@ -58,6 +58,22 @@ Seen offscreen with the app's change in place:
 - The tests pass and qt-graphkit-app's status bar change, committed on its side, shows on screen with nothing
   overlapping: the bar at full height, the chip inside it, the bottom bar's buttons at the larger size.
 - Reported back to the qt-graphkit-app session that finishes the styling.
+
+## Built 2026-12-22
+
+- **The bar's height:** `MWidgetCard._make_room` sets a minimum only while the bar's own content is lower than the
+  chip needs, and keeps a larger one the host set. The chip stands in the bar's contents rectangle, so clear of the
+  host's margins.
+- **Following it:** `overlays.StatusBarWatch` says when the bar's size, place or content changed; the cards, the
+  capture bar and a `MessageBubble` over a main window place themselves again. The graph view's own bubble already
+  followed, one layout pass later.
+- **The buttons:** `MWidgetBar` has no style sheet of its own. Its buttons lost the host's font whenever the bar was
+  drawn again (Qt hands a style sheet's font only to the children there at the time); the bar now gives it to them.
+- **Tests:** `tests/test_status_bar.py`. The app's `status-bar-wip` branch (3ed381b), run offscreen from a copy at 100%
+  and 150% text: the bar at its full height (62 and 83 px), the chip inside it, the buttons at the larger size.
+
+Left: the app commits its side, and the owner's look at it on the screen. The chip's own text does not grow with the
+bar: the talk panel's font sets it.
 
 ## Not in this brief
 

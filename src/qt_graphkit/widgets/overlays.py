@@ -41,6 +41,54 @@ MESSAGE_WIDTH = 0.6  # of the view's width, at most
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
+def status_bar_of(window: QtWidgets.QWidget) -> QtWidgets.QStatusBar | None:
+    """A main window's own status bar, if it has one (it may be hidden)."""
+    if not isinstance(window, QtWidgets.QMainWindow):
+        return None
+    find = Qt.FindChildOption.FindDirectChildrenOnly
+    bars = window.findChildren(QtWidgets.QStatusBar, "", find)
+    return bars[-1] if bars else None  # the last: one just replaced is still a child for a while
+
+
+class StatusBarWatch(QtCore.QObject):
+    """Says when a window's status bar was given another size, place or content, once Qt has laid
+    it out: what stands in it or over it is placed again then. The host may change the bar at any
+    time, without the window's size changing."""
+
+    changed = Signal()
+
+    def __init__(self, window: QtWidgets.QWidget, parent: QtCore.QObject) -> None:
+        super().__init__(parent)
+        self.window = window
+        self._bar: QtWidgets.QStatusBar | None = None
+        self._soon = QtCore.QTimer(self)
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(0)
+        self._soon.timeout.connect(self._say)
+        window.installEventFilter(self)
+        self._find()
+
+    def _find(self) -> None:
+        bar = status_bar_of(self.window)
+        if bar is not self._bar:
+            self._bar = bar
+            if bar is not None:
+                bar.installEventFilter(self)
+
+    def _say(self) -> None:
+        self._find()  # the host may have given the window another one
+        self.changed.emit()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        kinds = QtCore.QEvent.Type
+        if event.type() == kinds.LayoutRequest or (
+            obj is not self.window
+            and event.type() in (kinds.Resize, kinds.Move, kinds.Show, kinds.Hide)
+        ):
+            self._soon.start()
+        return False
+
+
 def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
     """Where panels over a window may stand: a main window's menu bar, the line of stages below
     it and the status bar stay uncovered; all of any other widget."""
@@ -51,10 +99,9 @@ def window_room(window: QtWidgets.QWidget) -> QtCore.QRect:
         for w in tops:
             if w is not None and w.isVisibleTo(window) and w.width() >= w.height():
                 rect.setTop(max(rect.top(), w.geometry().bottom() + 1))
-        find = Qt.FindChildOption.FindDirectChildrenOnly
-        for bar in window.findChildren(QtWidgets.QStatusBar, "", find):
-            if bar.isVisibleTo(window) and bar.y() > rect.top():
-                rect.setBottom(min(rect.bottom(), bar.y() - 1))
+        bar = status_bar_of(window)
+        if bar is not None and bar.isVisibleTo(window) and bar.y() > rect.top():
+            rect.setBottom(min(rect.bottom(), bar.y() - 1))
     return rect
 
 
@@ -118,6 +165,8 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.bottom_inset = 0  # px kept free below it (a button row)
         self.set_size("compact")
         view.installEventFilter(self)
+        if isinstance(view, QtWidgets.QMainWindow):  # else the view is resized with the bar
+            StatusBarWatch(view, self).changed.connect(self._place)
         self.hide()
 
     def set_size(self, name: str) -> None:
