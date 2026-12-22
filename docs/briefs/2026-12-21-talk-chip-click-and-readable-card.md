@@ -2,7 +2,7 @@
 id: brief-2026-12-21-talk-chip-click-and-readable-card
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - src/qt_graphkit/widgets/card.py
   - src/qt_graphkit/widgets/receding.py
@@ -64,6 +64,14 @@ views (the message bubble and the action buttons already use `palette(...)`).
 **Tests:** render a `FloatingCard` holding a `PropertyPanel` with rows, inside a `QFrame#mpanel`
 styled by `content_qss` for each tone (light and dark), offscreen; the grid's text colour and its
 background differ by at least WCAG 3:1 contrast, for an unselected row and for the header.
+
+**Built 2026-12-22.** The cause in the app is a little different from the above: the graph panel
+is *plain* (chrome only, no `content_qss`), and the app turns on
+`AA_UseStyleSheetPropagationInWidgetStyles`, so the panel frame's `color` (its tone's text)
+reached the card's widgets like a palette, while their ground stayed the app's. Fixed as proposed:
+`FloatingCard`'s own sheet gives its widgets, item views and headers the palette's colours (no
+literals; the ratchet holds). Test: `tests/test_card_readable.py` (each tone, light and dark app
+palette, plain and content-styled panel; grid row, header and the card's title at 3:1).
 
 ## Not here
 

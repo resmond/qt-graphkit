@@ -232,10 +232,22 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         self.setObjectName("floating-card")
         self.setAutoFillBackground(True)
         self.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
+        # the card's content follows the card, not the desk panel it floats in: the panel's
+        # content style (and, with style sheet propagation, its text colour) would reach the
+        # widgets inside and put the panel's tone on the card's ground; the nearer sheet wins
         self.setStyleSheet(
             "QFrame#floating-card { background: palette(window);"
             f" border: {D.BORDER['thin']}px solid palette(mid);"
             f" border-radius: {D.radius('medium')}px; }}"
+            " QFrame#floating-card QWidget { color: palette(window-text); }"
+            " QFrame#floating-card QAbstractItemView, QFrame#floating-card QAbstractScrollArea"
+            " { background: palette(base); color: palette(text);"
+            " selection-background-color: palette(highlight);"
+            " selection-color: palette(highlighted-text); }"
+            " QFrame#floating-card QAbstractItemView::item:selected"
+            " { background: palette(highlight); color: palette(highlighted-text); }"
+            " QFrame#floating-card QHeaderView::section { background: palette(button);"
+            " color: palette(button-text); }"
         )
         self.title_bar = _TitleBar(self)
         self.title = QtWidgets.QLabel(title)
