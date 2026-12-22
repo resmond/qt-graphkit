@@ -15,8 +15,10 @@ covered; without one, where the body would, out of the way. The body opens over 
 same place, and moves nothing. The pointer is looked at a few times a second, and only counts
 while it is in the window. The talk panel is the first card (``receding.Receding``).
 
-A card woken by ``CLICK`` opens by a left click on its label, and a second click rests it: in the
-status bar the label therefore stays while the body is open, and the body stands above it.
+A card woken by ``CLICK`` opens by a left click on its label, and a second click rests it. The label
+therefore stays while the body is open, and the body stands above it (below it, at the top). Only a
+body dragged since it opened stays where the person put it, its label hidden until it rests.
+Such a body also has ``share`` and ``clear`` (as the talk panel).
 """
 
 from __future__ import annotations
@@ -31,8 +33,8 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.overlays import MARGIN
 
 LOOK_MS = 80
-OPEN_TIP, REST_TIP = "Click to open", "Click to close"
-LABEL_GAP = 4  # px between the label and the open body above it
+OPEN_TIP, REST_TIP, PINNED_TIP = "Click to open", "Click to close", "Pinned open"
+LABEL_GAP = 4  # px between the label and the open body beside it
 
 
 class MWidgetCard(QtCore.QObject):
@@ -67,8 +69,10 @@ class MWidgetCard(QtCore.QObject):
         self.clicks = CLICK in traits.wakes_by  # a click on its label opens and rests it
         self._pressed = False  # a press on the label that may become a click
         if self.clicks:
+            self._opened_at = panel.share  # the body's own place when it opened
             chip.setToolTip(OPEN_TIP)
             chip.installEventFilter(self)
+            panel.clear = self._beside_label
 
     # ---- the host ------------------------------------------------------------------------------
     def start(self, shown: bool = True, pinned: bool = False) -> None:
@@ -159,11 +163,16 @@ class MWidgetCard(QtCore.QObject):
             self.state = state
             self.state_changed.emit(state)
         p = self.presence
-        label = p.shown and (not p.open or self._label_stays())
-        if p.open == self.panel.isHidden() or label == self.chip.isHidden():
+        turned = p.open == self.panel.isHidden()
+        if self.clicks:
+            tip = OPEN_TIP if not p.open else PINNED_TIP if p.pinned else REST_TIP
+            self.chip.setToolTip(tip)
+            if turned and p.open:
+                self._opened_at = self.panel.share
+        if turned:
             self.place()
-            if self.clicks:
-                self.chip.setToolTip(REST_TIP if p.open else OPEN_TIP)
+        label = p.shown and (not p.open or self._label_stays())
+        if turned or label == self.chip.isHidden():
             self.chip.setVisible(label)
             self.panel.setVisible(p.open)
             (self.panel if p.open else self.chip).raise_()
@@ -178,10 +187,27 @@ class MWidgetCard(QtCore.QObject):
         return bars[0] if bars and bars[0].isVisibleTo(self.window) else None
 
     def _label_stays(self) -> bool:
-        """Whether the label is there beside the open body, for the click that rests it. Where
-        the person dragged the body, the label's place is under it."""
-        bar = self.clicks and self.in_status_bar and not self.panel.by_hand
-        return bool(bar) and self._status_bar() is not None
+        """Whether the label is there beside the open body, for the click that rests it."""
+        if not self.clicks or self._dragged():
+            return False
+        return not self.panel.geometry().intersects(self.chip.geometry())
+
+    def _dragged(self) -> bool:
+        """Whether the person moved the body since it opened."""
+        return self.panel.share != self._opened_at
+
+    def _beside_label(self, home: QtCore.QRect) -> QtCore.QPoint:
+        """``home``, moved up or down off the label (where there is room for neither: over it)."""
+        chip = self.chip.geometry()
+        if not self.on or self._dragged() or not home.intersects(chip):
+            return home.topLeft()
+        room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        above, below = chip.top() - LABEL_GAP - home.height(), chip.bottom() + 1 + LABEL_GAP
+        if above >= room.top():
+            return QtCore.QPoint(home.left(), above)
+        if below + home.height() <= room.bottom() + 1:
+            return QtCore.QPoint(home.left(), below)
+        return home.topLeft()
 
     def place(self) -> None:
         """The chip at its place; an open panel stays around that."""
@@ -211,11 +237,10 @@ class MWidgetCard(QtCore.QObject):
         chip, middle = self.chip.geometry(), self.window.rect().center()
         x = chip.left() if chip.center().x() < middle.x() else chip.right() + 1 - home.width()
         y = chip.top() if chip.center().y() < middle.y() else chip.bottom() + 1 - home.height()
-        if self._label_stays():
-            y = chip.top() - LABEL_GAP - home.height()  # above it
         x = min(x, room.right() + 1 - home.width())
         y = min(y, room.bottom() + 1 - home.height())
-        return QtCore.QPoint(max(x, room.left()), max(y, room.top()))
+        at = QtCore.QPoint(max(x, room.left()), max(y, room.top()))
+        return self._beside_label(QtCore.QRect(at, home.size())) if self.clicks else at
 
     # ---- the person ----------------------------------------------------------------------------
     def _cursor(self) -> QtCore.QPoint | None:

@@ -159,6 +159,8 @@ class TalkPanel(QtWidgets.QFrame):
         self.by_hand = False  # the person gave it its place
         # its own place, in the window -> where it stands now, while it is not placed by hand
         self.aside: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
+        # the place the person gave it -> beside its label, where that is to stay in reach
+        self.clear: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
         self._grab: QtCore.QPoint | None = None
         self._dragged = False
         # unfolding (``unfold``): None while it has no spec, and is drawn whole
@@ -723,8 +725,8 @@ class TalkPanel(QtWidgets.QFrame):
         return room.topLeft() + QtCore.QPoint(round(x * room.width()), round(y * room.height()))
 
     def place(self) -> None:
-        at = self.at_share(self.size())
-        self.move(at if self.by_hand else self.aside(QtCore.QRect(at, self.size())))
+        home = QtCore.QRect(self.at_share(self.size()), self.size())
+        self.move(self.clear(home) if self.by_hand else self.aside(home))
 
     def set_share(self, x: float, y: float) -> None:
         """Its place, from the person: 0, 0 is the window's top left corner, 1, 1 its bottom

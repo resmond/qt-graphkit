@@ -41,8 +41,8 @@ does nothing on click.
   `recedes_after`; with the pointer away it rests again.
 
 **Built 2026-12-22**, with the toggle. The label used to hide while the panel was open, which left
-nothing to click a second time: in the status bar it now stays, and the panel stands above it. A
-panel the person dragged elsewhere still covers its label (Escape, or leaving it, rests it). A click
+nothing to click a second time: it now stays, and the panel stands above it (below it, at the top),
+also at the place the person dragged it to. Dragged while open, it stays under the hand. A click
 leaves the keyboard where it was; a double click opens the panel only. Tooltip: "Click to open" /
 "Click to close". Tests in `tests/test_receding.py`. Left: the owner's look in the app.
 

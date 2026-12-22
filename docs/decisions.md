@@ -1563,8 +1563,7 @@ click could land.
 **Amended 2026-12-22: the talk panel opens when asked.** It kept opening as the pointer crossed the bottom of the
 window, so point 4's pointer no longer wakes it: a click on its line, Alt+T, a guide or its pin does. The pointer
 on the panel or its line only keeps it open. A second click on the line rests it; so that there is a line to click,
-it stays in the status bar and the panel stands above it (not where the person dragged the panel: there the line
-rests under it, and Escape or leaving it closes it). Other cards still open as the pointer comes near.
+it stays and the panel stands above it (below it, at the window's top), also at the place the person gave it. Other cards still open as the pointer comes near.
 
 ## D49. Sequences: one cursor, a strip of steps, a presenter's window, guide scripts (PROPOSED) — 2026-12-12
 

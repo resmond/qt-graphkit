@@ -96,6 +96,35 @@ def test_a_second_click_on_the_chip_rests_it(qtbot, host):
     panel.pin.setChecked(True)
     qtbot.mouseClick(r.chip, Qt.MouseButton.LeftButton)
     assert panel.isVisible()  # pinned: its pin says so
+    assert r.chip.toolTip() == "Pinned open"
+
+
+@pytest.mark.parametrize("share", [(0.44, 0.98), (0.3, 0.02)])
+def test_where_the_person_put_it_a_second_click_still_reaches_the_chip(qtbot, host, share):
+    r, panel, left = host.receding, host.display.talk_panel, Qt.MouseButton.LeftButton
+    panel.set_share(*share)
+    r.place()
+    at = r.chip.geometry()
+    qtbot.mouseClick(r.chip, left)
+    settle()
+    assert panel.isVisible() and r.chip.isVisible() and r.chip.geometry() == at
+    assert not panel.geometry().intersects(at) and host.rect().contains(panel.geometry())
+    assert panel.share == share  # its own place is kept
+    qtbot.mouseClick(r.chip, left)
+    settle()
+    assert not panel.isVisible() and r.chip.geometry() == at
+
+
+def test_a_drag_while_open_puts_it_where_the_hand_does(qtbot, host):
+    r, panel = host.receding, host.display.talk_panel
+    qtbot.mouseClick(r.chip, Qt.MouseButton.LeftButton)
+    to = QtCore.QPoint(60, 90)
+    panel.move_to(to)
+    look(host, panel.geometry().center(), 1)
+    assert (panel.pos() - to).manhattanLength() <= 2 and not r.chip.isVisible()
+    look(host, None, 2)
+    look(host, None, 9)
+    assert r.chip.isVisible() and not panel.isVisible()
 
 
 def test_a_double_click_opens_it_and_a_release_elsewhere_is_no_click(qtbot, host):
@@ -158,7 +187,9 @@ def test_a_pin_keeps_it_and_its_place_is_for_both_sizes(qtbot, host):
     assert chip.isVisible() and panel.by_hand
     at = chip.geometry()
     host.receding.open()
-    assert panel.geometry().contains(at) and not chip.isVisible()
+    settle()
+    near = panel.geometry().adjusted(-8, -40, 8, 40)
+    assert near.contains(at) and chip.isVisible()  # beside its chip, which stays
 
 
 def test_hidden_is_hidden(host):
