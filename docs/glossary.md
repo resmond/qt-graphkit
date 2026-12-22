@@ -36,7 +36,7 @@ When a new term is agreed, add it here.
 | **sweep** | A run over the whole target set, as a batch. | scan, batch (alone) | D23 |
 | **dry run** | A plan preview with no model: what would run, with estimates. | | D23 |
 | **pilot run** | A run on a few targets, to check a job definition before a sweep. | | D23 |
-| **results collection** | What a run produces: records with provenance, one per target. | asset collection, output | D26 |
+| **results collection** | What a run produces: records with their run record, one per target. | asset collection, output | D26 |
 | **job builder** | The guided steps from a work item to a job definition. | task builder | D23 |
 | **parts catalog** | The reusable parts of job definitions, each with notes and versions. | ingredients, pool | plan, job builder |
 
@@ -176,7 +176,8 @@ When a new term is agreed, add it here.
 | **order-free** | Rules whose outcome never depends on the order they were written or loaded: specificity, then layer, decide. | | D65 |
 | **anchored rule** | A rule attached to an id, a condition, a type or a supertype (what its match names), which sets its specificity. | | D65 |
 | **specificity** | How much an anchored rule wins by, as CSS: an id beats a condition (where, tier, lens, selected, intent), a condition beats a type, a type its supertype, a supertype any other rule; between equals, the layer (graph type < intent < the person). | priority, precedence | D65 |
-| **provenance** | Where a rule or rule set comes from (`from`: a file, a person, a model, a generator with its run), kept with its conclusions. | source (that is a graph source) | D65 |
+| **provenance** | Who or what wrote a rule or rule set (`from`: a file, a person, a model, a generator with its run), kept with its conclusions. | source (that is a graph source) | D65 |
+| **lineage** | The links the engine walks from an element to what it is built from: a widget to its bound value, the value to its query and shape, the query to the schema, the schema to the parse metadata; a resolved value to the level, rule or policy that gave it. Stored, derived or declared; each link can carry its standing and what it could not see. For example, a resolved look's lineage is the rule and layer that gave it; who wrote that rule (its `from`) is provenance. | provenance, history | programme glossary, Lineage and provenance |
 | **loop guard** | A composite rule never matches nodes its own pass made, and passes stop at a limit, the stop reported. | recursion flag | D65 |
 | **steering rule** | A rule whose conclusion is a further traversal. Parked: traversal is the walk's job (D35). | | D65 |
 | **no-model-in-loop** | Where the engine runs rules with no model asked: every time a view is drawn. | | D65 |
