@@ -5,7 +5,7 @@ torn and landed in a corner (7-9)."""
 
 import pytest
 from graphkit_core.authoring.preferences import OPTIONS, TUNING, Preferences, specs
-from graphkit_core.mwidget import Defaults, Store
+from graphkit_core.mwidget import Defaults, Item, Spec, Store
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
@@ -167,3 +167,36 @@ def test_few_choices_are_radios_in_a_plain_unfolding_card(win):
     radios = [r.text() for r in b.findChildren(QtWidgets.QRadioButton)]
     assert "noun phrase" in radios and "fill their row" in radios
     assert not b.findChildren(QtWidgets.QComboBox)  # every choice here has four or fewer
+
+
+def test_a_hosts_toggle_and_part_work_in_an_unfolding_card(qtbot, tmp_path):
+    """The host's action is what a toggle changes and shows, whoever changed it; a part lent by
+    the host is still the host's after the card was drawn again."""
+    items = (Item("show", "Show:", "part", look="named"), Item("inside", "Inside", "toggle"))
+    spec = Spec("view", "View", "card", "bottom-left", items, summary=("inside",))
+    w = QtWidgets.QMainWindow()
+    qtbot.addWidget(w)
+    w.resize(800, 600)
+    mw = MWidgets({"view": spec}, Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    action, part = QtGui.QAction("Inside", w), QtWidgets.QComboBox()
+    action.setCheckable(True)
+    mw.offer("view/inside", action)
+    mw.offer("view/show", part)
+    card = mw.make_card("view", w, UnfoldingBody)
+    w.show()
+    b = mw.bodies["view"]
+    b.pin.setChecked(True)
+    said = []
+    mw.value_changed.connect(lambda *a: said.append(a))
+    field(b, "inside").findChild(QtWidgets.QCheckBox).click()
+    assert action.isChecked() and said == [("view", "inside", True)]
+    assert card.chip.text() == "View · inside on"
+    action.trigger()  # from the host's menu
+    assert not field(b, "inside").findChild(QtWidgets.QCheckBox).isChecked()
+    assert card.chip.text() == "View · inside off"
+    for again in (b.rebuild, lambda: mw.reset("view")):  # the card alone, all of them
+        again()
+        qtbot.wait(20)  # what the card drew before is deleted by now
+    assert part.isVisible() and part.parentWidget().isAncestorOf(part)
+    names = [x.text() for x in field(b, "show").findChildren(QtWidgets.QLabel)]
+    assert names == ["Show:"]

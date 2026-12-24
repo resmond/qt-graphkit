@@ -19,18 +19,26 @@ A card woken by ``CLICK`` opens by a left click on its label, and a second click
 therefore stays while the body is open, and the body stands above it (below it, at the top). Only a
 body dragged since it opened stays where the person put it, its label hidden until it rests.
 Such a body also has ``share`` and ``clear`` (as the talk panel).
+
+A card that ``stand_along``s the bottom of the window (D72) asks its ``Bottom`` for the places of
+its label and its body, unless the person dragged the body elsewhere. A label in the status bar
+stays there; its body stands above the bar, over the label.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from graphkit_core.mwidget import CARD, card_state
 from graphkit_core.presence import BUTTON, CLICK, KEYBOARD, MENU, Presence, Traits, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, status_bar_of
+
+if TYPE_CHECKING:
+    from qt_graphkit.widgets.bottom import Bottom
 
 LOOK_MS = 80
 OPEN_TIP, REST_TIP, PINNED_TIP = "Click to open", "Click to close", "Pinned open"
@@ -59,6 +67,7 @@ class MWidgetCard(QtCore.QObject):
         self.cursor: Callable[[], QtCore.QPoint | None] = self._cursor
         self.aside = panel.aside  # its own place -> one that covers less, for the label
         self.drawn: Callable[[], None] = lambda: None  # something opened or closed
+        self._bottom: Bottom | None = None  # the window's controls it stands among (D72)
         self._before: QtWidgets.QWidget | None = None  # who had the keyboard
         self._timer = QtCore.QTimer(self)
         self._timer.setInterval(LOOK_MS)
@@ -88,6 +97,25 @@ class MWidgetCard(QtCore.QObject):
             self.panel.pin.setChecked(pinned)
         self._say()
         self.show(shown)
+
+    def stand_along(self, bottom: Bottom, name: str) -> None:
+        """Stand along the bottom of the window from now on, if its order lists ``name``."""
+        if not bottom.lists(name):
+            return
+        self._bottom, self._name = bottom, name
+        bottom.add(name, self.chip, here=lambda: self.at_home() and self._bar() is None)
+        bottom.add(
+            name,
+            self.panel,
+            True,
+            here=self.at_home,
+            label=lambda: self.chip.geometry() if self._bar() is not None else None,
+        )
+        self.place()
+
+    def at_home(self) -> bool:
+        """Whether it stands where its order or its spec puts it, not where the person did."""
+        return not self.panel.by_hand
 
     def show(self, on: bool) -> None:
         self.presence.show(on)
@@ -186,6 +214,10 @@ class MWidgetCard(QtCore.QObject):
         bar = status_bar_of(self.window)
         return bar if bar is not None and bar.isVisibleTo(self.window) else None
 
+    def _bar(self) -> QtWidgets.QStatusBar | None:
+        """The status bar, if its label stands in it now."""
+        return self._status_bar() if self.in_status_bar and not self.panel.by_hand else None
+
     def _make_room(self, bar: QtWidgets.QStatusBar) -> None:
         """The status bar at least as high as the label needs, and never lower than the host's
         items or its own minimum make it. While those suffice nothing is set here: an explicit
@@ -237,6 +269,8 @@ class MWidgetCard(QtCore.QObject):
             right = min([at.right() - 16, *ends]) - MARGIN
             middle = at.top() + bar.contentsRect().center().y()  # in the host's margins
             chip.move(right - chip.width(), middle - chip.height() // 2 + 1)
+        elif self._bottom is not None and self.at_home():
+            chip.move(self._bottom.where(self._name, chip.size()))
         else:
             chip.move(self.aside(QtCore.QRect(panel.at_share(chip.size()), chip.size())))
         if panel.isVisible() or self.presence.open:
@@ -245,6 +279,8 @@ class MWidgetCard(QtCore.QObject):
     def _around(self, home: QtCore.QRect) -> QtCore.QPoint:
         """Where the open panel stands: over the chip, from the chip's corner nearest the
         window's (a chip at the left grows rightwards, one at the top downwards), inside it."""
+        if self._bottom is not None and self.at_home():
+            return self._bottom.where(self._name, home.size(), True)
         room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         chip, middle = self.chip.geometry(), self.window.rect().center()
         x = chip.left() if chip.center().x() < middle.x() else chip.right() + 1 - home.width()

@@ -28,6 +28,9 @@ its spec names (``place``): a slider, a choice, a toggle and an action each get 
 status text or a part is the host's widget. Its label says its title and its ``summary`` values.
 Values not tied to the host's actions are kept in the person's store; ``value_changed`` says when
 the person changed one.
+
+With a ``Bottom`` (``stand_along``, D72) the cards its order lists stand along the bottom of the
+window instead, open upwards and only when asked: a click on the label, a key, a guide.
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import (
+    ASKED,
+    CARD,
     LABEL,
     OPEN,
     Defaults,
@@ -48,8 +53,9 @@ from graphkit_core.mwidget import (
 from graphkit_core.mwidget.layout import HOME, Placed
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.card import MWidgetCard
-from qt_graphkit.widgets.overlays import MARGIN, window_room
+from qt_graphkit.widgets.overlays import MARGIN, label_sheet, window_room
 
 Part = QtWidgets.QWidget  # what a part item stands for
 Allowed = Callable[[], tuple[bool, str]]
@@ -83,9 +89,15 @@ class MWidgets(QtCore.QObject):
         self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
         self.bodies: dict[str, MWidgetCardBody] = {}  # cards built from their spec's items
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
+        self.bottom: Bottom | None = None  # where the cards it lists stand (``stand_along``)
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
     # ---- what the host offers
+    def stand_along(self, bottom: Bottom) -> None:
+        """The cards that ``bottom``'s order lists stand along the bottom of the window (D72) and
+        open only when asked. Call it before the cards are made."""
+        self.bottom = bottom
+
     def offer(self, ref: str, part: QtGui.QAction | Part) -> None:
         """Offer what item ``<mwidget id>/<key>`` stands for (see the module's text)."""
         home, _, key = ref.partition("/")
@@ -192,6 +204,8 @@ class MWidgets(QtCore.QObject):
         if unfold is not None:  # a body that unfolds by its spec (the talk panel, D68)
             unfold(self.store, self.specs[mwidget])
         card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
+        if self.bottom is not None and isinstance(card, MWidgetCard):
+            card.stand_along(self.bottom, mwidget)
         return card
 
     def make_card(
@@ -219,8 +233,15 @@ class MWidgets(QtCore.QObject):
         return self.store.value(mwidget, key, item.default)
 
     def set_value(self, mwidget: str, key: str, value) -> None:
-        self.store.set_value(mwidget, key, value)
-        self.store.save()
+        """The person changed an item: the host's action for a toggle it offered does it, else the
+        value is kept."""
+        action = self.actions.get(f"{mwidget}/{key}")
+        if self.specs[mwidget].item(key).kind == "toggle" and action is not None:
+            if action.isChecked() != bool(value):
+                action.trigger()
+        else:
+            self.store.set_value(mwidget, key, value)
+            self.store.save()
         self.value_changed.emit(mwidget, key, value)
         card = self.cards.get(mwidget)
         if isinstance(card, SpecCard):
@@ -272,7 +293,7 @@ class MWidgets(QtCore.QObject):
             body.rebuild()
         shown = {w for b in (*self.bars.values(), *self.bodies.values()) for w in b.shown.values()}
         for part in self.parts.values():
-            if part not in shown:
+            if part not in shown and not any(w.isAncestorOf(part) for w in shown):
                 part.hide()  # hidden by a layer, or its bar is not drawn: not left where it was
         self.changed.emit()
 
@@ -636,15 +657,19 @@ class SpecCard(MWidgetCard):
         chip = QtWidgets.QLabel(body.parentWidget())
         chip.setObjectName("mwidget-card-label")
         chip.setCursor(Qt.CursorShape.PointingHandCursor)
-        chip.setStyleSheet(
-            "QLabel#mwidget-card-label { background: palette(window); color: palette(window-text);"
-            " border: 1px solid palette(mid); border-radius: 6px; padding: 1px 8px; }"
-        )
+        chip.setStyleSheet(label_sheet("mwidget-card-label"))
         chip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         chip.customContextMenuRequested.connect(lambda _at: mw.edit(mwidget, chip.window()))
         chip.hide()
-        super().__init__(body, chip, in_status_bar=False)
+        along = mw.bottom is not None and mw.bottom.lists(mwidget)
+        super().__init__(body, chip, ASKED if along else CARD, in_status_bar=False)
         self.mw, self.id = mw, mwidget
+
+    def at_home(self) -> bool:
+        body = self.panel
+        home = self.mw.specs[self.id].place
+        torn = bool((getattr(body, "grab", None) or {}).get("torn"))
+        return not body.by_hand and not torn and getattr(body, "corner", home) == home
 
     def _say(self) -> None:
         self.chip.setText(self.mw.card_text(self.id))

@@ -12,12 +12,14 @@ line, and where one is) and ``PresenterWindow`` (for the second screen) are prop
 ``Overview`` (mini-map) and ``FocusSteps`` (D67). ``UnfoldingBody`` and ``CursorBody`` draw an
 MWidget card the unfolding way; ``NoteCard`` takes quick notes (with ``Bubbles`` and an
 ``OfferToast``) and grows into ``SuperPanels``, super-notes' statement (D68).
-``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional)."""
+``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional).
+``Bottom`` places the controls that stand along the bottom of the window (D72)."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.arrangement import ArrangedView
 from qt_graphkit.widgets.authoring import AuthoringView, FocusSteps, Overview
 from qt_graphkit.widgets.backstage import BackstageWindow
+from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.capture import CaptureBar
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
@@ -54,6 +56,7 @@ __all__ = [
     "SequenceStrip",
     "Accordion",
     "BackstageWindow",
+    "Bottom",
     "CaptureBar",
     "GuideDisplay",
     "ChangeWindow",

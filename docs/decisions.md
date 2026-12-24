@@ -2461,3 +2461,36 @@ such group for the walkthrough (2026-12-21).
 **Where it lives.** `graphkit_core.lens.format` (the kind, `members`, `candidate_for`) and
 `graphkit_core.working.candidate` (each unit's files, the stability and the most linked units kept with the candidate).
 The app needs no change: its lens picker, highlight and Show in view work on uids.
+
+## D72. The controls stand along the bottom of the window, in an order that is data (provisional) — 2026-12-24
+
+**Context.** The systemic controls (the View card, the message bubble, the talk panel, Quick notes, the capture line,
+the guide's marker...) were made at different times. Each placed itself, by its own rule, in its own look: the View
+card's label covered the message bubble, the talk panel's body covered the bottom bar, one card opened as the pointer
+passed and another only by a click. The trial of the First perspective was hindered by such flaws. The owner chose
+(2026-12-24) to sweep through all of them, rebuild them the current way, and anchor them **from the bottom of the
+window**, with defaults that are data; first the rebuilding, with little weight on the order from left to right, then
+the order together, then the last changes while trying it on real work.
+
+**Decision.**
+1. **One rule places them all**: graphkit-core `mwidget.bottom.arrange` (no Qt). Labels and messages rest side by side
+   on one line; open bodies stand above what rests under them, over their own label, and grow towards their zone's
+   side; one that would cover another is set beside it, else above it.
+2. **The order is a file of the host's** (the app's `bottom.yaml`): three zones, each read left to right. For now:
+   left the view, centre the work, right the person and the assistant.
+3. **`widgets.Bottom`** is the Qt side, one per window: a control asks it where it stands and the others are moved to
+   fit. A control the order does not list places itself as before, so the controls come over one at a time and other
+   hosts change nothing. One the person dragged elsewhere stays there.
+4. **They open when asked** (a click on the label, a key, a guide), as the talk panel does since 2026-12-21, not as the
+   pointer passes (`mwidget.ASKED`).
+5. **One look at rest** (`overlays.label_sheet`), from design's values. The message bubble keeps its text sizes.
+6. **The message bubble's room is the graph's view.** The line is as high as that room needs, also while there is no
+   message, so nothing moves as messages come and go.
+7. **The talk panel's label stays in the status bar**; its body stands above the bar.
+
+**The pilot** is the View card (now an `UnfoldingBody`, D68), the message bubble and the talk panel. Two faults of the
+unfolding body came to light and are mended: a toggle that stands for a host's action now changes and follows that
+action, and a part lent by the host outlives a redraw. A part may show its item's label (`look: named`).
+
+**Open, for the owner:** the order; whether a label may cover the lower edge of a panel docked at the left (it does, as
+before); which items of the main menu join the bottom bar.

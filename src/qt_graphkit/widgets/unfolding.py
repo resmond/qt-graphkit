@@ -38,6 +38,7 @@ from qt_graphkit.widgets.overlays import window_room
 SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
 AMBER = D.colour(SCHEME, "mark")
 SHARES = {**CORNERS, "bottom-right": (1.0, 1.0)}
+NAMED = "named"  # an item's look: the host's part with the item's label before it
 TYPE = 1.0  # the card's own type size, before its zoom
 
 
@@ -436,7 +437,8 @@ class UnfoldingBody(MWidgetCardBody):
                 if x in self.mw.parts.values():
                     x.setParent(None)  # the host's part: kept alive by the host
             w.setParent(None)  # gone from the card at once, deleted when the click is over
-            w.deleteLater()
+            if w not in self.mw.parts.values():
+                w.deleteLater()
         self.shown = {}
         level = self.level
         self.dots.setText("".join("●" if n <= level else "○" for n in range(1, self.top + 1)))
@@ -490,6 +492,8 @@ class UnfoldingBody(MWidgetCardBody):
             part = self.mw.parts.get(ref)
             if part is not None:
                 part.setEnabled(ok)
+                if item.look == NAMED:
+                    return self._named(item, part)
             return part
         if item.kind == "action":
             return self._action(item)
@@ -518,6 +522,38 @@ class UnfoldingBody(MWidgetCardBody):
             for b in ed.findChildren(QtWidgets.QAbstractButton):
                 b.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the arrows belong to the cursor
         col.addWidget(ed)
+        action = self.mw.actions.get(ref)
+        if isinstance(ed, QtWidgets.QCheckBox) and action is not None:
+            self._follow(ed, action)
+        return box
+
+    def _follow(self, box: QtWidgets.QCheckBox, action: QtGui.QAction) -> None:
+        """A toggle the host offered: it shows what its action is, whoever changed that."""
+
+        def follow() -> None:
+            with QtCore.QSignalBlocker(box):
+                box.setChecked(action.isChecked())
+            box.setEnabled(action.isEnabled())
+            card = self.mw.cards.get(self.id)
+            if isinstance(card, SpecCard):
+                card._say()
+
+        action.changed.connect(follow)
+        box.destroyed.connect(lambda *_: _quietly(action.changed.disconnect, follow))
+        with QtCore.QSignalBlocker(box):
+            box.setChecked(action.isChecked())
+        box.setEnabled(action.isEnabled() and box.isEnabled())
+
+    def _named(self, item: Item, part: QtWidgets.QWidget) -> QtWidgets.QWidget:
+        """The host's part with the item's label before it."""
+        box = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        name = QtWidgets.QLabel(item.label)
+        name.setToolTip(item.tip)
+        row.addWidget(name)
+        row.addWidget(part, 1)
+        part.show()
         return box
 
     def _action(self, item: Item) -> QtWidgets.QWidget:

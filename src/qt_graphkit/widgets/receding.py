@@ -13,6 +13,7 @@ from graphkit_core.presence import TALK
 
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
 from qt_graphkit.widgets.card import MWidgetCard
+from qt_graphkit.widgets.overlays import label_sheet
 from qt_graphkit.widgets.talk import COLOURS, TalkPanel
 
 NAME = "talk"  # the panel's target, and the first part of those in it
@@ -26,10 +27,7 @@ class Chip(QtWidgets.QLabel):
         self.setObjectName("talk-chip")
         self.setTextFormat(Qt.TextFormat.RichText)  # only words of ours
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet(
-            "QLabel#talk-chip { background: palette(window); color: palette(window-text);"
-            " border: 1px solid palette(mid); border-radius: 6px; padding: 1px 8px; }"
-        )
+        self.setStyleSheet(label_sheet("talk-chip"))
         self.hide()
 
     def say(self, pieces: list[tuple[str, str]]) -> None:

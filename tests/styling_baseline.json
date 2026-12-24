@@ -1,9 +1,9 @@
 {
  "totals": {
   "colour": 9,
-  "px": 22,
-  "margins": 44,
-  "radius": 25
+  "px": 20,
+  "margins": 42,
+  "radius": 23
  },
  "files": {
   "qt_graphkit/view/lines.py": {
@@ -92,9 +92,9 @@
   },
   "qt_graphkit/widgets/mwidget.py": {
    "colour": 0,
-   "px": 3,
-   "margins": 4,
-   "radius": 2
+   "px": 2,
+   "margins": 3,
+   "radius": 1
   },
   "qt_graphkit/widgets/overlays.py": {
    "colour": 0,
@@ -113,12 +113,6 @@
    "px": 0,
    "margins": 0,
    "radius": 0
-  },
-  "qt_graphkit/widgets/receding.py": {
-   "colour": 0,
-   "px": 1,
-   "margins": 1,
-   "radius": 1
   },
   "qt_graphkit/widgets/room.py": {
    "colour": 0,

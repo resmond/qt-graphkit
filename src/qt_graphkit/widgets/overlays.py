@@ -29,10 +29,14 @@ does not reach them, and they are drawn in the application's colours.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+
+if TYPE_CHECKING:
+    from qt_graphkit.widgets.bottom import Bottom
 
 CAPTURE = "capture"  # the capture window's object name
 MARGIN = 10  # px between an overlay and the view's edge
@@ -114,6 +118,16 @@ def room_above(window: QtWidgets.QWidget) -> QtCore.QRect:
     return rect
 
 
+def label_sheet(name: str) -> str:
+    """The look of what rests along the bottom of the window (a card's label, the message
+    bubble): one sheet, for the ``QLabel`` of that object name (D72)."""
+    return (
+        f"QLabel#{name} {{ background: palette(window); color: palette(window-text);"
+        f" border: {D.BORDER['thin']}px solid palette(mid);"
+        f" border-radius: {D.radius('medium')}px; padding: {D.BORDER['thin']}px {D.space(1)}px; }}"
+    )
+
+
 class Aside:
     """For what belongs to the graph: away while the graph is off stage (D47), and afterwards as
     it would be if the graph had been there all the time."""
@@ -162,6 +176,7 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click to dismiss")
         self.size_name = "compact"
+        self._bottom: Bottom | None = None  # the window's controls it stands among (D72)
         self.bottom_inset = 0  # px kept free below it (a button row)
         self.set_size("compact")
         view.installEventFilter(self)
@@ -178,10 +193,28 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         pt = max(base * MESSAGE_SIZES[name], 6.0)
         pad = round(3 * MESSAGE_SIZES[name])
         self.setStyleSheet(
-            "QLabel#message-bubble { background: palette(window); color: palette(window-text);"
-            f" border: {D.BORDER['thin']}px solid palette(mid);"
-            f" border-radius: {D.radius('large')}px; padding: {pad}px {2 * pad}px;"
-            f" font-size: {pt:.1f}pt; }}"
+            label_sheet("message-bubble")
+            + f" QLabel#message-bubble {{ font-size: {pt:.1f}pt; padding: {pad}px {2 * pad}px; }}"
+        )
+        self._place()
+
+    def stand_along(self, bottom: Bottom, name: str = "messages") -> None:
+        """Stand along the bottom of the window from now on, if its order lists ``name``: beside
+        the labels there, inside the view, above what ``bottom_inset`` keeps free."""
+        if not bottom.lists(name):
+            return
+        self._bottom, self._name = bottom, name
+
+        def room() -> QtCore.QRect:
+            port = _port(self, self.view).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+            return port.translated(self.parentWidget().mapTo(bottom.window, QtCore.QPoint(0, 0)))
+
+        bottom.add(
+            name,
+            self,
+            here=lambda: self.parentWidget().isVisibleTo(bottom.window),
+            room=room,
+            lift=lambda: self.bottom_inset,
         )
         self._place()
 
@@ -204,8 +237,12 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         port = _port(self, self.view)
         self.setMaximumWidth(max(int(port.width() * MESSAGE_WIDTH), 120))
         self.adjustSize()
-        y = port.bottom() - self.bottom_inset - self.height() - MARGIN + 1
-        self.move(port.left() + MARGIN, y)
+        if self._bottom is not None:
+            at = self._bottom.where(self._name, self.size())
+            self.move(self.parentWidget().mapFrom(self._bottom.window, at))
+        else:
+            y = port.bottom() - self.bottom_inset - self.height() - MARGIN + 1
+            self.move(port.left() + MARGIN, y)
         self.raise_()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
