@@ -178,7 +178,7 @@ def bar(win):
 def test_labels_in_the_bar_open_their_cards_above_it_and_rest_them(bar, qtbot):
     openers = {bar.view: bar.view.chip, bar.talk: bar.talk.chip.opener}
     for card, opener in openers.items():
-        # ▴ lets the mouse through to its label: a click there is the label's own
+        # ⋯ lets the mouse through to its label: a click there is the label's own
         spot = opener.mapTo(card.chip, opener.rect().center())
         assert bar.bar.isAncestorOf(card.chip) and card.chip.isVisible()
         qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton, pos=spot)
@@ -278,3 +278,18 @@ def test_the_bars_message_place_says_all_but_what_is_quiet(win):
     assert win.bubble.said() == "Saved"
     bar.clearMessage()
     assert win.bubble.said() == "Loading..."
+
+
+def test_the_talk_card_opens_above_its_switches_though_it_was_dragged(bar):
+    card = bar.talk
+    card.click()
+    settle()
+    home = box(bar, card.panel)
+    assert card.chip.opener.property("open") is True
+    card.panel.move_to(QtCore.QPoint(20, 20))
+    settle()
+    assert box(bar, card.panel) != home  # it stays where the person put it, while it is open
+    card.click()
+    card.click()
+    settle()
+    assert box(bar, card.panel) == home

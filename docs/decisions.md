@@ -2529,8 +2529,9 @@ place; "Speaking on · Listening off" should be switches, and Quick note was sti
 1. **From the left: the talk panel's switches, Quick note, messages; at the right: View, Console, the desk's zoom.**
    The order is data (the app's `bottom-bar.yaml`).
 2. **Each word is a switch** (`receding.Switches`): on is the word alone, bold and green ("Speaking"); on but not able to
-   is bold in the waiting colour; off is plain ("Speech off"). A click on the word switches it, ▴ opens the talk panel's
-   card. Selecting shows only while it is on. A word keeps its width, so nothing beside it moves.
+   is bold in the waiting colour; off is plain ("Speech off"). A click on the word switches it, ⋯ opens the talk panel's
+   card. One rounded box is around them (the owner, after trying it). The card always opens above them: where it was
+   dragged lasts until it rests, and is no longer kept between runs. Selecting shows only while it is on. A word keeps its width, so nothing beside it moves.
 3. **One place for messages** (`MessageBubble.sit_in`): the view's own, for ten seconds or as long as something is going
    on, and the bar's (`showMessage`), which go first. The count of nodes is kept as `text()` but not said. The place is
    the window's, so it stays when something else has the stage.

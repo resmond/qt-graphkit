@@ -48,11 +48,18 @@ OFF_WORDS = {SPEAKING: "Speech off", LISTENING: "Listening off", SELECTING: "Sel
 
 def switches_sheet(colours: dict[str, str]) -> str:
     """The look of the talk panel's switches in a bar of these colours (``design.COLOURS``): on is
-    bold and green, on but not able to is bold in the waiting colour, off is plain."""
+    bold and green, on but not able to is bold in the waiting colour, off is plain. One rounded box
+    is around them all; its ⋯ looks like a button, filled while the card is open."""
     thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
     word, edge = "QToolButton#talk-switch", D.rgba(colours["faded"], 160)
+    opener, small = "QLabel#talk-opener", D.radius("small")
     return (
-        f"{word} {{ border: {thin}px solid transparent; border-radius: {D.radius('small')}px;"
+        f"*#talk-switches {{ border: {thin}px solid {edge}; border-radius: {D.radius('large')}px;"
+        f" padding: {s0}px; }}"
+        f" {opener} {{ border: {thin}px solid {edge}; border-radius: {small}px;"
+        f" padding: 0 {s1}px; color: {colours['title']}; }}"
+        f' {opener}:hover, {opener}[open="true"] {{ background: {D.rgba(colours["faded"], 90)}; }}'
+        f" {word} {{ border: {thin}px solid transparent; border-radius: {D.radius('small')}px;"
         f" padding: {s0}px {s1}px; background: transparent; color: {colours['title']}; }}"
         f" {word}:hover {{ border-color: {edge}; }}"
         f' {word}[look="on"] {{ color: {colours["ok"]}; font-weight: bold; }}'
@@ -62,7 +69,7 @@ def switches_sheet(colours: dict[str, str]) -> str:
 
 class Switches(QtWidgets.QFrame):
     """The talk panel's label in a bar: a word for each line, a click on it switches that line on
-    or off; Selecting only while it is on, as in the chip. The rest of it (▴) opens the panel.
+    or off; Selecting only while it is on, as in the chip. The rest of it (⋯) opens the panel.
     Where the bar is narrow (``short``) off is said by the plain word alone."""
 
     def __init__(self, window: QtWidgets.QWidget, talk: Talk) -> None:
@@ -80,11 +87,11 @@ class Switches(QtWidgets.QFrame):
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, n=name: self.switch(n))
             row.addWidget(b)
-        self.opener = QtWidgets.QLabel("▴")
+        self.opener = QtWidgets.QLabel("⋯")
         self.opener.setObjectName("talk-opener")
         self.opener.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # it is mine
-        self.opener.setContentsMargins(D.space(1), 0, D.space(1), 0)
-        row.addWidget(self.opener)
+        row.addWidget(self.opener, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addSpacing(D.space(0))
         self.hide()
 
     def switch(self, name: str) -> None:
@@ -155,12 +162,26 @@ class Receding(MWidgetCard):
             self.show(False)
 
     def sit(self) -> None:
-        """In a bar its label is a switch for each line, and ▴ for all of the panel (D74)."""
+        """In a bar its label is a switch for each line, and ⋯ for all of the panel (D74)."""
         old, self.chip = self.chip, Switches(self.window, self.panel.talk)
         old.removeEventFilter(self)
         old.deleteLater()
         self.chip.installEventFilter(self)
         super().sit()
+        self.chip.setStyleSheet("")  # the bar's: ``switches_sheet``
+
+    def _draw(self) -> None:
+        """From a bar it always opens over its label: where the person dragged it lasts until it
+        rests."""
+        if self.seated:
+            if self.presence.open and self.panel.isHidden():
+                self.panel.by_hand = False
+            opener = self.chip.opener
+            if opener.property("open") != self.presence.open:
+                opener.setProperty("open", self.presence.open)
+                opener.style().unpolish(opener)
+                opener.style().polish(opener)
+        super()._draw()
 
     def shorten(self, on: bool) -> None:
         """Its words in the bar shorter from now on, or in full again: the bar's room decides."""

@@ -277,7 +277,7 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
-| **talk panel** | The small panel over the window with Speaking, Listening and Selecting. In a bar its label is its **switches**: a word for each, a click on it turns it on or off, ▴ opens the panel (D74). | voice panel, toolbar | D40 |
+| **talk panel** | The small panel over the window with Speaking, Listening and Selecting. In a bar its label is its **switches**: a word for each, a click on it turns it on or off, ⋯ opens the panel (D74). | voice panel, toolbar | D40 |
 | **Speaking** | The app reads an agent's callouts aloud. From the app's side, as are the next two. | TTS, reading mode | D40 |
 | **Listening** | The app hears the person. Chosen is not hearing: what it does now is its activity. | recording, voice input | D40 |
 | **capture window** | The line low in the window where what the person said waits for Go. Provisional. | dictation box, input box | D51 |
