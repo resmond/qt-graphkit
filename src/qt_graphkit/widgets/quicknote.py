@@ -25,6 +25,7 @@ from graphkit_core.talk.dictation import Dictation, Speech, level, microphone, t
 from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.overlays import window_room
 from qt_graphkit.widgets.unfolding import strip_style
 
 SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
@@ -33,11 +34,14 @@ AMBER, DIM, RED, BLUE, GREEN = (
 )
 
 
+FOLD_LEAST = 80  # px of what is behind ⋯ that always show
+
+
 def note_style(scheme: str = SCHEME) -> str:
     """The note card's sheet, in design's roles, corners, borders and spacing."""
     c = D.COLOURS[D.scheme_of(scheme)]
     mark, dim, info, ok = c["mark"], c["text-dim"], c["info"], c["ok"]
-    thin, s0, s1, s2 = D.BORDER["thin"], D.space(0), D.space(1), D.space(2)
+    thin, s1 = D.BORDER["thin"], D.space(1)
     big, tiny = D.radius("xlarge"), D.radius("tiny")
     quiet = D.rgba(dim, 60)
     return f"""
@@ -51,11 +55,7 @@ QLabel#pill {{ border-radius: {big}px; padding: {thin}px {s1}px; background: {qu
 QLabel#pill[state="edit"] {{ background: {D.rgba(info, 90)}; }}
 QLabel#pill[state="listening"] {{ background: {D.rgba(ok, 90)}; }}
 QLabel#ctx {{ color: {dim}; font-size: 12pt; }}
-QPushButton#pick {{ border-radius: {big}px; padding: {s0}px {s1}px; }}
-QPushButton#pick:checked {{ background: {D.rgba(info, 110)}; border: {thin}px solid {info}; }}
 QPushButton#tag:checked {{ background: {mark}; color: {c["on-mark"]}; }}
-QPushButton#save {{ background: {mark}; color: {c["on-mark"]}; padding: {s0}px {s2}px; }}
-QPushButton#save:disabled {{ background: {quiet}; color: {dim}; }}
 QPushButton#mic:checked {{ background: {D.rgba(ok, 90)}; border: {thin}px solid {ok}; }}
 QProgressBar#level {{ border: {thin}px solid palette(mid); border-radius: {tiny}px; }}
 QProgressBar#level::chunk {{ background: {ok}; }}
@@ -188,9 +188,9 @@ class NoteCard(QtWidgets.QFrame):
         self._reset()
 
         col = QtWidgets.QVBoxLayout(self)
-        s0, s1, s2 = D.space(0), D.space(1), D.space(2)
-        col.setContentsMargins(s2, s1, s2, s1)
-        col.setSpacing(s0)
+        s1, s2 = D.space(1), D.space(2)
+        col.setContentsMargins(s2, s1, s2, s2)
+        col.setSpacing(s1)
         top = QtWidgets.QHBoxLayout()
         title = QtWidgets.QLabel("Quick note")
         title.setObjectName("notetitle")
@@ -199,9 +199,8 @@ class NoteCard(QtWidgets.QFrame):
         self.why = QtWidgets.QLabel("")
         self.why.setStyleSheet(f"color: {AMBER}")
         self.why.setWordWrap(True)
+        top.setSpacing(s1)
         top.addWidget(title)
-        top.addWidget(self.pill)
-        top.addWidget(self.why, 1)
         self.more = QtWidgets.QToolButton()
         self.more.setText("⋯")
         self.more.setCheckable(True)
@@ -222,9 +221,13 @@ class NoteCard(QtWidgets.QFrame):
         close.setToolTip("Close (Esc)")
         close.clicked.connect(self.cancel)
         top.addWidget(close)
-        for b in (self.more, self.grow, close):
+        for b in (self.more, self.grow, close):  # flat, as in every card's title row
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setAutoRaise(True)
+        top.addWidget(self.pill)
+        top.addWidget(self.why, 1)
         col.addLayout(top)
+        col.addWidget(self.band("Note"))
 
         self.text = QtWidgets.QPlainTextEdit()
         self.text.setPlaceholderText("Ctrl to speak, or type…")
@@ -233,26 +236,23 @@ class NoteCard(QtWidgets.QFrame):
         self.text.textChanged.connect(self._can_save)
         col.addWidget(self.text)
 
-        att = QtWidgets.QHBoxLayout()
         self.nodes = QtWidgets.QLabel()
         self.nodes.setObjectName("attached")
         self.nodes.setWordWrap(True)
-        att.addWidget(self.nodes, 1)
-        self.pick = QtWidgets.QPushButton("⌖ Pick")
-        self.pick.setObjectName("pick")
-        self.pick.setCheckable(True)
+        col.addWidget(self.nodes)
+        self.pick = QtWidgets.QCheckBox("Pick: a click on a card's field attaches it")
         self.pick.setChecked(True)
         self.pick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pick.setToolTip("Pick: while on, a click on a card's field attaches it instead")
         self.pick.toggled.connect(self._pick)
-        att.addWidget(self.pick, 0, Qt.AlignmentFlag.AlignTop)
-        col.addLayout(att)
+        col.addWidget(self.pick)
 
         self.extra = QtWidgets.QWidget()  # folded behind ⋯
         ex = QtWidgets.QVBoxLayout(self.extra)
         ex.setContentsMargins(0, 0, 0, 0)
+        ex.setSpacing(s1)
+        ex.addWidget(self.band("Tags"))
         chips = QtWidgets.QHBoxLayout()
-        chips.addStretch(1)
         self.tags: dict[str, QtWidgets.QPushButton] = {}
         for tg in TAGS:
             b = QtWidgets.QPushButton(tg)
@@ -262,14 +262,22 @@ class NoteCard(QtWidgets.QFrame):
             chips.addWidget(b)
             self.tags[tg] = b
         ex.addLayout(chips)
+        ex.addWidget(self.band("Goes with it"))
         self.ctx = QtWidgets.QLabel()
         self.ctx.setObjectName("ctx")
         self.ctx.setWordWrap(True)
         ex.addWidget(self.ctx)
         self.options = QtWidgets.QVBoxLayout()  # the host's (``set_options``)
         ex.addLayout(self.options)
-        self.extra.hide()
-        col.addWidget(self.extra)
+        self.fold = QtWidgets.QScrollArea()  # scrolls where the window is too low for all of it
+        self.fold.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.fold.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.fold.setWidgetResizable(True)
+        self.fold.setWidget(self.extra)
+        for w in (self.fold.viewport(), self.extra):
+            w.setAutoFillBackground(False)
+        self.fold.hide()
+        col.addWidget(self.fold)
 
         self.status = QtWidgets.QLabel(
             "" if speech.can else f"Speaking is off here: {speech.why}. Type instead."
@@ -289,7 +297,7 @@ class NoteCard(QtWidgets.QFrame):
         if speech.can:
             self.level.setToolTip(f"🎙 {microphone() or 'the default microphone'}")
         bottom.addWidget(self.level, 1)
-        self.mic = QtWidgets.QPushButton("🎙 Speak")
+        self.mic = QtWidgets.QPushButton("Speak")
         self.mic.setObjectName("mic")
         self.mic.setCheckable(True)
         self.mic.setEnabled(speech.can)
@@ -320,10 +328,15 @@ class NoteCard(QtWidgets.QFrame):
 
     def set_options(self, rows: list[QtWidgets.QWidget]) -> None:
         """The host's options for quick notes, behind ⋯ under the context: one place for all."""
-        strip = QtWidgets.QLabel("Options")
-        strip.setObjectName("strip")
-        for w in (strip, *rows):
+        for w in (self.band("Options"), *rows):
             self.options.addWidget(w)
+
+    @staticmethod
+    def band(text: str) -> QtWidgets.QLabel:
+        """The band over a group, as on every card."""
+        label = QtWidgets.QLabel(text)
+        label.setObjectName("strip")
+        return label
 
     def use(self, listen_at_once: bool, cleaner: CleanerConfig | None) -> None:
         """The options as they are now: listening from the next note on, cleaning at once."""
@@ -363,6 +376,7 @@ class NoteCard(QtWidgets.QFrame):
 
     def ready(self, pill: str = "Ready") -> None:
         self.pill.setText(pill)
+        self.pill.setVisible(pill != "Ready")  # ready is what an open note is
         self.pill.setProperty("state", "edit" if pill in ("Editing", "Adding") else "ready")
         polish(self.pill)
         self._keys()
@@ -389,8 +403,9 @@ class NoteCard(QtWidgets.QFrame):
         )
 
     def _more(self, on: bool) -> None:
-        self.extra.setVisible(on)
+        self.fold.setVisible(on)
         self.refresh()
+        self._fit_fold(self.width())
         if not self.big:
             self.resized.emit()
 
@@ -429,15 +444,7 @@ class NoteCard(QtWidgets.QFrame):
         attached = list(c["nodes"]) + names
         self.nodes.setText(
             "📎 "
-            + (
-                ", ".join(attached)
-                if attached
-                else (
-                    "select nodes, or click a card's field, to attach it"
-                    if self.picking
-                    else "Pick is off: clicks use the window"
-                )
-            )
+            + (", ".join(attached) if attached else "nothing attached: select nodes to attach them")
         )
         activity = c.get("activity")
         doing = " → ".join(activity.recent()[-3:]) if activity else ""
@@ -448,8 +455,29 @@ class NoteCard(QtWidgets.QFrame):
         self.fit()
 
     def needed(self, width: int) -> int:
-        """The height the card wants at ``width`` (styled first, or it is guessed short)."""
+        """The height the card wants at ``width`` (styled first, or it is guessed short). What is
+        behind ⋯ gets what the window has left, and scrolls."""
         self.ensurePolished()
+        self._fit_fold(width)
+        return self._wants(width)
+
+    def _fit_fold(self, width: int) -> None:
+        if self.fold.isHidden():
+            return
+        sides = self.layout().contentsMargins()
+        inner = width - sides.left() - sides.right()
+        self.extra.ensurePolished()
+        lay = self.extra.layout()
+        lay.activate()
+        full = max(lay.heightForWidth(inner), self.extra.minimumSizeHint().height())
+        if self.big:
+            room = self.height() // 3
+        else:
+            self.fold.setFixedHeight(0)
+            room = window_room(self.window()).height() - 2 * D.space(2) - self._wants(width)
+        self.fold.setFixedHeight(min(full, max(room, FOLD_LEAST)))
+
+    def _wants(self, width: int) -> int:
         lay = self.layout()
         lay.activate()
         hfw = lay.heightForWidth(width) if lay.hasHeightForWidth() else 0
@@ -485,7 +513,7 @@ class NoteCard(QtWidgets.QFrame):
             if on
             else "Ctrl to speak, or type…"
         )
-        self.extra.setVisible(False)
+        self.fold.setVisible(False)
         self.more.setChecked(False)
         self.keep.setText("Add" if on else "Save")
         self.keep.setToolTip("Add what is typed to the statement (Enter)" if on else "Save (Enter)")
@@ -608,14 +636,16 @@ class NoteCard(QtWidgets.QFrame):
             self.meter.start()
             self.mic.setText("❚❚ Pause")
             self.pill.setText("Listening")
+            self.pill.show()
             self.pill.setProperty("state", "listening")
             self._status("", DIM)
         else:
             self.hearer.stop()
             self.meter.stop()
             self.level.setValue(0)
-            self.mic.setText("🎙 Speak")
+            self.mic.setText("Speak")
             self.pill.setText("Hearing…")
+            self.pill.show()
             self.pill.setProperty("state", "ready")
         polish(self.pill)
         self._keys()

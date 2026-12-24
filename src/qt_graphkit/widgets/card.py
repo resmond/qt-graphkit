@@ -130,6 +130,7 @@ class MWidgetCard(QtCore.QObject):
         """Its label is an item of a bar from now on: the bar places it, it looks like a button."""
         self.seated = True
         self.chip.setStyleSheet(seat_sheet(self.chip.objectName()))
+        self.chip.setProperty("bar-font", True)
         fixed = QtWidgets.QSizePolicy.Policy.Fixed  # as high as its text, like the buttons beside
         self.chip.setSizePolicy(fixed, fixed)
 

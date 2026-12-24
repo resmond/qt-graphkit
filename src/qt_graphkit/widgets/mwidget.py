@@ -220,10 +220,6 @@ class MWidgets(QtCore.QObject):
         self.changed.connect(card.settle)
         self.offer(ref, card.chip)
 
-    def labels(self) -> list[QtWidgets.QWidget]:
-        """The labels of the cards that sit in a bar: written in the bar's font."""
-        return [c.chip for c in self.cards.values() if getattr(c, "seated", False)]
-
     def place_of(self, ref: str, window: QtWidgets.QWidget) -> QtCore.QRect | None:
         """Where the item ``ref`` stands now, in ``window``'s coordinates (None: in no bar)."""
         home, _, key = ref.partition("/")
@@ -370,10 +366,10 @@ class MWidgetBar(QtWidgets.QWidget):
         """The bar's own buttons in the font its host gives it (``setFont``, or a style sheet such
         as the status bar's). Qt hands a style sheet's font on to them only with an attribute of
         the application, and never to buttons made after. Without one they keep their own; the
-        host's parts are the host's."""
+        host's parts are the host's, unless they ask for it (the property ``bar-font``)."""
         given = self.font() != QtWidgets.QApplication.font(self)
         for w in self.shown.values():
-            if w not in self.mw.parts.values() or w in self.mw.labels():
+            if w not in self.mw.parts.values() or w.property("bar-font"):
                 w.setFont(self.font() if given else QtGui.QFont())
                 w.adjustSize()
 

@@ -9,8 +9,8 @@ does not reach them, and they are drawn in the application's colours.
 - ``MessageBubble``: what the view has to say ("28 nodes shown"), in a compact rounded box at
   the bottom left. It stays until it is clicked or the graph view changes again (the host calls
   ``dismiss``). It is a ``QLabel``: ``text()`` keeps the last message after it is dismissed.
-  A host may seat it in its status bar instead (``sit_in``, D73): then it is always there, at the
-  far left, and says what is shown whenever it has nothing else to say.
+  A host may seat it in its status bar instead (``sit_in``, D73): then it says the bar's own
+  messages too, each for a while, and nothing in between.
 - ``FloatingCard``: a panel (the property panel) in a card with a title bar. Dragging the title
   bar with the left button moves it; the corner grip resizes it; a button asks to put it back in
   its side panel (``dock_requested``). It keeps to the right edge until it is moved, and stays
@@ -44,7 +44,7 @@ CAPTURE = "capture"  # the capture window's object name
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
 MESSAGE_WIDTH = 0.6  # of the view's width, at most
-MESSAGE_MS = 10_000  # how long a message in the status bar stands before the count is back
+MESSAGE_MS = 10_000  # how long a message of the view stands in the status bar
 WIDEST = (1 << 24) - 1  # Qt's QWIDGETSIZE_MAX: no limit
 BUSY = "..."  # the end of a message that says something is going on: it stays
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
@@ -137,11 +137,12 @@ def seat_sheet(name: str) -> str:
     """The look of a card's label in a bar (``card.sit``): a flat button, marked while open."""
     grey = D.colour("dark", "faded")
     thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
+    name = f"*#{name}"
     return (
-        f"QLabel#{name} {{ border: {thin}px solid transparent; padding: {s0}px {s1}px;"
+        f"{name} {{ border: {thin}px solid transparent; padding: {s0}px {s1}px;"
         f" border-radius: {D.radius('small')}px; }}"
-        f" QLabel#{name}:hover {{ border-color: {D.rgba(grey, 160)}; }}"
-        f' QLabel#{name}[open="true"] {{ background: {D.rgba(grey, 90)};'
+        f" {name}:hover {{ border-color: {D.rgba(grey, 160)}; }}"
+        f' {name}[open="true"] {{ background: {D.rgba(grey, 90)};'
         f" border-color: {D.rgba(grey, 160)}; }}"
     )
 
@@ -196,7 +197,8 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.size_name = "compact"
         self._bottom: Bottom | None = None  # the window's controls it stands among (D72)
         self.bottom_inset = 0  # px kept free below it (a button row)
-        self._rest: Callable[[], str] | None = None  # in a status bar: what it says at rest
+        self._quiet: Callable[[str], bool] | None = None  # in a status bar: not said there
+        self._own, self._bars = False, ""  # there: whether its text is said; the bar's message
         self._back = QtCore.QTimer(self)
         self._back.setSingleShot(True)
         self._back.setInterval(MESSAGE_MS)
@@ -212,7 +214,7 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         if name not in MESSAGE_SIZES:
             raise ValueError(f"message size: one of {', '.join(MESSAGE_SIZES)}")
         self.size_name = name
-        if self._rest is not None:
+        if self._quiet is not None:
             return
         base = QtWidgets.QApplication.font().pointSizeF()
         pt = max(base * MESSAGE_SIZES[name], 6.0)
@@ -246,41 +248,56 @@ class MessageBubble(Aside, QtWidgets.QLabel):
     @property
     def seated(self) -> bool:
         """Whether it stands in a status bar."""
-        return self._rest is not None
+        return self._quiet is not None
 
-    def sit_in(self, bar: QtWidgets.QStatusBar, rest: Callable[[], str]) -> None:
-        """Stand at the far left of ``bar`` from now on, saying ``rest()`` when there is nothing
-        else to say. The bar's own messages (``showMessage``) take its place while they last."""
-        self._rest = rest
+    def sit_in(self, bar: QtWidgets.QStatusBar, quiet: Callable[[str], bool]) -> None:
+        """Be the one place for messages in ``bar`` from now on: the host puts it where they are
+        to stand. It says the bar's own messages (``showMessage``) while they last, else its own
+        text for a while, else nothing. A text that is ``quiet`` is kept but not said."""
+        self._quiet = quiet
         if self._bottom is not None:
             self._bottom.remove(self._name)
             self._bottom = None
         self.setStyleSheet("")
+        self.setProperty("bar-font", True)
+        self.setContentsMargins(D.space(3), 0, D.space(2), 0)
         self.setWordWrap(False)
         self.setMaximumWidth(WIDEST)
         self.setCursor(Qt.CursorShape.ArrowCursor)
         policy = QtWidgets.QSizePolicy.Policy
-        self.setSizePolicy(policy.Ignored, policy.Preferred)  # a long text never widens the bar
-        bar.insertWidget(0, self, 1)
+        self.setSizePolicy(policy.Ignored, policy.Preferred)  # the room left: never more
+        bar.messageChanged.connect(self._bar_says)
+        self._bar_says(bar.currentMessage())
         self.dismiss()
-        self.show()
+
+    def _bar_says(self, text: str) -> None:
+        self._bars = text or ""
+        self._say_now()
+
+    def said(self) -> str:
+        """What stands in the status bar now ("" for nothing)."""
+        return self._bars or (self.text() if self._own else "")
+
+    def _say_now(self) -> None:
+        self.setToolTip(self.said())
+        self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         """In a status bar, a text that does not fit ends in "…" (all of it is in the tip)."""
-        if self._rest is None:
+        if self._quiet is None:
             super().paintEvent(event)
             return
         painter = QtGui.QPainter(self)
         room, elide = self.contentsRect(), Qt.TextElideMode.ElideRight
-        text = self.fontMetrics().elidedText(self.text(), elide, room.width())
+        text = self.fontMetrics().elidedText(self.said(), elide, room.width())
         painter.drawText(room, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt's name
         super().setText(text)
-        if self._rest is not None:
-            self.setToolTip(text)
-            stays = text.endswith(BUSY) or text.startswith(self._rest())
-            self._back.stop() if stays else self._back.start()
+        if self._quiet is not None:
+            self._own = bool(text) and not self._quiet(text)
+            self._back.start() if self._own and not text.endswith(BUSY) else self._back.stop()
+            self._say_now()
             return
         if text:
             self._place()
@@ -290,8 +307,10 @@ class MessageBubble(Aside, QtWidgets.QLabel):
             self.hide()
 
     def dismiss(self) -> None:
-        if self._rest is not None:
-            self.setText(self._rest())
+        if self._quiet is not None:
+            self._own = False
+            self._back.stop()
+            self._say_now()
         else:
             self.hide()
 
@@ -299,7 +318,7 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.dismiss()
 
     def _place(self) -> None:
-        if self._rest is not None:
+        if self._quiet is not None:
             return
         port = _port(self, self.view)
         self.setMaximumWidth(max(int(port.width() * MESSAGE_WIDTH), 120))

@@ -1272,6 +1272,16 @@ class SurfaceHandle(QtCore.QObject):
         self.desk_view.op({"op": "raise", "surface": self.id}, quiet=True)
 
 
+class _Square(QtWidgets.QPushButton):
+    """A button of one character, as wide as it is high: a style's least width is for words."""
+
+    def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        high = super().sizeHint().height()
+        return QtCore.QSize(high, high)
+
+    minimumSizeHint = sizeHint  # noqa: N815 - Qt override
+
+
 class ZoomControls(QtWidgets.QWidget):
     """− 100% + Fit all, for a host's bar: the desk's zoom at a glance."""
 
@@ -1282,11 +1292,11 @@ class ZoomControls(QtWidgets.QWidget):
         h = QtWidgets.QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(D.space(0))
-        self.out_b = QtWidgets.QPushButton("−")
+        self.out_b = _Square("−")
         self.out_b.setToolTip("Zoom the desk out (Ctrl+Shift+−; Ctrl+Shift+wheel anywhere)")
         self.level = QtWidgets.QPushButton("100%")
         self.level.setToolTip("The desk at 100%, home in view (Ctrl+Shift+0)")
-        self.in_b = QtWidgets.QPushButton("+")
+        self.in_b = _Square("+")
         self.in_b.setToolTip("Zoom the desk in (Ctrl+Shift++)")
         self.fit_b = QtWidgets.QPushButton("Fit all")
         self.fit_b.setToolTip("Every panel in view (Ctrl+Shift+9; double-click the empty desk)")

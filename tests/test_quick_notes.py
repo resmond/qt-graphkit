@@ -82,7 +82,7 @@ def test_a_picked_field_goes_with_the_note_by_its_name(host, qtbot):
     qtbot.keyClick(card.text, Qt.Key.Key_Return)  # attachments alone are a note
     assert saved[0].targets == ["authoring-tuning/pace"]
     card.pick.setChecked(False)
-    assert "Pick is off" in card.nodes.text()
+    assert not card.picking and "nothing attached" in card.nodes.text()
 
 
 def test_bubbles_add_change_and_delete(host, qtbot):

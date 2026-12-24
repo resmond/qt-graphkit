@@ -2519,3 +2519,26 @@ of its own. The owner asked to fold them into the bar, and agreed to fold View i
 6. **Where the window is narrow a label shortens** ("Talk ●○") and no button is dropped (the app's `BarFit`).
 
 **Given up:** the Quick notes card at the top right, and picking one of its options as what a note is about.
+
+## D74. The order of the bottom bar, and its switches (provisional) — 2026-12-24
+
+**Context.** The owner tried D73 the same day and gave the order. The count of nodes is not important enough for a
+place; "Speaking on · Listening off" should be switches, and Quick note was still in an older look.
+
+**Decision.**
+1. **From the left: the talk panel's switches, Quick note, messages; at the right: View, Console, the desk's zoom.**
+   The order is data (the app's `bottom-bar.yaml`).
+2. **Each word is a switch** (`receding.Switches`): on is the word alone, bold and green ("Speaking"); on but not able to
+   is bold in the waiting colour; off is plain ("Speech off"). A click on the word switches it, ▴ opens the talk panel's
+   card. Selecting shows only while it is on. A word keeps its width, so nothing beside it moves.
+3. **One place for messages** (`MessageBubble.sit_in`): the view's own, for ten seconds or as long as something is going
+   on, and the bar's (`showMessage`), which go first. The count of nodes is kept as `text()` but not said. The place is
+   the window's, so it stays when something else has the stage.
+4. **The quick note has the look of the cards**: flat buttons in the title row, bands over its groups, plain buttons. In
+   a low window what is behind ⋯ scrolls, so Save stays in sight.
+5. **A card opens lined up with its button**, as a menu does: left edges in the left zone, right edges in the right.
+6. **In a narrow window** the off words lose their "off" (`Receding.shorten`); a message keeps a little room.
+
+**Changes D73:** 2 (one label for the talk panel), 3 (the count at the far left) and 6 ("Talk ●○").
+
+**Open, for the owner:** which items of the main menu join the bar.

@@ -514,12 +514,14 @@ class GraphWidget(QtWidgets.QWidget):
         bar.rebuilt.connect(self._card_insets)
         self._card_insets()
 
-    def seat_status(self, bar: QtWidgets.QStatusBar) -> None:
-        """The view's messages at the far left of the host's status bar from now on, not in a
-        bubble over the graph; at rest they say how many nodes are shown (D73). They still
-        leave with the graph while something else has the stage."""
-        self.status.sit_in(bar, lambda: shown_text(len(self.graph)))
+    def seat_status(self, bar: QtWidgets.QStatusBar) -> QtWidgets.QWidget:
+        """The view's messages and the host's status bar's in one widget from now on, for the host
+        to put in that bar, not in a bubble over the graph (D73). How many nodes are shown is not
+        said there: ``status.text()`` keeps it."""
+        self.status.sit_in(bar, lambda text: text == shown_text(len(self.graph)))
+        self.own.remove(self.status)  # the window's now: there on every stage
         self._card_insets()
+        return self.status
 
     def set_choices(self, choices: Iterable[tuple[str, str, str]]) -> None:
         """Buttons along the bottom edge: (name, text, tool tip) each; none removes them.

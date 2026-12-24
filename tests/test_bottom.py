@@ -9,6 +9,7 @@ from graphkit_core.mwidget.bottom import Order
 from qt_graphkit._qt import QtCore, QtWidgets
 from qt_graphkit.widgets import Bottom, GuideDisplay, MWidgets
 from qt_graphkit.widgets.overlays import MESSAGE_MS, MessageBubble, window_room
+from qt_graphkit.widgets.receding import switches_sheet
 from qt_graphkit.widgets.unfolding import UnfoldingBody
 
 ORDER = Order(left=("view", "messages"), right=("talk-panel",))
@@ -175,20 +176,21 @@ def bar(win):
 
 
 def test_labels_in_the_bar_open_their_cards_above_it_and_rest_them(bar, qtbot):
-    for card in (bar.view, bar.talk):
+    openers = {bar.view: bar.view.chip, bar.talk: bar.talk.chip.opener}
+    for card, opener in openers.items():
+        # ▴ lets the mouse through to its label: a click there is the label's own
+        spot = opener.mapTo(card.chip, opener.rect().center())
         assert bar.bar.isAncestorOf(card.chip) and card.chip.isVisible()
-        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton, pos=spot)
         settle()
         at = box(bar, card.panel)
         assert card.panel.isVisible() and window_room(bar).contains(at)
         label = card.label_rect()
         assert at.left() <= label.right() and label.left() <= at.right()  # above its label
         assert card.chip.isVisible() and card.chip.property("open") is True
-        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton, pos=spot)
         settle()
         assert not card.panel.isVisible() and card.chip.isVisible()
-    heights = {bar.view.chip.height(), bar.talk.chip.height()}
-    assert len(heights) == 1 and bar.view.label_rect().top() == bar.talk.label_rect().top()
 
 
 def test_a_label_left_out_of_the_bar_never_stands_loose(bar):
@@ -217,33 +219,62 @@ def test_the_talk_panels_x_rests_it_when_its_label_is_in_the_bar(bar):
     assert not bar.talk.panel.isVisible() and bar.talk.chip.isVisible()
 
 
-def test_the_talk_label_is_short_when_told_and_measuring_draws_nothing(bar):
-    full, words = bar.talk.chip.sizeHint().width(), bar.talk.chip.text()
-    assert abs(bar.talk.full_width() - full) <= 12 and bar.talk.chip.text() == words
+def test_a_click_on_a_word_switches_it_and_leaves_the_card_closed(bar, qtbot):
+    """D74: on is said by the word alone, bold and green; off as plain text."""
+    talk, chip = bar.talk.panel.talk, bar.talk.chip
+    word = chip.words["speaking"]
+    assert (word.text(), word.property("look") or "") == ("Speech off", "")
+    assert chip.words["selecting"].isHidden()  # only while it is on
+    places = [w.x() for w in chip.words.values()]
+    qtbot.mouseClick(word, QtCore.Qt.MouseButton.LeftButton)
+    settle()
+    assert talk.row("speaking").choice == "on" and word.text() == "Speaking"
+    assert word.property("look") == ("on" if talk.row("speaking").ready else "waiting")
+    assert not bar.talk.panel.isVisible()
+    assert [w.x() for w in chip.words.values()] == places  # nothing beside it moved
+    qtbot.mouseClick(word, QtCore.Qt.MouseButton.LeftButton)
+    assert talk.row("speaking").choice == "off" and word.text() == "Speech off"
+
+
+def test_the_look_of_a_switch_says_on_waiting_and_off():
+    from graphkit_core.mwidget import design as D
+
+    colours = D.COLOURS["light"]
+    on, waiting = switches_sheet(colours).split('[look="on"]')[1].split('[look="waiting"]')
+    assert colours["ok"] in on and "bold" in on
+    assert colours["mark"] in waiting and "bold" in waiting
+
+
+def test_the_words_shorten_when_told(bar):
+    chip = bar.talk.chip
+    full, saved = chip.sizeHint().width(), chip.saved()
     bar.talk.shorten(True)
-    assert bar.talk.chip.sizeHint().width() < full / 2 and bar.talk.chip.text() == "Talk ○○"
-    assert "Speaking off" in bar.talk.about
+    assert chip.words["listening"].text() == "Listening"
+    assert chip.sizeHint().width() == full - saved < full
     bar.talk.shorten(False)
-    assert bar.talk.chip.text() == words
+    assert chip.sizeHint().width() == full and chip.words["listening"].text() == "Listening off"
 
 
-def test_messages_in_the_status_bar_give_way_to_what_is_shown(win):
-    win.bubble.sit_in(win.statusBar(), lambda: "28 nodes shown")
-    win.statusBar().clearMessage()
+def test_the_bars_message_place_says_all_but_what_is_quiet(win):
+    bar = win.statusBar()
+    bar.clearMessage()
+    bar.addPermanentWidget(win.bubble, 1)
+    win.bubble.show()
+    win.bubble.sit_in(bar, lambda text: text.endswith("nodes shown"))
+    win.bubble.setText("28 nodes shown")
     settle()
-    at = box(win, win.bubble)
-    assert win.bubble.text() == "28 nodes shown" and at.left() < 20
-    assert win.statusBar().geometry().contains(at)
-    win.bubble.setText("a: name written " * 40)  # as long as it likes: the bar keeps its width
+    assert win.bubble.text() == "28 nodes shown" and win.bubble.said() == ""
+    assert bar.geometry().contains(box(win, win.bubble))
+    long = "a: name written " * 40  # as long as it likes: the bar keeps its width
+    win.bubble.setText(long)
     settle()
-    assert win.width() == 1200 and win.bubble.toolTip() == win.bubble.text()
+    assert win.width() == 1200 and win.bubble.toolTip() == win.bubble.said() == long
     assert win.bubble._back.isActive() and win.bubble._back.interval() == MESSAGE_MS
     win.bubble._back.timeout.emit()
-    assert win.bubble.text() == "28 nodes shown" and win.bubble.isVisible()
-    for stays in ("Loading...", "28 nodes shown - limit reached"):
-        win.bubble.setText(stays)
-        assert not win.bubble._back.isActive()
-    win.statusBar().showMessage("Saved", 1000)  # the bar's own messages take its place
-    assert not win.bubble.isVisible()
-    win.statusBar().clearMessage()
-    assert win.bubble.isVisible()
+    assert win.bubble.said() == ""
+    win.bubble.setText("Loading...")
+    assert not win.bubble._back.isActive()  # it stays while it is going on
+    bar.showMessage("Saved", 1000)  # the bar's own go first, and the other is back after them
+    assert win.bubble.said() == "Saved"
+    bar.clearMessage()
+    assert win.bubble.said() == "Loading..."
