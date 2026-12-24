@@ -13,7 +13,9 @@ line, and where one is) and ``PresenterWindow`` (for the second screen) are prop
 MWidget card the unfolding way; ``NoteCard`` takes quick notes (with ``Bubbles`` and an
 ``OfferToast``) and grows into ``SuperPanels``, super-notes' statement (D68).
 ``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional).
-``Bottom`` places the controls that stand along the bottom of the window (D72)."""
+``Bottom`` places the controls that stand along the bottom of the window (D72).
+``ExplorerPanel`` lists the person's repositories, one card open; ``LookInside`` shows the start of
+a file beside its row, and ``DiffPanel`` a file's difference."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.arrangement import ArrangedView
@@ -23,9 +25,12 @@ from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.capture import CaptureBar
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
+from qt_graphkit.widgets.diff_panel import DiffPanel
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
+from qt_graphkit.widgets.explorer import ExplorerPanel
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
 from qt_graphkit.widgets.guide import GuideDisplay
+from qt_graphkit.widgets.look_inside import LookInside
 from qt_graphkit.widgets.mpanels import MPanels, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
 from qt_graphkit.widgets.presenter import PresenterWindow
@@ -39,6 +44,9 @@ from qt_graphkit.widgets.supernotes import SuperPanels
 from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
 
 __all__ = [
+    "DiffPanel",
+    "ExplorerPanel",
+    "LookInside",
     "ArrangedView",
     "AuthoringView",
     "CursorBody",
