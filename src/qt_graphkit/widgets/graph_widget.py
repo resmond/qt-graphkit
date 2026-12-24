@@ -514,6 +514,13 @@ class GraphWidget(QtWidgets.QWidget):
         bar.rebuilt.connect(self._card_insets)
         self._card_insets()
 
+    def seat_status(self, bar: QtWidgets.QStatusBar) -> None:
+        """The view's messages at the far left of the host's status bar from now on, not in a
+        bubble over the graph; at rest they say how many nodes are shown (D73). They still
+        leave with the graph while something else has the stage."""
+        self.status.sit_in(bar, lambda: shown_text(len(self.graph)))
+        self._card_insets()
+
     def set_choices(self, choices: Iterable[tuple[str, str, str]]) -> None:
         """Buttons along the bottom edge: (name, text, tool tip) each; none removes them.
         ``choices.chosen`` says which was pressed; ``choices.check`` marks the current one."""
@@ -551,7 +558,7 @@ class GraphWidget(QtWidgets.QWidget):
     def card_sides(self) -> tuple[int, int]:
         """The width that tall cards cover at the view's left and right edge, so that what is
         fitted stays beside them; nothing when they would leave it under a quarter of the view."""
-        port = _port(self.status, self.sync.node_graph.viewer())
+        port = _port(self.properties_card, self.sync.node_graph.viewer())
         left = right = 0
         for card in self.cards:
             box = card.geometry().intersected(port)
@@ -567,7 +574,8 @@ class GraphWidget(QtWidgets.QWidget):
         column = self.panel_buttons
         right = column.sizeHint().width() + MARGIN if column.buttons else 0
         row = self.choices.reserved()
-        bottom = self.status.sizeHint().height() + MARGIN
+        # none is needed where the messages are in the host's status bar
+        bottom = 0 if self.status.seated else self.status.sizeHint().height() + MARGIN
         self.status.bottom_inset = row
         for card in self.cards:
             card.right_inset = right

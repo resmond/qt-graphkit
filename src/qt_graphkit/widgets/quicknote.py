@@ -25,6 +25,7 @@ from graphkit_core.talk.dictation import Dictation, Speech, level, microphone, t
 from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.unfolding import strip_style
 
 SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
 AMBER, DIM, RED, BLUE, GREEN = (
@@ -40,15 +41,16 @@ def note_style(scheme: str = SCHEME) -> str:
     big, tiny = D.radius("xlarge"), D.radius("tiny")
     quiet = D.rgba(dim, 60)
     return f"""
-QFrame#note {{ background: palette(window); border: {thin}px solid {mark};
-    border-radius: {big}px; }}
-QFrame#note QWidget {{ font-size: 12pt; }}
-QLabel#notetitle {{ font-weight: bold; font-size: 13pt; }}
-QLabel#keys {{ color: {dim}; font-size: 9.5pt; }}
+QFrame#note {{ background: palette(window); border: {thin}px solid palette(mid);
+    border-radius: {D.radius("large")}px; }}
+QFrame#note QWidget {{ font-size: 15pt; }}
+QLabel#notetitle {{ font-weight: bold; font-size: 16pt; }}
+QLabel#keys {{ color: {dim}; font-size: 11pt; }}
+{strip_style(1.5)}
 QLabel#pill {{ border-radius: {big}px; padding: {thin}px {s1}px; background: {quiet}; }}
 QLabel#pill[state="edit"] {{ background: {D.rgba(info, 90)}; }}
 QLabel#pill[state="listening"] {{ background: {D.rgba(ok, 90)}; }}
-QLabel#ctx {{ color: {dim}; font-size: 10.5pt; }}
+QLabel#ctx {{ color: {dim}; font-size: 12pt; }}
 QPushButton#pick {{ border-radius: {big}px; padding: {s0}px {s1}px; }}
 QPushButton#pick:checked {{ background: {D.rgba(info, 110)}; border: {thin}px solid {info}; }}
 QPushButton#tag:checked {{ background: {mark}; color: {c["on-mark"]}; }}
@@ -152,6 +154,7 @@ class NoteCard(QtWidgets.QFrame):
     expanded = Signal(bool)  # super-notes on or off
     super_sent = Signal(str)  # a statement, as Markdown
     took = Signal(object)  # ops from spoken words, cleaned (super-notes)
+    resized = Signal()  # something in it folded out or in: its host places it again
 
     def __init__(
         self,
@@ -170,6 +173,7 @@ class NoteCard(QtWidgets.QFrame):
         self.context, self.speech = context, speech
         self.cleaner = cleaner if cleaner is not None and cleaner.ready else None
         self.folder, self.supers, self.big, self.relisten = folder, None, False, False
+        self.by_hand = False  # the person dragged it elsewhere
         self.trigger = "by hand"
         self.count = 0  # notes saved since the card opened
         self.ctrl_down, self.ctrl_alone, self.save_when_heard = 0.0, False, False
@@ -201,7 +205,7 @@ class NoteCard(QtWidgets.QFrame):
         self.more = QtWidgets.QToolButton()
         self.more.setText("⋯")
         self.more.setCheckable(True)
-        self.more.setToolTip("Tags and the context that goes with the note")
+        self.more.setToolTip("Tags, the context that goes with the note, and the options")
         self.more.toggled.connect(self._more)
         top.addWidget(self.more)
         self.grow = QtWidgets.QToolButton()
@@ -262,6 +266,8 @@ class NoteCard(QtWidgets.QFrame):
         self.ctx.setObjectName("ctx")
         self.ctx.setWordWrap(True)
         ex.addWidget(self.ctx)
+        self.options = QtWidgets.QVBoxLayout()  # the host's (``set_options``)
+        ex.addLayout(self.options)
         self.extra.hide()
         col.addWidget(self.extra)
 
@@ -311,6 +317,18 @@ class NoteCard(QtWidgets.QFrame):
         QtWidgets.QApplication.instance().installEventFilter(self)  # Ctrl taps, wherever focus is
         self.listen_at_once = listen_at_once and speech.can
         self.ready("Ready")
+
+    def set_options(self, rows: list[QtWidgets.QWidget]) -> None:
+        """The host's options for quick notes, behind ⋯ under the context: one place for all."""
+        strip = QtWidgets.QLabel("Options")
+        strip.setObjectName("strip")
+        for w in (strip, *rows):
+            self.options.addWidget(w)
+
+    def use(self, listen_at_once: bool, cleaner: CleanerConfig | None) -> None:
+        """The options as they are now: listening from the next note on, cleaning at once."""
+        self.listen_at_once = listen_at_once and self.speech.can
+        self.cleaner = cleaner if cleaner is not None and cleaner.ready else None
 
     # ---- state
     def _reset(self) -> None:
@@ -373,6 +391,8 @@ class NoteCard(QtWidgets.QFrame):
     def _more(self, on: bool) -> None:
         self.extra.setVisible(on)
         self.refresh()
+        if not self.big:
+            self.resized.emit()
 
     def _can_save(self) -> None:
         self.keep.setEnabled(self.big or self.has_something())
@@ -757,7 +777,11 @@ class NoteCard(QtWidgets.QFrame):
 
     def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
         if getattr(self, "_drag", None) is not None:
-            self.move((e.globalPosition() - self._drag).toPoint())
+            to = (e.globalPosition() - self._drag).toPoint()
+            far = (to - self.pos()).manhattanLength() >= QtWidgets.QApplication.startDragDistance()
+            if self.by_hand or far:  # a click that trembles is no drag
+                self.by_hand = True
+                self.move(to)
 
     def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
         self._drag = None

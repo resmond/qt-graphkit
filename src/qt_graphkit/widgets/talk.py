@@ -150,7 +150,8 @@ class TalkPanel(QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
     sent_away = Signal()  # Escape in it: the person is done here
     how_shown = Signal(bool)  # the person folded or unfolded how it speaks
-    closed = Signal()  # its × : hidden, as the host's "Talk panel" toggle does
+    closed = Signal()  # its × : hidden, or to rest where its label sits in a bar
+    edited = Signal()  # its ⋯ : the person changes its lines
 
     def __init__(self, window: QtWidgets.QWidget, talk: Talk) -> None:
         super().__init__(window)
@@ -247,7 +248,7 @@ class TalkPanel(QtWidgets.QFrame):
     # ---- unfolding (D68) -------------------------------------------------------------------------
     def _head(self) -> QtWidgets.QWidget:
         """The grip (its title), its level in dots, and − / + / ×; shown once it unfolds."""
-        from qt_graphkit.widgets.unfolding import AMBER, Grip  # noqa: PLC0415 - no cycle at import
+        from qt_graphkit.widgets.unfolding import AMBER, Grip, UnfoldingBody  # noqa: PLC0415 - no cycle at import
 
         head = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(head)
@@ -259,12 +260,22 @@ class TalkPanel(QtWidgets.QFrame):
         self.dots.setStyleSheet(f"color: {AMBER};")
         row.addWidget(self.grip)
         row.addWidget(self.dots)
-        row.addStretch(1)
+        self.edit_button = QtWidgets.QToolButton()
+        self.edit_button.setText("⋯")
+        self.edit_button.setAutoRaise(True)
+        self.edit_button.setToolTip("Change it: its lines, their order, names")
+        self.edit_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.edit_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.edit_button.clicked.connect(lambda _=False: self.edited.emit())
+        row.addWidget(self.edit_button)
+        self.strip = UnfoldingBody.strip("Options")  # as on the other cards
+        self.strip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # it drags
+        self.strip.hide()
         self.level_buttons: dict[str, QtWidgets.QToolButton] = {}
         for key, text, tip, do in (
             ("less", "−", "Shrink one level", self.less),
             ("more", "+", "Unfold one level", self.more),
-            ("away", "×", "Hide it", self.closed.emit),
+            ("away", "×", "Put it away", self.closed.emit),
         ):
             b = QtWidgets.QToolButton()
             b.setText(text)
@@ -275,6 +286,7 @@ class TalkPanel(QtWidgets.QFrame):
             b.clicked.connect(lambda _=False, do=do: do())
             row.addWidget(b)
             self.level_buttons[key] = b
+        row.addStretch(1)
         head.hide()
         return head
 
@@ -287,6 +299,8 @@ class TalkPanel(QtWidgets.QFrame):
         self.zoom, self.level = u.zoom, u.level
         self.grip.setText(spec.title)
         self.head.show()
+        self.strip.show()
+        self.head.layout().insertWidget(3, self.pin)  # its Pin in the title row, as every card's
         self._zoomed()
 
     def drawn(self, key: str) -> str:
@@ -336,18 +350,21 @@ class TalkPanel(QtWidgets.QFrame):
     def _zoomed(self) -> None:
         base = QtGui.QFont(self.text_font())
         font = QtGui.QFont(base)
-        if self.spec is not None:
-            font.setPointSizeF(max(base.pointSizeF() * self.zoom, 4.0))
+        if self.spec is not None:  # every card's own text size, by its zoom
+            from qt_graphkit.widgets.unfolding import CARD_PT, strip_style  # noqa: PLC0415
+
+            font.setPointSizeF(max(CARD_PT * self.zoom, 4.0))
+            self.strip.setStyleSheet(strip_style(self.zoom))
         super().setFont(font)
         bold = QtGui.QFont(font)
         bold.setBold(True)
         bold.setPointSizeF(font.pointSizeF() * 1.1)
         self.grip.setFont(bold)
-        for w in (self.dots, *self.level_buttons.values()):
+        for w in (self.dots, self.edit_button, self.strip, *self.level_buttons.values()):
             w.setFont(font)
         z = self.zoom if self.spec is not None else 1.0
-        side, top = round(D.space(2) * z), round(D.space(1) * z)
-        self.layout().setContentsMargins(side, top, side, top)
+        side = round(D.space(1 if self.spec is not None else 2) * z)
+        self.layout().setContentsMargins(side, round(D.space(1) * z), side, round(D.space(1) * z))
         self._lay_out()
         self.refresh()
 
@@ -403,15 +420,17 @@ class TalkPanel(QtWidgets.QFrame):
             *self.statuses.values(),
             *(self.fold, self.pin, self.trigger_line, self.how, self.because),
         ]
-        for w in parts:
-            grid.removeWidget(w)
+        for w in (*parts, self.strip):
+            if w is not self.pin or self.spec is None:
+                grid.removeWidget(w)
         grid.addWidget(self.head, 0, 0, 1, 7)
         if self.spec is not None:
             top = U.top_level(self.spec)
             self.dots.setText("".join("●" if n <= self.level else "○" for n in range(1, top + 1)))
             self.dots.setToolTip(f"level {self.level} of {top}")
             self.level_buttons["more"].setEnabled(self.level < top)
-        y = 1
+            grid.addWidget(self.strip, 1, 0, 1, 7)
+        y = 1 if self.spec is None else 2
         for line in self.order:
             drawn = self.drawn(line)
             shown = line not in self.left_out and drawn != ""
@@ -443,11 +462,12 @@ class TalkPanel(QtWidgets.QFrame):
                 y += 3
                 continue
             if line == SELECTING:
-                grid.addWidget(self.pin, y, 6)
+                if self.spec is None:
+                    grid.addWidget(self.pin, y, 6)
                 self.pin.setText(self.titles[PIN])
                 self.pin.setVisible(
                     self.pin_offered
-                    and shown
+                    and (shown or self.spec is not None)
                     and PIN not in self.left_out
                     and self.drawn(PIN) == "open"
                 )

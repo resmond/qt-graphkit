@@ -39,7 +39,19 @@ SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
 AMBER = D.colour(SCHEME, "mark")
 SHARES = {**CORNERS, "bottom-right": (1.0, 1.0)}
 NAMED = "named"  # an item's look: the host's part with the item's label before it
+CARD_PT = 10  # points: a card's text before its zoom, the same on every card
 TYPE = 1.0  # the card's own type size, before its zoom
+
+
+def strip_style(z: float) -> str:
+    """The band over a card's items, the same on every card (the talk panel's too)."""
+    c = D.COLOURS[D.scheme_of(SCHEME)]
+    s0, s1 = max(1, round(D.space(0) * z / 2)), round(D.space(1) * z)
+    return (
+        f"QLabel#strip {{ background: {D.rgba(c['faded'], 90)}; color: {c['mark']};"
+        f" font-weight: bold; padding: {s0}px {s1}px; margin-top: {s0}px;"
+        f" border-radius: {D.radius('tiny', z)}px; }}"
+    )
 
 
 def zoom_style(z: float, type_k: float = 1.0) -> str:
@@ -51,9 +63,9 @@ def zoom_style(z: float, type_k: float = 1.0) -> str:
     c = D.COLOURS[D.scheme_of(SCHEME)]
     mark, thin, thick = c["mark"], D.BORDER["thin"], D.BORDER["thick"]
     rt = D.radius("tiny", z * type_k)
-    glow, slate = D.rgba(mark, 40), D.rgba(c["faded"], 90)
+    glow = D.rgba(mark, 40)
     return f"""
-QWidget {{ font-size: {px(10)}pt; }}
+QWidget {{ font-size: {px(CARD_PT)}pt; }}
 QLabel#grip {{ font-size: {px(11)}pt; font-weight: bold; padding-right: {px(4)}px; }}
 QLabel#dots {{ font-size: {px(8)}pt; color: {mark}; }}
 QLabel#detail {{ font-size: {px(8.5)}pt; color: palette(mid); padding-left: {px(20)}px;
@@ -63,8 +75,7 @@ QLabel#explain {{ font-size: {px(9)}pt; border-left: {px(3)}px solid {mark};
     border-radius: {rt}px; padding: {px(3)}px {px(7)}px; background: {glow}; }}
 QRadioButton#end {{ color: palette(mid); }}
 QRadioButton#end[other="true"] {{ color: {mark}; font-weight: bold; }}
-QLabel#strip {{ background: {slate}; color: {mark}; font-weight: bold;
-    padding: {px(2)}px {px(7)}px; margin-top: {px(3)}px; border-radius: {rt}px; }}
+{strip_style(z * type_k)}
 QLabel#row {{ padding: {px(2)}px {px(7)}px; }}
 QLabel#row:hover {{ color: {mark}; }}
 QFrame#cursorrow {{ border-left: {px(3)}px solid {mark}; border-radius: {rt}px;

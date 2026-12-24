@@ -54,6 +54,13 @@ class Bottom(QtCore.QObject):
         self._parts[name, is_open] = _Part(widget, **more)
         widget.installEventFilter(self)
 
+    def remove(self, name: str, is_open: bool = False) -> None:
+        """A control's widget is going: the others take its place."""
+        part = self._parts.pop((name, is_open), None)
+        if part is not None:
+            part.widget.removeEventFilter(self)
+            self._soon.start()
+
     def where(self, name: str, size: QtCore.QSize, is_open: bool = False) -> QtCore.QPoint:
         """Where a control's widget of that size stands, in the window's coordinates."""
         at = self._arranged((name, is_open), size)[name, is_open]

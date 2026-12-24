@@ -9,6 +9,8 @@ does not reach them, and they are drawn in the application's colours.
 - ``MessageBubble``: what the view has to say ("28 nodes shown"), in a compact rounded box at
   the bottom left. It stays until it is clicked or the graph view changes again (the host calls
   ``dismiss``). It is a ``QLabel``: ``text()`` keeps the last message after it is dismissed.
+  A host may seat it in its status bar instead (``sit_in``, D73): then it is always there, at the
+  far left, and says what is shown whenever it has nothing else to say.
 - ``FloatingCard``: a panel (the property panel) in a card with a title bar. Dragging the title
   bar with the left button moves it; the corner grip resizes it; a button asks to put it back in
   its side panel (``dock_requested``). It keeps to the right edge until it is moved, and stays
@@ -42,6 +44,9 @@ CAPTURE = "capture"  # the capture window's object name
 MARGIN = 10  # px between an overlay and the view's edge
 MESSAGE_SIZES = {"compact": 0.9, "normal": 1.0, "large": 1.25}  # font scale
 MESSAGE_WIDTH = 0.6  # of the view's width, at most
+MESSAGE_MS = 10_000  # how long a message in the status bar stands before the count is back
+WIDEST = (1 << 24) - 1  # Qt's QWIDGETSIZE_MAX: no limit
+BUSY = "..."  # the end of a message that says something is going on: it stays
 _VIEW_GEOMETRY = (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Move)
 
 
@@ -128,6 +133,19 @@ def label_sheet(name: str) -> str:
     )
 
 
+def seat_sheet(name: str) -> str:
+    """The look of a card's label in a bar (``card.sit``): a flat button, marked while open."""
+    grey = D.colour("dark", "faded")
+    thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
+    return (
+        f"QLabel#{name} {{ border: {thin}px solid transparent; padding: {s0}px {s1}px;"
+        f" border-radius: {D.radius('small')}px; }}"
+        f" QLabel#{name}:hover {{ border-color: {D.rgba(grey, 160)}; }}"
+        f' QLabel#{name}[open="true"] {{ background: {D.rgba(grey, 90)};'
+        f" border-color: {D.rgba(grey, 160)}; }}"
+    )
+
+
 class Aside:
     """For what belongs to the graph: away while the graph is off stage (D47), and afterwards as
     it would be if the graph had been there all the time."""
@@ -178,6 +196,11 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.size_name = "compact"
         self._bottom: Bottom | None = None  # the window's controls it stands among (D72)
         self.bottom_inset = 0  # px kept free below it (a button row)
+        self._rest: Callable[[], str] | None = None  # in a status bar: what it says at rest
+        self._back = QtCore.QTimer(self)
+        self._back.setSingleShot(True)
+        self._back.setInterval(MESSAGE_MS)
+        self._back.timeout.connect(self.dismiss)
         self.set_size("compact")
         view.installEventFilter(self)
         if isinstance(view, QtWidgets.QMainWindow):  # else the view is resized with the bar
@@ -185,10 +208,12 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.hide()
 
     def set_size(self, name: str) -> None:
-        """compact (the default), normal or large."""
+        """compact (the default), normal or large; in a status bar it has the bar's size."""
         if name not in MESSAGE_SIZES:
             raise ValueError(f"message size: one of {', '.join(MESSAGE_SIZES)}")
         self.size_name = name
+        if self._rest is not None:
+            return
         base = QtWidgets.QApplication.font().pointSizeF()
         pt = max(base * MESSAGE_SIZES[name], 6.0)
         pad = round(3 * MESSAGE_SIZES[name])
@@ -218,8 +243,45 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         )
         self._place()
 
+    @property
+    def seated(self) -> bool:
+        """Whether it stands in a status bar."""
+        return self._rest is not None
+
+    def sit_in(self, bar: QtWidgets.QStatusBar, rest: Callable[[], str]) -> None:
+        """Stand at the far left of ``bar`` from now on, saying ``rest()`` when there is nothing
+        else to say. The bar's own messages (``showMessage``) take its place while they last."""
+        self._rest = rest
+        if self._bottom is not None:
+            self._bottom.remove(self._name)
+            self._bottom = None
+        self.setStyleSheet("")
+        self.setWordWrap(False)
+        self.setMaximumWidth(WIDEST)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        policy = QtWidgets.QSizePolicy.Policy
+        self.setSizePolicy(policy.Ignored, policy.Preferred)  # a long text never widens the bar
+        bar.insertWidget(0, self, 1)
+        self.dismiss()
+        self.show()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """In a status bar, a text that does not fit ends in "…" (all of it is in the tip)."""
+        if self._rest is None:
+            super().paintEvent(event)
+            return
+        painter = QtGui.QPainter(self)
+        room, elide = self.contentsRect(), Qt.TextElideMode.ElideRight
+        text = self.fontMetrics().elidedText(self.text(), elide, room.width())
+        painter.drawText(room, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+
     def setText(self, text: str) -> None:  # noqa: N802 - Qt's name
         super().setText(text)
+        if self._rest is not None:
+            self.setToolTip(text)
+            stays = text.endswith(BUSY) or text.startswith(self._rest())
+            self._back.stop() if stays else self._back.start()
+            return
         if text:
             self._place()
             self.show()
@@ -228,12 +290,17 @@ class MessageBubble(Aside, QtWidgets.QLabel):
             self.hide()
 
     def dismiss(self) -> None:
-        self.hide()
+        if self._rest is not None:
+            self.setText(self._rest())
+        else:
+            self.hide()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         self.dismiss()
 
     def _place(self) -> None:
+        if self._rest is not None:
+            return
         port = _port(self, self.view)
         self.setMaximumWidth(max(int(port.width() * MESSAGE_WIDTH), 120))
         self.adjustSize()

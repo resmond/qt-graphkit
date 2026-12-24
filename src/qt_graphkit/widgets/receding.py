@@ -9,7 +9,9 @@ second click on the chip rests it. It opens above the chip, or around its place,
 
 from __future__ import annotations
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.presence import TALK
+from graphkit_core.talk.controls import OFF
 
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
 from qt_graphkit.widgets.card import MWidgetCard
@@ -30,7 +32,19 @@ class Chip(QtWidgets.QLabel):
         self.setStyleSheet(label_sheet("talk-chip"))
         self.hide()
 
-    def say(self, pieces: list[tuple[str, str]]) -> None:
+    def say(self, pieces: list[tuple[str, str]], short: bool = False) -> None:
+        """``short``: one word and a dot for each, filled while it is not off, for a bar with
+        little room; the words are in the tip."""
+        if short:
+            dots = "".join(
+                f'<span style="color: {COLOURS[a]}">●</span>'
+                if COLOURS[a]
+                else ("○" if text.endswith(f" {OFF}") else "●")
+                for a, text in pieces
+            )
+            self.setText(f"Talk {dots}")
+            self.adjustSize()
+            return
         words = []
         for activity, text in pieces:
             colour = COLOURS[activity]
@@ -46,7 +60,29 @@ class Receding(MWidgetCard):
     def __init__(self, panel: TalkPanel) -> None:
         super().__init__(panel, Chip(panel.parentWidget()), TALK)
         panel.talk.watch(self._say)
-        panel.closed.connect(lambda: self.show(False))  # its ×
+        self.short = False  # its label in few words (``shorten``)
+        panel.closed.connect(self._away)  # its ×
+
+    def _away(self) -> None:
+        """Its ×: hidden; with its label in a bar, to rest, as every card there."""
+        if self.seated:
+            self.panel.pin.setChecked(False)
+            self.rest()
+        else:
+            self.show(False)
+
+    def shorten(self, on: bool) -> None:
+        """Its label in few words from now on, or in full again: the bar's room decides."""
+        if on != self.short:
+            self.short = on
+            self._say()
+
+    def full_width(self) -> int:
+        """How wide its label is in full (measured, not drawn: that would lay the bar out again)."""
+        pieces = self.panel.talk.short()
+        words = "  ·  ".join(f"● {text}" if COLOURS[a] else text for a, text in pieces)
+        sides = 2 * (D.space(1) + D.BORDER["thin"])
+        return self.chip.fontMetrics().horizontalAdvance(words) + sides
 
     def focus_in(self) -> None:
         chosen = [b for (name, _), b in self.panel.buttons.items() if b.isChecked()]
@@ -64,7 +100,9 @@ class Receding(MWidgetCard):
         self._say()
 
     def _say(self) -> None:
-        self.chip.say(self.panel.talk.short())
+        pieces = self.panel.talk.short()
+        self.about = " · ".join(text for _, text in pieces) if self.seated else ""
+        self.chip.say(pieces, self.short)
         self.place()
 
 

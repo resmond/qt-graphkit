@@ -23,6 +23,9 @@ Such a body also has ``share`` and ``clear`` (as the talk panel).
 A card that ``stand_along``s the bottom of the window (D72) asks its ``Bottom`` for the places of
 its label and its body, unless the person dragged the body elsewhere. A label in the status bar
 stays there; its body stands above the bar, over the label.
+
+A card may also ``sit`` in one of the host's bars (D73): its label is then an item of that bar,
+looks like a button there and stays while the body is open. ``MWidgets.seat`` does both.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ from graphkit_core.mwidget import CARD, card_state
 from graphkit_core.presence import BUTTON, CLICK, KEYBOARD, MENU, Presence, Traits, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, status_bar_of
+from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, seat_sheet, status_bar_of
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.bottom import Bottom
@@ -62,6 +65,8 @@ class MWidgetCard(QtCore.QObject):
         self.presence = Presence(traits)
         self.on = False  # whether the body recedes at all (``start``)
         self.editing = False  # its editor is open: expanded
+        self.seated = False  # its label is an item of one of the host's bars (``sit``)
+        self.about = ""  # more than the label says, for its tip
         self.state = ""
         self.clock: Callable[[], float] = time.monotonic
         self.cursor: Callable[[], QtCore.QPoint | None] = self._cursor
@@ -103,15 +108,44 @@ class MWidgetCard(QtCore.QObject):
         if not bottom.lists(name):
             return
         self._bottom, self._name = bottom, name
-        bottom.add(name, self.chip, here=lambda: self.at_home() and self._bar() is None)
+        bottom.add(name, self.chip, here=self._rests_here)
         bottom.add(
             name,
             self.panel,
             True,
             here=self.at_home,
-            label=lambda: self.chip.geometry() if self._bar() is not None else None,
+            label=self._label_elsewhere,
         )
         self.place()
+
+    def _rests_here(self) -> bool:
+        """Whether its label is one of those on the line, not in a bar."""
+        return self.at_home() and not self.seated and self._bar() is None
+
+    def _label_elsewhere(self) -> QtCore.QRect | None:
+        rect = self.label_rect() if self.seated or self._bar() is not None else QtCore.QRect()
+        return None if rect.isEmpty() else rect
+
+    def sit(self) -> None:
+        """Its label is an item of a bar from now on: the bar places it, it looks like a button."""
+        self.seated = True
+        self.chip.setStyleSheet(seat_sheet(self.chip.objectName()))
+        fixed = QtWidgets.QSizePolicy.Policy.Fixed  # as high as its text, like the buttons beside
+        self.chip.setSizePolicy(fixed, fixed)
+
+    def settle(self) -> None:
+        """The bar was drawn again: its label shows there if the card does."""
+        if self.seated and self.chip.parentWidget() is not None:
+            self.chip.setVisible(self.presence.shown or not self.on)
+
+    def label_rect(self) -> QtCore.QRect:
+        """Where its label is in the window (empty: it is not in it)."""
+        chip = self.chip
+        if not self.seated:
+            return chip.geometry()
+        if not self.window.isAncestorOf(chip):
+            return QtCore.QRect()
+        return QtCore.QRect(chip.mapTo(self.window, QtCore.QPoint(0, 0)), chip.size())
 
     def at_home(self) -> bool:
         """Whether it stands where its order or its spec puts it, not where the person did."""
@@ -178,8 +212,9 @@ class MWidgetCard(QtCore.QObject):
         return self.on and mine and self.presence.shown and not self.presence.open
 
     def rect(self) -> QtCore.QRect:
-        part = next((p for p in (self.panel, self.chip) if p.isVisible()), None)
-        return part.geometry() if part is not None else QtCore.QRect()
+        if self.panel.isVisible():
+            return self.panel.geometry()
+        return self.label_rect() if self.chip.isVisible() else QtCore.QRect()
 
     def _pin(self, on: bool) -> None:
         self.presence.pin(on, self.clock())
@@ -197,12 +232,18 @@ class MWidgetCard(QtCore.QObject):
         turned = p.open == self.panel.isHidden()
         if self.clicks:
             tip = OPEN_TIP if not p.open else PINNED_TIP if p.pinned else REST_TIP
-            self.chip.setToolTip(tip)
+            self.chip.setToolTip(f"{self.about}\n{tip}" if self.about else tip)
             if turned and p.open:
                 self._opened_at = self.panel.share
         if turned:
             self.place()
         label = p.shown and (not p.open or self._label_stays())
+        if self.seated and self.chip.property("open") != p.open:
+            self.chip.setProperty("open", p.open)
+            self.chip.style().unpolish(self.chip)
+            self.chip.style().polish(self.chip)
+        if self.seated and self.chip.parentWidget() is None:
+            label = False  # the person left it out of the bar
         if turned or label == self.chip.isHidden():
             self.chip.setVisible(label)
             self.panel.setVisible(p.open)
@@ -231,6 +272,8 @@ class MWidgetCard(QtCore.QObject):
 
     def _label_stays(self) -> bool:
         """Whether the label is there beside the open body, for the click that rests it."""
+        if self.seated:
+            return True
         if not self.clicks or self._dragged():
             return False
         return not self.panel.geometry().intersects(self.chip.geometry())
@@ -241,7 +284,7 @@ class MWidgetCard(QtCore.QObject):
 
     def _beside_label(self, home: QtCore.QRect) -> QtCore.QPoint:
         """``home``, moved up or down off the label (where there is room for neither: over it)."""
-        chip = self.chip.geometry()
+        chip = self.label_rect()
         if not self.on or self._dragged() or not home.intersects(chip):
             return home.topLeft()
         room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
@@ -256,6 +299,10 @@ class MWidgetCard(QtCore.QObject):
         """The chip at its place; an open panel stays around that."""
         chip, panel = self.chip, self.panel
         if not self.on:
+            return
+        if self.seated:
+            if panel.isVisible() or self.presence.open:
+                panel.place()
             return
         bar = self._status_bar() if self.in_status_bar else None
         if bar is not None:
@@ -282,7 +329,7 @@ class MWidgetCard(QtCore.QObject):
         if self._bottom is not None and self.at_home():
             return self._bottom.where(self._name, home.size(), True)
         room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        chip, middle = self.chip.geometry(), self.window.rect().center()
+        chip, middle = self.label_rect(), self.window.rect().center()
         x = chip.left() if chip.center().x() < middle.x() else chip.right() + 1 - home.width()
         y = chip.top() if chip.center().y() < middle.y() else chip.bottom() + 1 - home.height()
         x = min(x, room.right() + 1 - home.width())
@@ -313,7 +360,9 @@ class MWidgetCard(QtCore.QObject):
 
     def look(self) -> None:
         at = self.cursor()
-        parts = [p.geometry().getRect() for p in (self.panel, self.chip) if p.isVisible()]
+        parts = [self.panel.geometry().getRect()] if self.panel.isVisible() else []
+        if self.chip.isVisible():
+            parts.append(self.label_rect().getRect())
         near = at is not None and any(is_near(r, (at.x(), at.y())) for r in parts)
         self.presence.look(near, self._held(), self.clock())
         self._draw()

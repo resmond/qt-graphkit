@@ -8,7 +8,7 @@ from graphkit_core.mwidget.bottom import Order
 
 from qt_graphkit._qt import QtCore, QtWidgets
 from qt_graphkit.widgets import Bottom, GuideDisplay, MWidgets
-from qt_graphkit.widgets.overlays import MessageBubble, window_room
+from qt_graphkit.widgets.overlays import MESSAGE_MS, MessageBubble, window_room
 from qt_graphkit.widgets.unfolding import UnfoldingBody
 
 ORDER = Order(left=("view", "messages"), right=("talk-panel",))
@@ -157,3 +157,93 @@ def test_only_what_the_order_lists_can_be_added(win):
     lone.stand_along(win.bottom, "lone")  # not listed: it places itself, as before
     lone.setText("hello")
     assert box(win, lone).left() == box(win, win.graph.viewport()).left() + 10
+
+
+# ---- in the bar (D73) ---------------------------------------------------------------------------
+@pytest.fixture
+def bar(win):
+    """The same window with a bar in its status bar, where both cards' labels are items."""
+    items = (Item("view", "View", "part"), Item("talk", "Talk", "part"))
+    win.mw.specs["bar"] = Spec("bar", "Bar", "bar", "bottom", items)
+    win.bar = win.mw.bar("bar")
+    win.statusBar().addPermanentWidget(win.bar)
+    win.mw.card("talk-panel", win.talk)
+    win.mw.seat("view", "bar/view")
+    win.mw.seat("talk-panel", "bar/talk")
+    settle()
+    return win
+
+
+def test_labels_in_the_bar_open_their_cards_above_it_and_rest_them(bar, qtbot):
+    for card in (bar.view, bar.talk):
+        assert bar.bar.isAncestorOf(card.chip) and card.chip.isVisible()
+        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+        settle()
+        at = box(bar, card.panel)
+        assert card.panel.isVisible() and window_room(bar).contains(at)
+        label = card.label_rect()
+        assert at.left() <= label.right() and label.left() <= at.right()  # above its label
+        assert card.chip.isVisible() and card.chip.property("open") is True
+        qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+        settle()
+        assert not card.panel.isVisible() and card.chip.isVisible()
+    heights = {bar.view.chip.height(), bar.talk.chip.height()}
+    assert len(heights) == 1 and bar.view.label_rect().top() == bar.talk.label_rect().top()
+
+
+def test_a_label_left_out_of_the_bar_never_stands_loose(bar):
+    bar.mw.set_hidden("bar", "view", True)
+    bar.view.open()  # by its key
+    settle()
+    assert bar.view.panel.isVisible() and not bar.view.chip.isVisible()
+    assert bar.view.label_rect().isEmpty()
+    bar.mw.set_hidden("bar", "view", False)
+    settle()
+    assert bar.view.chip.isVisible() and bar.bar.isAncestorOf(bar.view.chip)
+
+
+def test_a_hidden_cards_label_is_not_in_the_bar_even_when_that_is_drawn_again(bar):
+    bar.talk.show(False)
+    bar.mw.reset("bar")
+    settle()
+    assert not bar.talk.chip.isVisible()
+    bar.talk.show(True)
+    assert bar.talk.chip.isVisible()
+
+
+def test_the_talk_panels_x_rests_it_when_its_label_is_in_the_bar(bar):
+    bar.talk.panel.pin.setChecked(True)
+    bar.talk.panel.closed.emit()
+    assert not bar.talk.panel.isVisible() and bar.talk.chip.isVisible()
+
+
+def test_the_talk_label_is_short_when_told_and_measuring_draws_nothing(bar):
+    full, words = bar.talk.chip.sizeHint().width(), bar.talk.chip.text()
+    assert abs(bar.talk.full_width() - full) <= 12 and bar.talk.chip.text() == words
+    bar.talk.shorten(True)
+    assert bar.talk.chip.sizeHint().width() < full / 2 and bar.talk.chip.text() == "Talk ○○"
+    assert "Speaking off" in bar.talk.about
+    bar.talk.shorten(False)
+    assert bar.talk.chip.text() == words
+
+
+def test_messages_in_the_status_bar_give_way_to_what_is_shown(win):
+    win.bubble.sit_in(win.statusBar(), lambda: "28 nodes shown")
+    win.statusBar().clearMessage()
+    settle()
+    at = box(win, win.bubble)
+    assert win.bubble.text() == "28 nodes shown" and at.left() < 20
+    assert win.statusBar().geometry().contains(at)
+    win.bubble.setText("a: name written " * 40)  # as long as it likes: the bar keeps its width
+    settle()
+    assert win.width() == 1200 and win.bubble.toolTip() == win.bubble.text()
+    assert win.bubble._back.isActive() and win.bubble._back.interval() == MESSAGE_MS
+    win.bubble._back.timeout.emit()
+    assert win.bubble.text() == "28 nodes shown" and win.bubble.isVisible()
+    for stays in ("Loading...", "28 nodes shown - limit reached"):
+        win.bubble.setText(stays)
+        assert not win.bubble._back.isActive()
+    win.statusBar().showMessage("Saved", 1000)  # the bar's own messages take its place
+    assert not win.bubble.isVisible()
+    win.statusBar().clearMessage()
+    assert win.bubble.isVisible()

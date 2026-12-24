@@ -21,6 +21,7 @@ from PySide6.QtTest import QTest
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import GraphWidget, GuideDisplay
 from qt_graphkit.widgets.marks import COLOUR
+from qt_graphkit.widgets.unfolding import CARD_PT
 
 NONE = Qt.KeyboardModifier.NoModifier
 SHIFT = Qt.KeyboardModifier.ShiftModifier
@@ -485,13 +486,12 @@ def test_it_unfolds_as_the_other_cards_do_and_never_tears(window, tmp_path):
     )
     spec = Spec("talk", "Speak & Listen", "card", "bottom-right", items, tears=False)
     store = Store(tmp_path / "own.json")
-    base = panel.font().pointSizeF()
     mw = MWidgets({"talk": spec}, store, Defaults(tmp_path / "r.json"))
     receding.start(True, True)
     mw.card("talk", receding)
     assert panel.head.isVisibleTo(panel) and panel.grip.text() == "Speak & Listen"
     assert (panel.zoom, panel.level) == (U.ZOOM, U.OPEN_LEVEL)
-    assert panel.font().pointSizeF() == pytest.approx(base * U.ZOOM, rel=0.05)
+    assert panel.font().pointSizeF() == pytest.approx(CARD_PT * U.ZOOM, rel=0.05)
     assert panel.dots.text() == "●●○"
     assert panel.buttons[SPEAKING, ON].isVisibleTo(panel)
     assert not panel.trigger_line.isVisibleTo(panel) and not panel.fold.isVisibleTo(panel)

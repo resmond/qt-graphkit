@@ -206,7 +206,32 @@ class MWidgets(QtCore.QObject):
         card.pinned.connect(lambda on: self._keep(mwidget, OPEN if on else LABEL))
         if self.bottom is not None and isinstance(card, MWidgetCard):
             card.stand_along(self.bottom, mwidget)
+        edited = getattr(getattr(card, "panel", None), "edited", None)
+        if edited is not None:  # its own button for the editor (the talk panel's ⋯)
+            edited.connect(lambda: self.edit(mwidget, card.window))
         return card
+
+    def seat(self, mwidget: str, ref: str) -> None:
+        """The label of ``mwidget``'s card is the part ``ref`` of a bar from now on (D73): the
+        card opens above it by a click, and the person moves it as any item of that bar."""
+        card = self.cards[mwidget]
+        card.sit()
+        card._say()
+        self.changed.connect(card.settle)
+        self.offer(ref, card.chip)
+
+    def labels(self) -> list[QtWidgets.QWidget]:
+        """The labels of the cards that sit in a bar: written in the bar's font."""
+        return [c.chip for c in self.cards.values() if getattr(c, "seated", False)]
+
+    def place_of(self, ref: str, window: QtWidgets.QWidget) -> QtCore.QRect | None:
+        """Where the item ``ref`` stands now, in ``window``'s coordinates (None: in no bar)."""
+        home, _, key = ref.partition("/")
+        for name, bar in self.bars.items():
+            w = bar.shown.get(key if name == home else ref)
+            if w is not None and w.isVisible() and window.isAncestorOf(w):
+                return QtCore.QRect(w.mapTo(window, QtCore.QPoint(0, 0)), w.size())
+        return None
 
     def make_card(
         self, mwidget: str, window: QtWidgets.QWidget, body: type | None = None
@@ -348,8 +373,9 @@ class MWidgetBar(QtWidgets.QWidget):
         host's parts are the host's."""
         given = self.font() != QtWidgets.QApplication.font(self)
         for w in self.shown.values():
-            if w not in self.mw.parts.values():
+            if w not in self.mw.parts.values() or w in self.mw.labels():
                 w.setFont(self.font() if given else QtGui.QFont())
+                w.adjustSize()
 
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().changeEvent(event)
@@ -672,7 +698,9 @@ class SpecCard(MWidgetCard):
         return not body.by_hand and not torn and getattr(body, "corner", home) == home
 
     def _say(self) -> None:
-        self.chip.setText(self.mw.card_text(self.id))
+        text = self.mw.card_text(self.id)
+        self.about = text if self.seated else ""
+        self.chip.setText(self.mw.specs[self.id].title if self.seated else text)
         self.chip.adjustSize()
         super()._say()
 

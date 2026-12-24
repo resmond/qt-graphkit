@@ -2494,3 +2494,28 @@ action, and a part lent by the host outlives a redraw. A part may show its item'
 
 **Open, for the owner:** the order; whether a label may cover the lower edge of a panel docked at the left (it does, as
 before); which items of the main menu join the bottom bar.
+
+## D73. The bottom bar is where the controls rest; their cards open above it (provisional) — 2026-12-24
+
+**Context.** The owner tried D72's pilot the same day: the View card's refreshed look is the standard, but a line of
+labels over the graph beside a bar with buttons is one row too many. A "Talk panel" button showed a chip that opened
+the panel; Quick notes had a card at the top right and a note at the bottom left; the count of nodes stood in a bubble
+of its own. The owner asked to fold them into the bar, and agreed to fold View in too.
+
+**Decision.**
+1. **A card's label may be an item of a bar** (`MWidgets.seat`): it looks like a button there, a click opens the card
+   above it, a second click rests it. The person moves, renames or hides it as any item of that bar. D72's rule still
+   places what opens; its line of labels stays for hosts without a bar.
+2. **The talk panel has one item**, its label ("Speaking on · Listening off"), in place of a button and a chip. Its ×
+   rests it; the View menu takes it out of the bar.
+3. **The messages of the graph's view stand at the far left of the status bar** (`GraphWidget.seat_status`): the count
+   of nodes shown at rest, another message for ten seconds, or for as long as something is going on. The bar's own
+   messages take the same place. They leave with the graph when something else has the stage.
+4. **Quick notes is one thing**: its button opens the note, ready for typing; its options are behind the note's ⋯ with
+   the tags and the context. A second click closes a note with nothing in it, never one with words in it.
+5. **One look for the cards**: the text size (`unfolding.CARD_PT`), title row (level, ⋯, Pin, − + ×), band and frame
+   are the same on the View card, the talk panel and, where they apply, the note. The talk panel's text therefore no
+   longer follows the panels' text size; its grip zooms it, as every card.
+6. **Where the window is narrow a label shortens** ("Talk ●○") and no button is dropped (the app's `BarFit`).
+
+**Given up:** the Quick notes card at the top right, and picking one of its options as what a note is about.
