@@ -359,6 +359,11 @@ def test_a_folder_of_many_files_unfolds_quickly(qtbot, tmp_path, make):
         d.panel.show_view(v.build(d.ex, 2e9))
         QtWidgets.QApplication.processEvents()
         slowest = max(slowest, time.perf_counter() - began)
+    drawn = lambda: [w.row.key for c in d.panel.cards.values() for w in c.rows.values()]  # noqa: E731
+    wanted = {r.key for c in d.panel.view.cards for r in (c.head, *c.rows)}
+    qtbot.waitUntil(lambda: set(drawn()) == wanted)
+    in_order = sorted(d.panel.line_rows()[:-1], key=lambda w: w.y() + w.parent().y())
+    assert in_order == d.panel.line_rows()[:-1]
     assert d.row("tree", "", "d07/f00007.txt") is not None
     print(f"slowest redraw: {slowest * 1000:.0f} ms")
     assert slowest < 0.5  # the report has the measured time; a busy computer is no failure

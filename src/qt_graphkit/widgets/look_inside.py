@@ -87,7 +87,7 @@ class LookInside(QtWidgets.QFrame):
         most = window.size() * SHARE
         bar = self.page.verticalScrollBar().sizeHint().width()
         self.page.setFixedSize(
-            max(min(size.width() + bar, most.width()), D.space(3)),
+            max(min(size.width() + bar, most.width()), self.title.sizeHint().width()),
             max(min(size.height() + bar, most.height()), D.space(3)),
         )
         self.layout().activate()

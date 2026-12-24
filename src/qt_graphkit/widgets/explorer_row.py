@@ -60,6 +60,9 @@ def words(text: str) -> str:
     return text.replace("&", "&&")
 
 
+_WRAP = Qt.TextFlag.TextWordWrap
+
+
 class LineRow(QtWidgets.QWidget):
     acted = Signal(object)  # Act
     pointed = Signal(object)  # this row: the mouse came to it
@@ -94,8 +97,17 @@ class LineRow(QtWidgets.QWidget):
         self.update()
 
     def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
-        f = self.look.font(self.font(), Text(""))
-        return QtCore.QSize(D.space(3), QtGui.QFontMetrics(f).height() + D.space(1))
+        high = QtGui.QFontMetrics(self.look.font(self.font(), Text(""))).height()
+        if self.row.wrap and self.row.left:
+            text = self.row.left[0]
+            m = QtGui.QFontMetrics(self.look.font(self.font(), text))
+            place = QtCore.QRect(0, 0, max(self.width() - self._start(), D.space(3)), 1 << 16)
+            high = max(high, m.boundingRect(place, int(_WRAP), text.text).height())
+        return QtCore.QSize(D.space(3), high + D.space(1))
+
+    def _start(self) -> int:
+        """Where the row's own content begins."""
+        return D.space(0) + self.row.depth * self._step()
 
     # ---- its buttons: there while it is pointed at or has the focus
     @property
@@ -174,7 +186,14 @@ class LineRow(QtWidgets.QWidget):
             p.drawRoundedRect(QtCore.QRectF(self.rect()), r, r)
         p.setBrush(Qt.BrushStyle.NoBrush)
         gap, high = D.space(0), self.height()
-        x = gap + row.depth * self._step()
+        x = self._start()
+        if row.wrap and row.left:
+            text = row.left[0]
+            p.setFont(look.font(self.font(), text))
+            p.setPen(look.colour(text.role))
+            half = D.space(0)
+            p.drawText(self.rect().adjusted(x, half, 0, -half), int(_WRAP), text.text)
+            return
         p.setPen(look.colour("border-strong"))
         for k in range(row.guides):
             at = gap + (k + 1) * self._step() + D.space(1)
@@ -190,11 +209,12 @@ class LineRow(QtWidgets.QWidget):
             side = QtGui.QFontMetrics(look.font(self.font(), Text(""))).height()
             draw_icon(p, row.icon, QtCore.QRectF(x, (high - side) / 2, side, side), look)
             x += side + gap + D.BORDER["thick"]
-        right = self._right(p)
+        right = self._right(p, x)
         self._left(p, x, right)
 
-    def _right(self, p: QtGui.QPainter) -> int:
-        """Draws what stands at the right; where the room for the rest ends."""
+    def _right(self, p: QtGui.QPainter, start: int) -> int:
+        """Draws what stands at the right; where the room for the rest ends. The first text at
+        the left, a file's name, goes before a time."""
         some = list(self.row.right)
         x = self.width() - D.space(0)
         if self.buttons:
@@ -204,9 +224,14 @@ class LineRow(QtWidgets.QWidget):
                 self._text(p, letter, x - wide, wide)
             return self._buttons_at - D.space(0)
         room = max(self.width() // 2, 0)
-        for text in reversed(some):
+        name = self._wide(self.row.left[0]) if self.row.left else 0
+        for i, text in reversed(list(enumerate(some))):
             wide = self._wide(text)
-            if not text.fixed:
+            if text.whole:
+                before = sum(self._wide(t) + D.space(1) for t in some[:i] if not t.whole)
+                if x - wide - D.space(1) - before < start + name:
+                    continue
+            elif not text.fixed:
                 wide = min(wide, room)
             x -= wide
             self._text(p, text, x, wide)
@@ -235,7 +260,9 @@ class LineRow(QtWidgets.QWidget):
             if start < wide:
                 rect = QtCore.QRect(x + start, 0, min(end, wide) - start, self.height())
                 rect = rect.adjusted(0, D.space(0), 0, -D.space(0))
-                p.fillRect(rect, self.look.colour("related"))
+                found = self.look.colour("mark")
+                found.setAlphaF(0.4)
+                p.fillRect(rect, found)
         p.setPen(colour)
         place = QtCore.QRect(x, 0, wide + 1, self.height())
         p.drawText(place, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), said)
@@ -265,6 +292,8 @@ class LineRow(QtWidgets.QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
+        if self.row.wrap and self.height() != self.sizeHint().height():
+            self.setFixedHeight(self.sizeHint().height())
         if self.buttons:
             self._place_buttons()
 
@@ -378,7 +407,19 @@ class _Held(QtWidgets.QFrame):
         if b.styleSheet() != sheet:
             b.setStyleSheet(sheet)
 
-    def _dress_all(self, layout: QtWidgets.QHBoxLayout, acts: Sequence[Act], stretch: bool) -> None:
+    def _two_lines(self, column: QtWidgets.QVBoxLayout, push: bool) -> None:
+        """Room for the buttons: one line, and one over it for the main one where it is narrow.
+        ``push``: they stand at the right."""
+        self.buttons: list[QtWidgets.QPushButton] = []
+        self._over, self._line = QtWidgets.QHBoxLayout(), QtWidgets.QHBoxLayout()
+        for line in (self._over, self._line):
+            line.setSpacing(D.space(0))
+            if push:
+                line.addStretch(1)
+            column.addLayout(line)
+        self._first, self._narrow = int(push), False
+
+    def _dress_all(self, acts: Sequence[Act]) -> None:
         """The buttons of ``acts``; the ones that are there already stay, with their focus."""
         while len(self.buttons) > len(acts):
             b = self.buttons.pop()
@@ -389,27 +430,52 @@ class _Held(QtWidgets.QFrame):
                 self._dress(self.buttons[i], act)
             else:
                 self.buttons.append(self._button(act))
-                layout.addWidget(self.buttons[i])
-            layout.setStretchFactor(self.buttons[i], int(stretch and act.main))
+                self._line.insertWidget(self._first + i, self.buttons[i])
+        self._narrow = False
+        self._arrange(True)
+
+    def _arrange(self, again: bool = False) -> None:
+        gaps = D.space(0) * (len(self.buttons) - 1) + 2 * self._side()
+        need = sum(b.sizeHint().width() for b in self.buttons) + gaps
+        main = [b for b, act in zip(self.buttons, self.row.acts, strict=False) if act.main]
+        narrow = bool(main) and len(self.buttons) > 1 and need > self.width()
+        if narrow == self._narrow and not again:
+            return
+        self._narrow = narrow
+        for i, b in enumerate(self.buttons):
+            over = narrow and b in main
+            line = self._over if over else self._line
+            (self._line if over else self._over).removeWidget(b)
+            if line.indexOf(b) < 0:
+                line.insertWidget(min(self._first + i, line.count()), b)
+            stretch = b in main or (narrow and not self._first)
+            line.setStretchFactor(b, int(stretch and not self._first))
+
+    def _side(self) -> int:
+        return self.layout().contentsMargins().left()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if hasattr(self, "_line"):
+            self._arrange()
 
 
 class ButtonsRow(_Held):
     def make(self) -> None:
-        self.buttons: list[QtWidgets.QPushButton] = []
-        self.line = QtWidgets.QHBoxLayout(self)
-        self.line.setContentsMargins(0, 0, 0, D.space(0))
-        self.line.setSpacing(D.space(0))
+        column = QtWidgets.QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, D.space(0))
+        column.setSpacing(D.space(0))
+        self._two_lines(column, False)
 
     def show_row(self, row: Row, look: Look) -> None:
         self.row, self.look = row, look
-        self._dress_all(self.line, row.acts, True)
+        self._dress_all(row.acts)
 
 
 class StripRow(_Held):
     """A question or a refusal, in the card: never a dialog."""
 
     def make(self) -> None:
-        self.buttons: list[QtWidgets.QPushButton] = []
         self.setObjectName("explorer-strip")
         column = QtWidgets.QVBoxLayout(self)
         side = D.space(1)
@@ -418,9 +484,7 @@ class StripRow(_Held):
         self.labels: list[QtWidgets.QLabel] = []
         self.lines = QtWidgets.QVBoxLayout()
         column.addLayout(self.lines)
-        self.line = QtWidgets.QHBoxLayout()
-        self.line.addStretch(1)
-        column.addLayout(self.line)
+        self._two_lines(column, True)
 
     def show_row(self, row: Row, look: Look) -> None:
         self.row, self.look = row, look
@@ -446,7 +510,7 @@ class StripRow(_Held):
                 f"color: {look.colour(text.role).name()}; font-size: {look.px(text.small)}px;"
                 f" font-weight: {'bold' if text.bold else 'normal'};"
             )
-        self._dress_all(self.line, row.acts, False)
+        self._dress_all(row.acts)
 
 
 class _Message(QtWidgets.QPlainTextEdit):

@@ -18,6 +18,7 @@ from graphkit_core.mwidget import design as D
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.explorer_row import ENTER, KINDS, LineRow, Look, swatch_icon, words
 
+AT_ONCE = 50  # new rows made in one go: the rest a moment later, so that nothing stands still
 TYPING = (QtWidgets.QLineEdit, QtWidgets.QTextEdit, QtWidgets.QPlainTextEdit)
 
 
@@ -48,17 +49,24 @@ class Card(QtWidgets.QFrame):
         if card == self.card and all(w.look == self.panel.look for w in self.rows.values()):
             return
         self.card = card
-        some = (card.head, *card.rows)
-        keys = {r.key for r in some}
+        keys = {r.key for r in (card.head, *card.rows)}
         for key in [k for k in self.rows if k not in keys]:
             self._drop(key)
-        for i, row in enumerate(some):
+        self._fill()
+
+    def _fill(self) -> None:
+        made = 0
+        for i, row in enumerate((self.card.head, *self.card.rows)):
             w = self.rows.get(row.key)
             kind = KINDS.get(row.kind, LineRow)
             if w is not None and type(w) is not kind:
                 self._drop(row.key)
                 w = None
             if w is None:
+                if made == AT_ONCE:
+                    QtCore.QTimer.singleShot(0, self, self._fill)
+                    break
+                made += 1
                 w = self.rows[row.key] = self.panel.make_row(row)
                 self.lines.insertWidget(i, w)
                 w.show()
@@ -67,7 +75,7 @@ class Card(QtWidgets.QFrame):
                     w.show_row(row, self.panel.look)
                 if self.lines.indexOf(w) != i:
                     self.lines.insertWidget(i, w)
-        self.head = self.rows[card.head.key]
+        self.head = self.rows[self.card.head.key]
         self.update()
 
     def _drop(self, key: str) -> None:
