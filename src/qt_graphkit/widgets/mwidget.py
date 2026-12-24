@@ -59,6 +59,7 @@ from qt_graphkit.widgets.overlays import MARGIN, label_sheet, window_room
 
 Part = QtWidgets.QWidget  # what a part item stands for
 Allowed = Callable[[], tuple[bool, str]]
+GROUP = "bar-group"  # the box around a bar's items of one group
 
 
 def _no_authority() -> tuple[bool, str]:
@@ -84,6 +85,7 @@ class MWidgets(QtCore.QObject):
         self.allowed = allowed or _no_authority
         self.actions: dict[str, QtGui.QAction] = {}
         self.parts: dict[str, Part] = {}
+        self.choosers: dict[str, tuple[Callable[[], str], Callable[[str], None]]] = {}
         self.bars: dict[str, MWidgetBar] = {}
         self.menus: dict[str, MWidgetMenuBar] = {}
         self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
@@ -109,6 +111,21 @@ class MWidgets(QtCore.QObject):
             self.parts[ref] = part
             self._tips[ref] = part.toolTip()
         self._rebuild()
+
+    def offer_choice(self, ref: str, now: Callable[[], str], put: Callable[[str], None]) -> None:
+        """Offer what a choice stands for: ``now()`` is the choice that holds, by its name, and
+        ``put(name)`` makes another one hold. The value is the host's, not kept here; tell it with
+        ``refresh`` when it changed elsewhere."""
+        home, _, key = ref.partition("/")
+        if home not in self.specs or self.specs[home].item(key).kind != "choice":
+            raise KeyError(f"no choice {ref!r}")
+        self.choosers[ref] = (now, put)
+
+    def refresh(self, mwidget: str) -> None:
+        """Draw a card's rows again once the event at hand is over: the host's values changed."""
+        body = self.bodies.get(mwidget)
+        if body is not None:
+            QtCore.QTimer.singleShot(0, body, body.rebuild)
 
     def tip_of(self, ref: str) -> str:
         """A part's own tool tip, as the host gave it (a renamed part shows its new name)."""
@@ -251,6 +268,9 @@ class MWidgets(QtCore.QObject):
         action = self.actions.get(f"{mwidget}/{key}")
         if item.kind == "toggle" and action is not None:
             return action.isChecked()
+        chooser = self.choosers.get(f"{mwidget}/{key}")
+        if chooser is not None:
+            return item.choices.index(chooser[0]())
         return self.store.value(mwidget, key, item.default)
 
     def set_value(self, mwidget: str, key: str, value) -> None:
@@ -260,6 +280,9 @@ class MWidgets(QtCore.QObject):
         if self.specs[mwidget].item(key).kind == "toggle" and action is not None:
             if action.isChecked() != bool(value):
                 action.trigger()
+        elif f"{mwidget}/{key}" in self.choosers:
+            choices = self.specs[mwidget].item(key).choices
+            self.choosers[f"{mwidget}/{key}"][1](choices[int(value)])
         else:
             self.store.set_value(mwidget, key, value)
             self.store.save()
@@ -340,8 +363,16 @@ class MWidgetBar(QtWidgets.QWidget):
         self.rebuild()
 
     def rebuild(self) -> None:
+        old, boxes = [], []
         while self.row.count():
             w = self.row.takeAt(0).widget()
+            if w is not None and w.objectName() == GROUP:
+                boxes.append(w)
+                while w.layout().count():
+                    old.append(w.layout().takeAt(0).widget())
+            else:
+                old.append(w)
+        for w in old:
             if w is None:
                 continue
             if w in self.mw.parts.values():
@@ -350,17 +381,37 @@ class MWidgetBar(QtWidgets.QWidget):
             else:
                 w.hide()  # gone now, not when the deferred delete comes
                 w.deleteLater()
+        for box in boxes:  # empty by now: the host's parts have left it
+            box.hide()
+            box.deleteLater()
         self.shown = {}
+        group, into = "", self.row
         for p in self.mw.arranged()[self.id]:
             if p.hidden:
                 continue
             w = self._make(p)
             if w is not None:
-                self.row.addWidget(w)
+                if p.item.group != group:
+                    group = p.item.group
+                    into = self._box() if group else self.row
+                into.addWidget(w)
                 w.show()
                 self.shown[p.ref] = w
         self._give_font()
         self.rebuilt.emit()
+
+    def _box(self) -> QtWidgets.QBoxLayout:
+        """A box for neighbours of one group; how it looks is the host's (``box_sheet``)."""
+        box = QtWidgets.QFrame()
+        box.setObjectName(GROUP)
+        policy = QtWidgets.QSizePolicy.Policy
+        box.setSizePolicy(policy.Maximum, policy.Preferred)  # no gaps between what belongs together
+        inner = QtWidgets.QBoxLayout(self.row.direction(), box)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(self.row.spacing())
+        self.row.addWidget(box)
+        box.show()
+        return inner
 
     def _give_font(self) -> None:
         """The bar's own buttons in the font its host gives it (``setFont``, or a style sheet such

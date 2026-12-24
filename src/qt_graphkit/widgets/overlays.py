@@ -133,6 +133,14 @@ def label_sheet(name: str) -> str:
     )
 
 
+def box_sheet(name: str, colours: dict[str, str]) -> str:
+    """The rounded box around things that belong together in a bar (``name``: the frame's)."""
+    return (
+        f"*#{name} {{ border: {D.BORDER['thin']}px solid {D.rgba(colours['faded'], 160)};"
+        f" border-radius: {D.radius('large')}px; padding: {D.space(0)}px; }}"
+    )
+
+
 def seat_sheet(name: str) -> str:
     """The look of a card's label in a bar (``card.sit``): a flat button, marked while open."""
     grey = D.colour("dark", "faded")

@@ -2543,3 +2543,22 @@ place; "Speaking on · Listening off" should be switches, and Quick note was sti
 **Changes D73:** 2 (one label for the talk panel), 3 (the count at the far left) and 6 ("Talk ●○").
 
 **Open, for the owner:** which items of the main menu join the bar.
+
+## D75. Layout is a card beside View, in one box with the desk's zoom (provisional) — 2026-12-24
+
+**Context.** The owner wanted the Layout menu folded into the bottom bar. None of its ten entries was in the View card;
+four (the desk's zoom) were in the bar already.
+
+**Options.** (a) Everything in the View card, in bands. (b) A card of its own beside View. The owner chose (b): View is
+how the graph is shown, Layout is how the panels stand, and the View card keeps its size.
+
+**Decision.**
+1. **One box holds View, Layout and the desk's zoom, in that order**: the zoom acts on the panels, as Layout does. An
+   item of a bar may name a `group`; neighbours of one group share a box (`overlays.box_sheet`, as the switches').
+2. **The Layout card** has Standard layout and Make room (Panels), Density, Motion, Scheme and Tone (Look). The zoom is
+   not repeated there; its keys are as before. The Layout menu is gone.
+3. **A choice may be the host's** (`MWidgets.offer_choice`): the card shows and changes the desk's own value and keeps
+   none, so it is right whoever changed it (`refresh`). `look: named` draws a choice on one line, its label before it.
+4. **Names:** what acts on the graph says so: "Fit graph" and "Arrange graph" (the card and the View menu). "Fit all"
+   is the panels'.
+5. **Console leaves the bar for now** (hidden there, for the person to bring back): its button is over the graph.

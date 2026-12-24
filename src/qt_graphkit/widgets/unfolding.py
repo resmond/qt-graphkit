@@ -509,6 +509,11 @@ class UnfoldingBody(MWidgetCardBody):
         if item.kind == "action":
             return self._action(item)
         value = self.mw.value(self.id, key)
+        if item.kind == "choice" and item.look == NAMED:
+            pick = segments(item, value, lambda v, k=key: self.mw.set_value(self.id, k, v))
+            pick.setEnabled(ok)
+            pick.setToolTip(item.tip)
+            return self._named(item, pick)
         if self.cursor_rows and item.kind == "choice" and key != cur:
             row = Row(U.compact(item, value), lambda k=key: self.put_cursor(k))
             row.setEnabled(ok)
@@ -556,14 +561,27 @@ class UnfoldingBody(MWidgetCardBody):
         box.setEnabled(action.isEnabled() and box.isEnabled())
 
     def _named(self, item: Item, part: QtWidgets.QWidget) -> QtWidgets.QWidget:
-        """The host's part with the item's label before it."""
+        """The host's part, or a choice's buttons, with the item's label before it. The labels of
+        choices are as wide as the widest of them, so their buttons stand in a column."""
         box = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
         name = QtWidgets.QLabel(item.label)
         name.setToolTip(item.tip)
         row.addWidget(name)
-        row.addWidget(part, 1)
+        if item.kind == "choice":
+            name.setObjectName("rowtitle")
+            name.ensurePolished()
+            bold = QtGui.QFont(self.font())
+            bold.setPointSizeF(CARD_PT * self.zoom * self.type_k)
+            bold.setBold(True)
+            named = [i.label for i in self.items() if i.kind == "choice" and i.look == NAMED]
+            wide = max(QtGui.QFontMetrics(bold).horizontalAdvance(n) for n in named)
+            name.setFixedWidth(wide + round(D.space(2) * self.zoom))
+            row.addWidget(part)
+            row.addStretch(1)
+        else:
+            row.addWidget(part, 1)
         part.show()
         return box
 

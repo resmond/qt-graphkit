@@ -200,3 +200,27 @@ def test_a_hosts_toggle_and_part_work_in_an_unfolding_card(qtbot, tmp_path):
     assert part.isVisible() and part.parentWidget().isAncestorOf(part)
     names = [x.text() for x in field(b, "show").findChildren(QtWidgets.QLabel)]
     assert names == ["Show:"]
+
+
+def test_a_hosts_choice_is_shown_changed_and_not_kept(qtbot, tmp_path):
+    item = Item("scheme", "Scheme", "choice", choices=("dark", "light"), look="named")
+    spec = Spec("card", "Card", "card", "bottom-left", (item,))
+    w = QtWidgets.QMainWindow()
+    qtbot.addWidget(w)
+    store = Store(tmp_path / "own.json")
+    mw = MWidgets({"card": spec}, store, Defaults(tmp_path / "rules.json"))
+    host = {"scheme": "light"}
+    mw.offer_choice("card/scheme", lambda: host["scheme"], lambda v: host.update(scheme=v))
+    mw.make_card("card", w, UnfoldingBody)
+    b = mw.bodies["card"]
+
+    def chosen():
+        return [x.text() for x in b.findChildren(QtWidgets.QPushButton, "seg") if x.isChecked()]
+
+    assert chosen() == ["light"]
+    next(x for x in b.findChildren(QtWidgets.QPushButton, "seg") if x.text() == "dark").click()
+    assert host == {"scheme": "dark"} and store.value("card", "scheme", None) is None
+    qtbot.waitUntil(lambda: chosen() == ["dark"])
+    host["scheme"] = "light"  # elsewhere
+    mw.refresh("card")
+    qtbot.waitUntil(lambda: chosen() == ["light"])

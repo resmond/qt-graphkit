@@ -1309,6 +1309,9 @@ class ZoomControls(QtWidgets.QWidget):
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, fn=fn: fn())
             h.addWidget(b)
+        self.setProperty("bar-font", True)  # in a bar: its text, not a size of its own
+        policy = QtWidgets.QSizePolicy.Policy
+        self.setSizePolicy(policy.Fixed, policy.Preferred)  # no wider than its buttons
         dv.changed.connect(self._show)
         self._show()
 

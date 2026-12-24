@@ -15,7 +15,7 @@ from graphkit_core.talk.controls import LISTENING, OFF, ON, ROWS, SELECTING, SPE
 
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
 from qt_graphkit.widgets.card import MWidgetCard
-from qt_graphkit.widgets.overlays import label_sheet
+from qt_graphkit.widgets.overlays import box_sheet, label_sheet
 from qt_graphkit.widgets.talk import COLOURS, TalkPanel
 
 NAME = "talk"  # the panel's target, and the first part of those in it
@@ -54,8 +54,7 @@ def switches_sheet(colours: dict[str, str]) -> str:
     word, edge = "QToolButton#talk-switch", D.rgba(colours["faded"], 160)
     opener, small = "QLabel#talk-opener", D.radius("small")
     return (
-        f"*#talk-switches {{ border: {thin}px solid {edge}; border-radius: {D.radius('large')}px;"
-        f" padding: {s0}px; }}"
+        f"{box_sheet('talk-switches', colours)}"
         f" {opener} {{ border: {thin}px solid {edge}; border-radius: {small}px;"
         f" padding: 0 {s1}px; color: {colours['title']}; }}"
         f' {opener}:hover, {opener}[open="true"] {{ background: {D.rgba(colours["faded"], 90)}; }}'

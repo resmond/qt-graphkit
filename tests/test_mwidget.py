@@ -3,8 +3,9 @@
 import pytest
 from graphkit_core.mwidget import Defaults, Item, Spec, Store
 
-from qt_graphkit._qt import QtGui
+from qt_graphkit._qt import QtGui, QtWidgets
 from qt_graphkit.widgets import MWidgets
+from qt_graphkit.widgets.mwidget import GROUP
 
 
 def specs():
@@ -314,3 +315,28 @@ def test_a_card_at_the_left_opens_from_its_left_edge(qtbot, tmp_path):
     card = m.make_card("c", win)
     m.bodies["c"].pin.setChecked(True)
     assert m.bodies["c"].x() == card.chip.x()
+
+
+def test_neighbours_of_one_group_share_a_box_also_after_a_change(qtbot, tmp_path):
+    items = tuple(
+        Item(k, k.title(), "part" if k == "c" else "action", group=g)
+        for k, g in (("a", ""), ("b", "g"), ("c", "g"), ("d", ""))
+    )
+    spec = Spec("bar", "Bar", "bar", "bottom", items)
+    mw = MWidgets({"bar": spec}, Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    part = QtWidgets.QLabel("mine")
+    mw.offer("bar/c", part)
+    bar = mw.bar("bar")
+    qtbot.addWidget(bar)
+    bar.show()
+
+    def boxed():
+        return [k for k, w in bar.shown.items() if w.parentWidget().objectName() == GROUP]
+
+    assert boxed() == ["b", "c"] and part.isVisible()
+    assert bar.shown["b"].parentWidget() is bar.shown["c"].parentWidget()
+    mw.rename("bar", "b", "Bee")  # drawn again: the host's part is kept
+    assert boxed() == ["b", "c"] and part.isVisible() and bar.shown["c"] is part
+    mw.move("bar", "d", -1)  # between them: a box each
+    assert boxed() == ["b", "c"]
+    assert bar.shown["b"].parentWidget() is not bar.shown["c"].parentWidget()
