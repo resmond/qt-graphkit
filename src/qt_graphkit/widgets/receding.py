@@ -80,6 +80,7 @@ class Switches(QtWidgets.QFrame):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         self.words: dict[str, QtWidgets.QToolButton] = {}
+        self.keys: dict[str, str] = {}  # the host's key for a word, said in its tip
         for name in ROWS:
             b = self.words[name] = QtWidgets.QToolButton()
             b.setObjectName("talk-switch")
@@ -106,7 +107,8 @@ class Switches(QtWidgets.QFrame):
             state = f"{title} is {row.choice}"
             if on and not row.ready:
                 state += f", but not ready: {row.why}"
-            b.setToolTip(f"{state}\nClick to turn it {'off' if on else 'on'}")
+            key = f" ({self.keys[row.name]})" if row.name in self.keys else ""
+            b.setToolTip(f"{state}\nClick to turn it {'off' if on else 'on'}{key}")
             look = "" if not on else "on" if row.ready else "waiting"
             if b.property("look") != look:
                 b.setProperty("look", look)

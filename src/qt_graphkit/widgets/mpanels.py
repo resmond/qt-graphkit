@@ -255,7 +255,7 @@ class Panel(QtWidgets.QFrame):
         self.dock_b = _tool("⇱", "", self._dock)
         self.hide_b = _tool(
             "×",
-            "Hide it (the View menu brings it back)",
+            "Hide it (the list of panels brings it back)",
             lambda: dv.op({"op": "hide", "surface": id}),
         )
         for b in (self.more_b, self.size_b, self.dock_b, self.hide_b):

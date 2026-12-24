@@ -2562,3 +2562,20 @@ how the graph is shown, Layout is how the panels stand, and the View card keeps 
 4. **Names:** what acts on the graph says so: "Fit graph" and "Arrange graph" (the card and the View menu). "Fit all"
    is the panels'.
 5. **Console leaves the bar for now** (hidden there, for the person to bring back): its button is over the graph.
+
+## D76. The View menu goes: its cards have its entries, Windows keeps the rest (provisional) — 2026-12-24
+
+**Context.** 12 of the View menu's 22 entries were in the bottom bar, its cards or the buttons over the graph already.
+
+**Decision.**
+1. **The View card has two bands**: Graph (rule set, text inside, follow, fit, arrange, hide all text) and Selected nodes
+   (Expand, Hide, Show text).
+2. **The Layout card has Show panels**: a drop-down with every panel, ticked while it shows.
+3. **The menu is now Windows**: authoring, Backstage, the presenter's window, Preview, Arrangement - what opens now and
+   then.
+4. **A command needs no menu for its key** (the app's `_command`): every key works as before.
+5. **"Talk panel" as an entry is gone**: its label is an item of the bar, left out or brought back there as any item.
+   Whether it shows is no longer kept apart from that.
+
+**Ruled out:** a Listen button in the talk panel. It turns Listening on or off, as the word in the bar does; the word's
+tip says the key.
