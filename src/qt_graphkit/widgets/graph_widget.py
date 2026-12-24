@@ -29,7 +29,14 @@ from typing import Any
 from graphkit_core.lens import combine
 from graphkit_core.model import Graph, Subgraph, TypeRegistry, packed_placer
 from graphkit_core.node_text import MAX_LINES, NodeText, NoText, TextProvider, TextState
-from graphkit_core.perspective import VIEWPOINTS, Camera, Looks, Perspective
+from graphkit_core.perspective import (
+    VIEWPOINTS,
+    Camera,
+    Looks,
+    Perspective,
+    PerspectiveError,
+    Selection,
+)
 from graphkit_core.sources import (
     DEFAULT_LIMIT,
     Capability,
@@ -113,6 +120,8 @@ class GraphWidget(QtWidgets.QWidget):
         when docked; the user can still move the splitter. ``properties_mode``: "docked" (a side
         panel) or "floating" (a card over the graph, D27); a button on each switches."""
         super().__init__(parent)
+        # the selection the last load was for, and the nodes it brought (None: something else)
+        self.fetched: tuple[Selection, frozenset[str]] | None = None
         self.limit = limit
         self.graph = Graph()
         self.sync = ViewSync(self.graph, types, animate_ms=GLIDE_MS)
@@ -241,7 +250,7 @@ class GraphWidget(QtWidgets.QWidget):
         """Show a query's result (see Explorer.load for the keyword arguments)."""
         self._need_stage()
         sub = self._need_explorer().load(seeds, **kwargs)
-        self._after_load(sub)
+        self._after_load(sub, self._asked(kwargs))
         return sub
 
     def expand(self, node_id: str, **kwargs) -> Expansion:
@@ -260,11 +269,11 @@ class GraphWidget(QtWidgets.QWidget):
         self._need_stage()
         ex = self._need_explorer()
         replace = kwargs.get("replace", True)
-        q = ex.load_query(seeds, **kwargs)
+        q, asked = ex.load_query(seeds, **kwargs), self._asked(kwargs)
         return self._submit(
             "loading",
             lambda: ex.source.query(q),
-            lambda sub: self._after_load(ex.apply_load(sub, replace)),
+            lambda sub: self._after_load(ex.apply_load(sub, replace), asked),
         )
 
     def expand_async(self, node_id: str, **kwargs) -> bool:
@@ -365,7 +374,15 @@ class GraphWidget(QtWidgets.QWidget):
         self.status.setText(f"{node.label}: {', '.join(edit.properties)} written")
         self.edited.emit(node)
 
-    def _after_load(self, sub: Subgraph) -> None:
+    @staticmethod
+    def _asked(kwargs: Mapping[str, Any]) -> Selection | None:
+        """The selection a load stands for: a named query's, replacing what was shown."""
+        if kwargs.get("named") is None or not kwargs.get("replace", True):
+            return None
+        return Selection(kwargs["named"], dict(kwargs.get("params") or {}))
+
+    def _after_load(self, sub: Subgraph, asked: Selection | None = None) -> None:
+        self.fetched = (asked, frozenset(self.graph.nodes)) if asked is not None else None
         self.status.setText(describe_load(sub, len(self.graph)))
         self.loaded.emit(sub)
 
@@ -448,9 +465,9 @@ class GraphWidget(QtWidgets.QWidget):
     def set_perspective(
         self, perspective: Perspective | None, fetch: bool = True, **params
     ) -> Looks:
-        """Show what ``perspective`` selects (its named query or its lenses' members, if it
-        has a selection; synchronous; not with ``fetch=False``) and draw it; None goes back to
-        the types' styles. ``params`` fill its placeholders."""
+        """Show what ``perspective`` selects (its named query, its lenses' members or the nodes
+        it keeps, if it has a selection; synchronous; not with ``fetch=False``) and draw it;
+        None goes back to the types' styles. ``params`` fill its placeholders."""
         self._need_stage()
         bound = perspective.bind(**params) if perspective is not None else None
         self.status.dismiss()  # the view changes
@@ -459,7 +476,25 @@ class GraphWidget(QtWidgets.QWidget):
             self.load((), named=sel.query, params=dict(sel.args))
         elif fetch and sel is not None and sel.lenses:
             self.load(self.lens_selection(sel.lenses, sel.combine), depth=0)
+            self.fetched = (sel, frozenset(self.graph.nodes))
+        elif fetch and sel is not None and sel.nodes:
+            self._load_kept(bound.name, sel)
         return self.sync.set_perspective(bound)
+
+    def _load_kept(self, name: str, sel: Selection) -> None:
+        """Show the nodes a perspective keeps (D77). Some may be gone from the source: said;
+        none there: an error, and what is shown stays."""
+        nodes = self.explorer.known(sel.nodes) if self.explorer is not None else []
+        if not nodes:
+            kept = f" (they were kept from {sel.source})" if sel.source else ""
+            raise PerspectiveError(f"{name}: none of its {len(sel.nodes)} nodes are here{kept}")
+        self.load(nodes, depth=0, limit=len(nodes))
+        if gone := len(sel.nodes) - len(nodes):
+            self.status.setText(f"{name}: {gone} of its {len(sel.nodes)} nodes are not here now")
+
+    def shows_fetched(self, selection: Selection | None, shown: Iterable[str]) -> bool:
+        """Whether ``shown`` is just what ``selection`` (a query or lenses) brought."""
+        return self.fetched == (selection, frozenset(shown))
 
     def lens_selection(self, names: Iterable[str], how: str = "all") -> list[str]:
         """The members of saved lenses, combined (D26), as the host finds them; none without

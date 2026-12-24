@@ -2,7 +2,7 @@
 
 import pytest
 from graphkit_core.model import Edge, EdgeType, Graph, Node, NodeType, TypeRegistry
-from graphkit_core.perspective import parse
+from graphkit_core.perspective import PerspectiveError, parse
 
 from qt_graphkit._qt import QtCore
 from qt_graphkit.api import Graphkit, InMemorySource
@@ -250,6 +250,75 @@ def test_trail_back_and_save(graph, qtbot, tmp_path):
     assert gk.perspective.tags == ("test",) and gk.camera.viewpoint == "face-zy"
     gk.back(4)  # past both uses, the turn and the first use: after the select
     assert gk.perspective is None and len(gk.trail) == 2
+
+
+def kept_view(qtbot, graph, tmp_path):
+    from graphkit_core.perspective import PerspectiveStore
+
+    gk = Graphkit(source=InMemorySource(graph, name="demo"), types=TYPES)
+    qtbot.addWidget(gk.widget)
+    gk.widget.sync.animate_ms = 0
+    gk.perspectives = PerspectiveStore(tmp_path)
+    return gk
+
+
+def test_a_view_is_kept_with_its_nodes_and_no_perspective_in_use(graph, qtbot, tmp_path):
+    gk = kept_view(qtbot, graph, tmp_path)
+    with pytest.raises(RuntimeError, match="nothing is shown"):
+        gk.save("Mine", nodes=True)
+    gk.show("pad", "exec")
+    gk.widget.sync.scene_node("pad").set_pos(900, 700)  # moved by hand
+    gk.save("Mine", tags=["test"], nodes=True, source="demo")
+    assert gk.perspective.name == "Mine" and gk.widget.sync.plain
+    assert gk.widget.sync.scene_node("pad").pos() == [900, 700]  # saving moves nothing
+    gk.use(None)
+    gk.show("extrude")
+    gk.use("mine")
+    assert set(gk.graph.nodes) == {"pad", "exec"} and gk.perspective.tags == ("test",)
+
+
+def test_a_kept_view_keeps_the_look_and_says_which_nodes_are_gone(graph, qtbot, tmp_path):
+    gk = kept_view(qtbot, graph, tmp_path)
+    gk.show("pad", "exec")
+    gk.use(ARRANGED)
+    gk.viewpoint("face-zy")
+    gk.save("Planes", nodes=True, source="demo")
+    gk.use(None)
+    less = Graph()
+    less.add_node(graph.node("pad"))
+    gk.open(InMemorySource(less, name="less"))
+    gk.use("planes")
+    assert list(gk.graph.nodes) == ["pad"] and gk.camera.viewpoint == "face-zy"
+    assert "1 of its 2 nodes are not here now" in gk.widget.status.text()
+    other = Graph()
+    other.add_node(Node("x", "Class", "X"))
+    gk.open(InMemorySource(other, name="other"))
+    gk.show("x")
+    with pytest.raises(PerspectiveError, match="none of its 2 nodes are here .they were kept from"):
+        gk.use("planes")
+    assert list(gk.graph.nodes) == ["x"]  # what was shown stays
+
+
+def test_a_perspective_that_shows_what_its_lenses_bring_keeps_them(graph, qtbot, tmp_path):
+    gk = kept_view(qtbot, graph, tmp_path)
+    gk.lens_members(lambda names: {n: ["pad", "extrude"] for n in names})
+    gk.use({"name": "hot", "selection": {"lenses": ["hot"]}, "rules": P["rules"][:1]})
+    assert gk.keeping().selection.lenses == ("hot",)  # as brought: they may bring more later
+    gk.hide("extrude")
+    assert gk.keeping("demo").selection.nodes == ("pad",)  # changed by hand: just these
+
+
+def test_the_chosen_rule_set_is_kept_and_comes_back(graph, qtbot, tmp_path):
+    gk = kept_view(qtbot, graph, tmp_path)
+    gk.show("pad", "exec")
+    rule = {"match": {"type": "Class"}, "form": "card"}
+    sets = [{"name": "cards", "title": "Cards", "rules": [rule]}]
+    gk.use({"name": "sets", "rule_sets": sets})
+    gk.show_rule_set("cards")
+    gk.save("Cards", nodes=True)
+    gk.use(None)
+    gk.use("cards")
+    assert gk.perspective.chosen == "cards" and gk.looks.nodes["pad"].form == "card"
 
 
 def test_fetch_false_restyles_without_running_the_selection(graph, qtbot):

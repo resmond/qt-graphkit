@@ -2579,3 +2579,26 @@ how the graph is shown, Layout is how the panels stand, and the View card keeps 
 
 **Ruled out:** a Listen button in the talk panel. It turns Listening on or off, as the word in the bar does; the word's
 tip says the key.
+
+## D77. The Perspective menu goes into the View card, and Save keeps the nodes too (provisional) — 2026-12-24
+
+**Context.** Saving was at the bottom of a menu, greyed with no perspective in use, and kept only the look: a view found
+by expanding and hiding could not be opened again. The owner: keep both the look and which nodes are shown.
+
+**Decision.**
+1. **A Perspective band at the top of the View card**: a drop-down (Plain look, the saved ones, Open file...), Save and
+   Step back; behind the card's + the viewpoint and the turns. It stands above "Show:", which picks a rule set within
+   the perspective. No item of its own in the bar: a small window has no room for one.
+2. **Save works whenever something is shown** (`gk.save(..., nodes=True)`). With no perspective in use it makes one that
+   only says which nodes; that draws as the plain look (`Perspective.plain`).
+3. **A selection may be nodes**: `nodes` and the `source` they were kept from, beside a query or lenses. While what is
+   shown is just what the perspective's own query or lenses brought, that is kept instead, so new nodes come too.
+4. **Nodes gone from the source are counted and said; with none of them there, what is shown stays.** Sources answer
+   `known(ids)`, in Neo4j with one query per node type.
+5. **The rule set chosen is kept** (`chosen`), and shown again once the nodes are there.
+6. **One dialog** asks for name and tags and says what is kept; its button says Replace when the name is taken.
+7. **Forward has no button** (the line of stages goes there); every key works as before.
+
+**Not kept:** places moved by hand, opened texts, and nodes a query computed (they are in no database). The dialog says so.
+
+**Unchanged:** a model's `save_perspective` keeps the look and the perspective's own selection.

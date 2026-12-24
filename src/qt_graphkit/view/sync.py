@@ -978,7 +978,7 @@ class ViewSync:
             look = places.get(mid) or item.live.look
             item.look_changed()
             form, text = look.form, look.lines
-            if self._rolled_out and self.perspective is None and self.detail is not None:
+            if self._rolled_out and self.plain and self.detail is not None:
                 form = "card"  # room to spare: the node shows its properties
                 text = detail_lines(item.live.fact.properties, self.detail.fields)
             resized |= item.set_form(form, text)
@@ -1468,7 +1468,7 @@ class ViewSync:
             return
         items, nodes, positions = self._layered()
         if (
-            self.perspective is None
+            self.plain
             and self.detail is not None
             and self.node_graph.viewer().isVisible()  # the room is known
         ):
@@ -1496,13 +1496,19 @@ class ViewSync:
         elif self.follows:
             self._fit_now()
 
+    @property
+    def plain(self) -> bool:
+        """Nothing says how the nodes look but their types (no perspective, or one that only
+        says which nodes are shown)."""
+        return self.perspective is None or self.perspective.plain
+
     def _layered(self) -> tuple[dict, dict, dict]:
         """(items, scene nodes, positions) of the layered layout, text viewers included, or
         of the host's ``placer`` when it has one and no perspective is in use."""
         items = {mid: scene.view for mid, scene in self._scene.items()}
         nodes = {mid: scene for mid, scene in self._scene.items()}
         self._placed_boxes: tuple = ()
-        if self.placer is not None and self.perspective is None:
+        if self.placer is not None and self.plain:
             positions, boxes = self.placer(lambda mid: (items[mid].width, items[mid].height))
             positions = {m: xy for m, xy in positions.items() if m in items}
             for m in items.keys() - positions.keys():  # the placer did not know it

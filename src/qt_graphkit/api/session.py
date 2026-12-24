@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,7 @@ from graphkit_core.perspective import (
     Perspective,
     PerspectiveStore,
     RuleSet,
+    Selection,
     Trail,
     composed,
     load,
@@ -325,7 +327,8 @@ class Graphkit:
         """Show the graph under a perspective: a ``Perspective``, a TOML file's path, a saved
         perspective's name (``gk.perspectives``), or its dict form; ``params`` fill its
         placeholders. None goes back to the types' styles. ``fetch=False`` restyles what is
-        shown without running the perspective's selection. Returns the resolved looks."""
+        shown without running the perspective's selection. A perspective kept with a rule set
+        chosen shows it, once its nodes are there. Returns the resolved looks."""
         if isinstance(perspective, str | Path):
             saved = self.perspectives
             if saved is not None and isinstance(perspective, str) and perspective in saved.names():
@@ -335,9 +338,15 @@ class Graphkit:
         elif isinstance(perspective, Mapping):
             perspective = parse(perspective)
         self._back_to_facts()
+        chosen = perspective.chosen if fetch and perspective is not None else None
+        if chosen is not None:
+            perspective = perspective.choose(None)  # its composites need the nodes first
         looks = self.widget.set_perspective(perspective, fetch=fetch, **params)
         name = perspective.name if perspective is not None else None
         self._record("use", perspective=name, **params)
+        if chosen is not None:
+            self.show_rule_set(chosen)
+            return self.looks
         return looks
 
     # ---- rule sets (D65) ----------------------------------------------------------------
@@ -572,7 +581,7 @@ class Graphkit:
         if node is None:
             return None
         sync = self.widget.sync
-        rolled = sync._rolled_out and sync.perspective is None
+        rolled = sync._rolled_out and sync.plain
         look = sync.looks.nodes.get(node_id) if sync.looks is not None else None
         if look is None:
             return Why(node_id, node.label, rolled_out=rolled)
@@ -644,21 +653,58 @@ class Graphkit:
         description: str | None = None,
         tags: Iterable[str] | None = None,
         overwrite: bool = False,
+        *,
+        nodes: bool = False,
+        source: str = "",
     ) -> Path:
         """Keep the perspective in use, with the camera where the view is turned, in
-        ``gk.perspectives``; returns the file."""
+        ``gk.perspectives``; returns the file. ``nodes``: keep which nodes are shown too, from
+        ``source`` (D77); then it works with no perspective in use, under a ``name``."""
         if self.perspectives is None:
             raise RuntimeError("gk.perspectives is not set: no place to save perspectives")
-        if self.perspective is None:
+        perspective = self.keeping(source, name or "") if nodes else self.perspective
+        if perspective is None:
             raise RuntimeError("no perspective in use: nothing to save")
-        return self.perspectives.save(
-            self.perspective,
+        path = self.perspectives.save(
+            perspective,
             self.camera,
             name,
             description,
             list(tags) if tags is not None else None,
             overwrite,
         )
+        if nodes:  # the view is now that perspective: nothing in it is drawn or placed again
+            kept = self.perspectives.load(path.stem)
+            self.widget.sync.perspective = replace(
+                perspective, name=kept.name, description=kept.description, tags=kept.tags
+            )
+        return path
+
+    def findable(self) -> tuple[list[str], int]:
+        """The nodes shown that the source can show again, and how many it cannot (a query
+        computed them)."""
+        shown = list(self.facts.nodes)
+        explorer = self.widget.explorer
+        found = explorer.known(shown) if explorer is not None else []
+        return found, len(shown) - len(found)
+
+    def keeping(self, source: str = "", name: str = "") -> Perspective:
+        """The perspective in use, or one named ``name`` when there is none, that shows the
+        nodes shown now (D77). While they are just what its own query or lenses brought, it
+        keeps those: they bring the same nodes, and new ones as the source grows."""
+        p = self.perspective
+        sel = p.selection if p is not None else None
+        if sel is not None and self.widget.shows_fetched(sel, self.facts.nodes):
+            return p
+        found, _ = self.findable()
+        if not found:
+            if p is not None:
+                return p  # its look, and what it selects itself
+            raise RuntimeError("nothing is shown that can be kept")
+        kept = Selection(nodes=tuple(found), source=source)
+        if p is None:
+            return Perspective(name or "untitled", selection=kept)
+        return replace(p, selection=kept)
 
     def _record(self, op: str, by: str = "", **args) -> None:
         if self._replaying:

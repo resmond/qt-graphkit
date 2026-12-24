@@ -31,8 +31,8 @@ renderer maps them to what it can draw.
 | **Trail** | the operations of a session, in order; a trail's end state is saved as a perspective | "push module Gui back", then "pivot to calls" |
 
 ### Selection
-A named query (as in the source's mapping) with its parameters, optionally intersected with a
-lens. The focus is a few nodes: the selection itself, a picked node or a cluster.
+A named query (as in the source's mapping) with its parameters, lenses, or the nodes themselves
+as a saved view keeps them (`nodes`, and the `source` they came from; D77). The focus is a few nodes: the selection itself, a picked node or a cluster.
 
 ### Interest
 Each shown node gets a score:
@@ -264,6 +264,8 @@ and the focus is set in `[interest]`, not in `[selection]`.
 
    *Polish, 2026-12-06:* the app's **Perspective** menu: saved perspectives, Open file, Plain
    look, viewpoints, turns (Ctrl+Shift+arrows), Back a step (Alt+Left), Save perspective.
+   Since 2026-12-24 (D77) these are the View card's Perspective band, and saving there keeps
+   which nodes are shown and the rule set chosen as well.
 
    Not yet:
    - the local model is not offered the perspective tools (its tool list is kept short);
