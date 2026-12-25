@@ -627,6 +627,9 @@ class GuideDisplay(QtCore.QObject):
         self._graph = None
         self.cue_layer: CueLayer | None = None  # over the graph (D53)
         self._keep: tuple[str, ...] = ()  # what the callout's cues show: rather not covered
+        # what opens over the window for the person to work in (a note, a question): where it is
+        # now, in the window's coordinates, or None. No callout stands on it while there is room
+        self.in_use: list[Callable[[], QtCore.QRect | None]] = []
         self._places: list[Places] = []
         self._folds: list[Accordion] = []
         self.light = Light(window)
@@ -1345,6 +1348,8 @@ class GuideDisplay(QtCore.QObject):
             if e.kind == "button" and (r := self._rect(e.name)) is not None
         ]
         buttons.append(self._talk_rect())
+        in_use = [r for where in self.in_use if (r := where()) is not None and r != rect]
+        buttons += in_use
         words = self._words()
         words += [r for r in map(self._rect, self._keep) if r is not None]
         page = pages.page_rect(name) if pages is not None else None
@@ -1387,7 +1392,9 @@ class GuideDisplay(QtCore.QObject):
             box.move(at)
             return
         tries = [(beside, [*buttons, frame, *clear])] if frame is not None else []
-        if self._stand([*tries, (places, [*buttons, *clear]), (places, clear)], room, rect, marker):
+        if self._stand([*tries, (places, [*buttons, *clear])], room, rect, marker):
+            return
+        if self._stand([(places, [*in_use, *clear])], room, rect, marker):
             return
         box.move(self._least_cover(box.size(), room, spot, rect, clear, [*buttons, marker]))
 

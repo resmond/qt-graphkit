@@ -2744,3 +2744,5 @@ The first guided walk with the owner also needed two things a guide could not po
    pointed at, and only the person presses them.
 6. **A script's step may wait for something to appear** (`until = "question"`): it goes on by itself when that is there. Next stays, for
    when it never comes.
+7. **A callout stands clear of what the person works in** (`GuideDisplay.in_use`): an open note and a waiting question. It moves aside when
+   one opens beside it.

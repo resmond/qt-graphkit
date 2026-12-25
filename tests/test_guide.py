@@ -361,3 +361,12 @@ def test_rows_that_are_drawn_again_are_found_each_time(window, display):
     assert brought == [1] and display._rect("part:head") == display._rect("show")
     now.clear()
     assert display.target("part:head") is None and display._rect("part:head") is None
+
+
+def test_a_callout_makes_room_for_what_the_person_works_in(window, display):
+    display.guide.point("accept", "This one saves.")
+    note = display.callout_box.geometry()  # a note opens just there
+    display.in_use.append(lambda: note)
+    display.room_changed()
+    assert not display.callout_box.geometry().intersects(note)
+    assert window.rect().contains(display.callout_box.geometry())

@@ -158,6 +158,10 @@ class ApprovalCard(QtWidgets.QFrame):
             self.window_.setFocus()
         self.turned.emit()
 
+    def where(self) -> QtCore.QRect | None:
+        """While it is open, in the window's coordinates."""
+        return self.geometry() if self.isVisible() else None
+
     # ---- what waits ----------------------------------------------------------------------------
     def _changed(self, q: Question) -> None:
         if q.state == WAITING:
