@@ -59,6 +59,7 @@ from graphkit_core.talk import (
 from graphkit_core.talk.triggers import ANSWER, LONGEST, SEND
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import SIGNS, scheme_at, scheme_of, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 
 MARGIN = 10  # px to the window's edge
@@ -89,13 +90,7 @@ DETAIL_TIPS = {
     ALL: "Everything the agent wrote to be spoken",
 }
 AGAIN, PREFER = "Say it again as", "I prefer this one"
-SCHEME = "dark"  # the activity dots: design's agent roles (D69) in this scheme
-COLOURS = {
-    IDLE: "",
-    TALKING: D.colour(SCHEME, "agent"),
-    HEARING: D.colour(SCHEME, "hearing"),
-    WORKING: D.colour(SCHEME, "working"),
-}
+DOTS = {IDLE: "", TALKING: "agent", HEARING: "hearing", WORKING: "working"}  # design's roles (D69)
 TRIGGER, VOICE, PIN = "trigger", "voice", "pin"  # the parts ``arrange`` knows besides the rows
 LINES = (SPEAKING, LISTENING, TRIGGER, SELECTING)  # the lines, in their first order
 # a guide's target (``talk.<name>...``) -> the line or part it is in, for ``reveal``
@@ -107,6 +102,11 @@ TARGET_PARTS = {
     **dict.fromkeys(("how", "pace", "detail", "questions", "voice", "again", "prefer"), VOICE),
 }
 GRIP_TIP = "Hold and pull: into its corner shrinks it, away grows it"
+
+
+def activity_colour(activity: str) -> str:
+    """The colour of an activity's dot in the scheme worn now, "" for none."""
+    return D.colour(scheme_at(), DOTS[activity]) if DOTS[activity] else ""
 
 
 def _style(palette: QtGui.QPalette) -> str:
@@ -125,22 +125,20 @@ def _style(palette: QtGui.QPalette) -> str:
     return (
         "QFrame#talk-panel { background: palette(window);"
         f" border: {thin}px solid palette(mid); border-radius: {rl}px; }}"
-        f" {button} {{ background: palette(button); color: palette(button-text);"
-        f" border: {thin}px solid palette(mid); border-radius: {rs}px; padding: {s0}px {s1}px; }}"
-        f" {button}:hover, {button}:focus {{ border-color: palette(highlight); }}"
+        f" {D.button_qss(scheme_of(palette), button)}"
         f' {button}[look="off"] {{ background: {off}; color: palette(window-text);'
         " font-weight: bold; }"
         f' {button}[look="on"] {{ background: palette(highlight);'
-        " color: palette(highlighted-text); border-color: palette(highlight); font-weight: bold; }"
+        " color: palette(highlighted-text); border-color: palette(link); font-weight: bold; }"
         f' {button}[look="waiting"] {{ background: transparent; color: palette(window-text);'
         f" border: {thick}px dashed palette(window-text);"
         f" padding: {s0 - thick + thin}px {s1 - thick + thin}px; font-weight: bold; }}"
         " QToolButton#talk-more { background: palette(button); color: palette(button-text);"
         f" border: {thin}px solid palette(mid); border-radius: {rs}px;"
         f" padding: {s0}px {s1}px; }}"
-        " QToolButton#talk-more:checked { font-weight: bold; border-color: palette(highlight); }"
+        " QToolButton#talk-more:checked { font-weight: bold; border-color: palette(link); }"
         " QToolButton#talk-more:hover, QToolButton#talk-more:focus"
-        " { border-color: palette(highlight); }"
+        " { border-color: palette(link); }"
         f" QToolButton#talk-more:disabled {{ color: {pale}; }}"
         " QToolButton#talk-more::menu-indicator { image: none; }"
     )
@@ -248,7 +246,7 @@ class TalkPanel(QtWidgets.QFrame):
     # ---- unfolding (D68) -------------------------------------------------------------------------
     def _head(self) -> QtWidgets.QWidget:
         """The grip (its title), its level in dots, and − / + / ×; shown once it unfolds."""
-        from qt_graphkit.widgets.unfolding import AMBER, Grip, UnfoldingBody  # noqa: PLC0415 - no cycle at import
+        from qt_graphkit.widgets.unfolding import Grip, UnfoldingBody  # noqa: PLC0415 - no cycle at import
 
         head = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(head)
@@ -257,11 +255,12 @@ class TalkPanel(QtWidgets.QFrame):
         self.grip = Grip(self, "Talk panel")  # type: ignore[arg-type] - it has the grab_* calls
         self.grip.setToolTip(GRIP_TIP)
         self.dots = QtWidgets.QLabel()
-        self.dots.setStyleSheet(f"color: {AMBER};")
+        self.dots.setForegroundRole(QtGui.QPalette.ColorRole.PlaceholderText)  # quiet
         row.addWidget(self.grip)
         row.addWidget(self.dots)
         self.edit_button = QtWidgets.QToolButton()
         self.edit_button.setText("⋯")
+        wear_icon(self.edit_button)
         self.edit_button.setAutoRaise(True)
         self.edit_button.setToolTip("Change it: its lines, their order, names")
         self.edit_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -279,6 +278,8 @@ class TalkPanel(QtWidgets.QFrame):
         ):
             b = QtWidgets.QToolButton()
             b.setText(text)
+            if text in SIGNS:
+                wear_icon(b)
             b.setToolTip(tip)
             b.setAutoRaise(True)
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -354,7 +355,7 @@ class TalkPanel(QtWidgets.QFrame):
             from qt_graphkit.widgets.unfolding import CARD_PT, strip_style  # noqa: PLC0415
 
             font.setPointSizeF(max(CARD_PT * self.zoom, 4.0))
-            self.strip.setStyleSheet(strip_style(self.zoom))
+            self.strip.setStyleSheet(strip_style(self.zoom, scheme_at()))
         super().setFont(font)
         bold = QtGui.QFont(font)
         bold.setBold(True)
@@ -502,6 +503,8 @@ class TalkPanel(QtWidgets.QFrame):
         b = QtWidgets.QToolButton()
         b.setObjectName("talk-more")
         b.setText(text)
+        if text in SIGNS:
+            wear_icon(b)
         b.setToolTip(tip)
         b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -640,7 +643,7 @@ class TalkPanel(QtWidgets.QFrame):
                     b, chosen, "off" if choice == "off" else "on" if row.ready else "waiting"
                 )
             doing = self.activities[row.name]
-            colour = COLOURS[row.activity]
+            colour = activity_colour(row.activity)
             dot = f'<span style="color: {colour}">●</span> <b>{row.activity}</b>'
             doing.setText(dot if colour else row.activity)
             self.statuses[row.name].setText(row.status if row.why else row.note or "ready")
@@ -674,6 +677,8 @@ class TalkPanel(QtWidgets.QFrame):
         if now != self._colours:
             self._colours = now
             self.setStyleSheet(_style(self.palette()))
+            if getattr(self, "strip", None) is not None:
+                self._fit()  # its label's colour
 
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().changeEvent(event)

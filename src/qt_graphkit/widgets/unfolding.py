@@ -32,63 +32,67 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.look import follow, scheme_at, wear_icon
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
 
-SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
-AMBER = D.colour(SCHEME, "mark")
 SHARES = {**CORNERS, "bottom-right": (1.0, 1.0)}
 NAMED = "named"  # an item's look: the host's part with the item's label before it
+_DIRECT = Qt.FindChildOption.FindDirectChildrenOnly
 CARD_PT = 10  # points: a card's text before its zoom, the same on every card
 TYPE = 1.0  # the card's own type size, before its zoom
 
 
-def strip_style(z: float) -> str:
-    """The band over a card's items, the same on every card (the talk panel's too)."""
-    c = D.COLOURS[D.scheme_of(SCHEME)]
-    s0, s1 = max(1, round(D.space(0) * z / 2)), round(D.space(1) * z)
+def strip_style(z: float, scheme: str) -> str:
+    """The label over a card's items, the same on every card (the talk panel's too): strong, at
+    the left edge, with space above it and nothing behind it (D79)."""
+    s0, s1 = max(1, round(D.space(0) * z)), round(D.space(1) * z)
     return (
-        f"QLabel#strip {{ background: {D.rgba(c['faded'], 90)}; color: {c['mark']};"
-        f" font-weight: bold; padding: {s0}px {s1}px; margin-top: {s0}px;"
-        f" border-radius: {D.radius('tiny', z)}px; }}"
+        f"QLabel#strip {{ background: transparent; color: {D.colour(scheme, 'title')};"
+        f" font-weight: bold; padding: {s1}px 0 {s0}px 0; }}"
     )
 
 
-def zoom_style(z: float, type_k: float = 1.0) -> str:
+def zoom_style(z: float, type_k: float = 1.0, scheme: str = "dark") -> str:
     """A card's own sheet: every size in it scaled by its zoom (and its type by ``type_k``)."""
 
     def px(n: float) -> int:
         return max(1, round(n * z * type_k))
 
-    c = D.COLOURS[D.scheme_of(SCHEME)]
-    mark, thin, thick = c["mark"], D.BORDER["thin"], D.BORDER["thick"]
+    c = D.COLOURS[D.scheme_of(scheme)]
+    blue, quiet, thick = c["accent"], c["text-dim"], D.BORDER["thick"]
     rt = D.radius("tiny", z * type_k)
-    glow = D.rgba(mark, 40)
+    glow = D.rgba(blue, 40)
     return f"""
+{D.controls_qss(scheme, "", z * type_k)}
+{D.popup_qss(scheme)}
 QWidget {{ font-size: {px(CARD_PT)}pt; }}
 QLabel#grip {{ font-size: {px(11)}pt; font-weight: bold; padding-right: {px(4)}px; }}
-QLabel#dots {{ font-size: {px(8)}pt; color: {mark}; }}
-QLabel#detail {{ font-size: {px(8.5)}pt; color: palette(mid); padding-left: {px(20)}px;
+QLabel#dots {{ font-size: {px(8)}pt; color: {quiet}; }}
+QLabel#detail {{ font-size: {px(8.5)}pt; color: {quiet}; padding-left: {px(20)}px;
     padding-bottom: {px(2)}px; }}
-QLabel#detail:disabled {{ color: palette(midlight); }}
-QLabel#explain {{ font-size: {px(9)}pt; border-left: {px(3)}px solid {mark};
+QLabel#detail:disabled {{ color: {c["faded"]}; }}
+QLabel#explain {{ font-size: {px(9)}pt; border-left: {px(3)}px solid {blue};
     border-radius: {rt}px; padding: {px(3)}px {px(7)}px; background: {glow}; }}
-QRadioButton#end {{ color: palette(mid); }}
-QRadioButton#end[other="true"] {{ color: {mark}; font-weight: bold; }}
-{strip_style(z * type_k)}
+QRadioButton#end {{ color: {quiet}; }}
+QRadioButton#end[other="true"] {{ color: {c["accent-text"]}; font-weight: bold; }}
+{strip_style(z * type_k, scheme)}
 QLabel#row {{ padding: {px(2)}px {px(7)}px; }}
-QLabel#row:hover {{ color: {mark}; }}
-QFrame#cursorrow {{ border-left: {px(3)}px solid {mark}; border-radius: {rt}px;
-    background: {D.rgba(c["faded"], 60)}; }}
+QLabel#row:hover {{ background: {c["hover"]}; border-radius: {rt}px; }}
+QFrame#cursorrow {{ border-left: {px(3)}px solid {blue}; border-radius: {rt}px;
+    background: {c["accent-soft"]}; }}
 QLabel#rowtitle {{ font-weight: bold; }}
-QLabel#here {{ color: {mark}; font-weight: bold; }}
-QPushButton#try {{ border: {thin}px solid {mark}; color: {mark}; padding: {px(2)}px {px(8)}px; }}
-QLabel#pacetitle {{ color: {mark}; }}
+QLabel#here {{ color: {c["accent-text"]}; font-weight: bold; }}
+QLabel#pacetitle {{ color: {c["title"]}; font-weight: bold; }}
+QLabel#name {{ color: {c["text"]}; }}
+QLabel#name:disabled {{ color: {c["faded"]}; }}
 QPushButton#seg {{ padding: {px(2)}px {px(9)}px; }}
-QPushButton#seg:checked {{ background: {mark}; color: {c["on-mark"]}; }}
-QToolButton {{ min-width: {px(16)}px; min-height: {px(16)}px; padding: {px(1)}px {px(3)}px; }}
-QRadioButton::indicator, QCheckBox::indicator {{ width: {px(11)}px; height: {px(11)}px; }}
-[picked="true"] {{ border: {thick}px dashed {mark}; border-radius: {D.radius("small")}px; }}
+QToolButton {{ min-width: {px(16)}px; min-height: {px(16)}px; padding: {px(1)}px {px(3)}px;
+    background: transparent; border: none; border-radius: {rt}px; color: {quiet}; }}
+QToolButton:hover {{ background: {c["hover"]}; color: {c["title"]}; }}
+QToolButton:checked {{ background: {c["accent-soft"]}; color: {c["accent-text"]}; }}
+QToolButton:disabled {{ color: {c["faded"]}; }}
+[picked="true"] {{ border: {thick}px dashed {blue}; border-radius: {D.radius("small")}px; }}
 """
 
 
@@ -151,7 +155,8 @@ class Ends(QtWidgets.QWidget):
             return
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        p.setPen(QtGui.QPen(QtGui.QColor(AMBER), 1.4))
+        blue = QtGui.QColor(D.colour(scheme_at(), "accent"))
+        p.setPen(QtGui.QPen(blue, 1.4))
         lab = self.label.geometry()
         dot = self.ends[self.side].geometry()
         x = dot.right() - 7 if self.side == 1 else dot.left() + 7  # under the other end's dot
@@ -160,7 +165,7 @@ class Ends(QtWidgets.QWidget):
         top = dot.bottom() + 2
         P = QtCore.QPointF
         p.drawPolyline([P(edge, y), P(x, y), P(x, top)])
-        p.setBrush(QtGui.QColor(AMBER))
+        p.setBrush(blue)
         p.drawPolygon(QtGui.QPolygonF([P(x, top - 1), P(x - 4, top + 6), P(x + 4, top + 6)]))
         p.end()
 
@@ -307,6 +312,20 @@ class Grip(QtWidgets.QLabel):
         self.body.grab_end(e.globalPosition())
 
 
+class Name(QtWidgets.QLabel):
+    """A setting's name, left of its value; a click on it ticks its box."""
+
+    def __init__(self, text: str, box: QtWidgets.QCheckBox | None = None) -> None:
+        super().__init__(text)
+        self.setObjectName("name")
+        self.box = box
+        self.setBuddy(box) if box is not None else None
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.box is not None and self.rect().contains(e.position().toPoint()):
+            self.box.click()
+
+
 class Row(QtWidgets.QLabel):
     """A folded row: one line; a click puts the cursor on it."""
 
@@ -357,6 +376,7 @@ class UnfoldingBody(MWidgetCardBody):
         ):
             b = QtWidgets.QToolButton()
             b.setText(text)
+            wear_icon(b)
             b.setToolTip(tip)
             b.setAutoRaise(True)
             b.clicked.connect(lambda _=False, do=do: do())
@@ -369,6 +389,7 @@ class UnfoldingBody(MWidgetCardBody):
         self._ready = True
         mw.value_changed.connect(self._value_changed)
         self.rebuild()
+        self._scheme = follow(self, self._drawn)
 
     # ---- levels
     @property
@@ -460,29 +481,38 @@ class UnfoldingBody(MWidgetCardBody):
             pace = [i for i in group if U.widget_for(i) == "pace"]
             rest = [i for i in group if i not in pace]
             if rest:
-                self.body.addWidget(self.strip(section or "Options"))
+                self.body.addWidget(self._strip(section or "Options"))
                 self._group(rest)
             for i in pace:
                 self.body.addWidget(self._pace(i))
-        self.setStyleSheet(
-            "QFrame#mwidget-card { background: palette(window);"
-            f" border: {D.BORDER['thin']}px solid palette(mid);"
-            f" border-radius: {D.radius('large')}px; }}" + zoom_style(self.zoom, self.type_k)
-        )
+        self._dress(scheme_at())
         lay = self.layout()
         m = round(8 * self.zoom)
         lay.setContentsMargins(m, round(5 * self.zoom), m, m)
         lay.setSpacing(round(5 * self.zoom))
+        side = round(D.space(2) * self.zoom * self.type_k)
+        for b in (self.edit_button, *self.buttons.values()):
+            b.setIconSize(QtCore.QSize(side, side))
         for i in range(self.body.count()):
             w = self.body.itemAt(i).widget()
             if w is not None:
                 w.show()
+                for x in w.findChildren(QtWidgets.QWidget, options=_DIRECT):
+                    x.show()
         if self.isVisible():
             self.place()
         self._mark()
 
     def _group(self, items: list[Item]) -> None:
         tries: list[Item] = []
+        kids = QtWidgets.QWidget()  # what belongs to the label above: stepped in under it
+        kids.setObjectName("kids")
+        grid = QtWidgets.QGridLayout(kids)
+        step = round(D.STEP * self.zoom)
+        grid.setContentsMargins(step, 0, step, 0)  # both sides: symmetric under the label
+        grid.setHorizontalSpacing(round(D.space(2) * self.zoom))
+        grid.setVerticalSpacing(round(D.space(1) * self.zoom * 0.75))
+        grid.setColumnStretch(1, 1)
         cur = self.cursor() if self.cursor_rows else ""
         for item in items:
             if item.kind in ("action", "status") and item.key in ("back", "try", "here"):
@@ -491,10 +521,66 @@ class UnfoldingBody(MWidgetCardBody):
             w = self._row(item, cur)
             if w is not None:
                 w.setProperty("field", item.key)
-                self.body.addWidget(w)
+                at = grid.rowCount()
+                name = self._name(item, w)
+                if name is None:
+                    grid.addWidget(w, at, 0, 1, 2)
+                else:
+                    grid.addWidget(name, at, 0)
+                    grid.addWidget(w, at, 1)
                 self.shown[f"{self.id}/{item.key}"] = w
         if tries:
-            self.body.addWidget(self._tries(tries))
+            grid.addWidget(self._tries(tries), grid.rowCount(), 0, 1, 2)
+        self.body.addWidget(kids)
+
+    def _name(self, item: Item, value: QtWidgets.QWidget) -> Name | None:
+        """The name on the left of a value, for the settings that stand in one row; the values of
+        a section stand in one column. None: the row says its own name."""
+        if self.cursor_rows or item.kind in ("action", "status"):
+            return None
+        toggle = item.kind != "part" and U.widget_for(item) == "checkbox"
+        if not toggle and item.look != NAMED:
+            return None
+        name = Name(item.label.rstrip(":"), value.findChild(QtWidgets.QCheckBox))
+        name.setToolTip(item.tip)
+        name.setEnabled(self.applies(item))
+        return name
+
+    def _fact(self, section: str) -> str:
+        """What the host says about a section now ("4 nodes"), "" for nothing."""
+        say = self.mw.facts.get(f"{self.id}/{section}")
+        return say() if say is not None else ""
+
+    def _strip(self, section: str) -> QtWidgets.QLabel:
+        return self.strip(section, self._label(section, self._fact(section)))
+
+    def showEvent(self, e) -> None:  # noqa: N802 - Qt override
+        super().showEvent(e)
+        self.refresh_facts()  # they may have changed while it was away
+
+    def refresh_facts(self) -> None:
+        for lab in self.findChildren(QtWidgets.QLabel, "strip"):
+            section = str(lab.property("section") or "")
+            lab.setText(self._label(section, self._fact(section)))
+
+    def _label(self, text: str, fact: str = "") -> str:
+        points = CARD_PT * self.zoom * self.type_k
+        size = max(1, round(points * self.logicalDpiY() / 72))
+        return D.label_html(text, fact, scheme_at(), size)
+
+    def _dress(self, scheme: str) -> None:
+        c = D.COLOURS[scheme]
+        self.setStyleSheet(
+            f"QFrame#mwidget-card {{ background: {c['surface']}; color: {c['text']};"
+            f" border: {D.BORDER['thin']}px solid {c['border-strong']};"
+            f" border-radius: {D.radius('large')}px; }}"
+            + zoom_style(self.zoom, self.type_k, scheme)
+        )
+
+    def _drawn(self, scheme: str) -> None:
+        """The application changed its scheme: the sheet and the labels' own colours."""
+        self._dress(scheme)
+        self.refresh_facts()
 
     def _row(self, item: Item, cur: str) -> QtWidgets.QWidget | None:
         key, ok = item.key, self.applies(item)
@@ -503,7 +589,7 @@ class UnfoldingBody(MWidgetCardBody):
             part = self.mw.parts.get(ref)
             if part is not None:
                 part.setEnabled(ok)
-                if item.look == NAMED:
+                if item.look == NAMED and self.cursor_rows:
                     return self._named(item, part)
             return part
         if item.kind == "action":
@@ -513,7 +599,7 @@ class UnfoldingBody(MWidgetCardBody):
             pick = segments(item, value, lambda v, k=key: self.mw.set_value(self.id, k, v))
             pick.setEnabled(ok)
             pick.setToolTip(item.tip)
-            return self._named(item, pick)
+            return self._named(item, pick) if self.cursor_rows else pick
         if self.cursor_rows and item.kind == "choice" and key != cur:
             row = Row(U.compact(item, value), lambda k=key: self.put_cursor(k))
             row.setEnabled(ok)
@@ -534,6 +620,9 @@ class UnfoldingBody(MWidgetCardBody):
         ed = editor(item, value, lambda v, k=key: self.mw.set_value(self.id, k, v))
         ed.setEnabled(ok)
         ed.setToolTip(item.tip)
+        if isinstance(ed, QtWidgets.QCheckBox) and not self.cursor_rows:
+            ed.setText("")  # its name stands on the left, in the names' column
+            ed.setAccessibleName(item.label)
         if self.cursor_rows:
             for b in ed.findChildren(QtWidgets.QAbstractButton):
                 b.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the arrows belong to the cursor
@@ -686,9 +775,11 @@ class UnfoldingBody(MWidgetCardBody):
         return box
 
     @staticmethod
-    def strip(text: str) -> QtWidgets.QLabel:
-        lab = QtWidgets.QLabel(text)
+    def strip(text: str, said: str = "") -> QtWidgets.QLabel:
+        """The label over what belongs to it; ``said``: with its fact, as ``label_html`` has it."""
+        lab = QtWidgets.QLabel(said or text)
         lab.setObjectName("strip")
+        lab.setProperty("section", text)
         lab.setProperty("field", "§" + text)
         return lab
 

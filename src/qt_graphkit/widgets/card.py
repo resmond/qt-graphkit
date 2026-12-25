@@ -38,6 +38,7 @@ from graphkit_core.mwidget import CARD, card_state
 from graphkit_core.presence import BUTTON, CLICK, KEYBOARD, MENU, Presence, Traits, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import follow
 from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, seat_sheet, status_bar_of
 
 if TYPE_CHECKING:
@@ -129,7 +130,8 @@ class MWidgetCard(QtCore.QObject):
     def sit(self) -> None:
         """Its label is an item of a bar from now on: the bar places it, it looks like a button."""
         self.seated = True
-        self.chip.setStyleSheet(seat_sheet(self.chip.objectName()))
+        name = self.chip.objectName()
+        self._seat = follow(self.chip, lambda s: self.chip.setStyleSheet(seat_sheet(name, s)))
         self.chip.setProperty("bar-font", True)
         fixed = QtWidgets.QSizePolicy.Policy.Fixed  # as high as its text, like the buttons beside
         self.chip.setSizePolicy(fixed, fixed)

@@ -1,9 +1,9 @@
 {
  "totals": {
   "colour": 9,
-  "px": 20,
-  "margins": 42,
-  "radius": 23
+  "px": 18,
+  "margins": 41,
+  "radius": 22
  },
  "files": {
   "qt_graphkit/view/lines.py": {
@@ -50,9 +50,9 @@
   },
   "qt_graphkit/widgets/capture.py": {
    "colour": 0,
-   "px": 4,
-   "margins": 3,
-   "radius": 3
+   "px": 2,
+   "margins": 2,
+   "radius": 2
   },
   "qt_graphkit/widgets/change.py": {
    "colour": 0,

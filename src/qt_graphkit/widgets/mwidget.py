@@ -55,6 +55,7 @@ from graphkit_core.mwidget.layout import HOME, Placed
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.card import MWidgetCard
+from qt_graphkit.widgets.look import wear_icon
 from qt_graphkit.widgets.overlays import MARGIN, label_sheet, window_room
 
 Part = QtWidgets.QWidget  # what a part item stands for
@@ -89,6 +90,7 @@ class MWidgets(QtCore.QObject):
         self.bars: dict[str, MWidgetBar] = {}
         self.menus: dict[str, MWidgetMenuBar] = {}
         self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
+        self.facts: dict[str, Callable[[], str]] = {}  # "<card>/<section>": the quiet fact
         self.bodies: dict[str, MWidgetCardBody] = {}  # cards built from their spec's items
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self.bottom: Bottom | None = None  # where the cards it lists stand (``stand_along``)
@@ -126,6 +128,16 @@ class MWidgets(QtCore.QObject):
         body = self.bodies.get(mwidget)
         if body is not None:
             QtCore.QTimer.singleShot(0, body, body.rebuild)
+
+    def offer_fact(self, ref: str, say: Callable[[], str]) -> None:
+        """The quiet fact after a section's label ("4 nodes"), ``ref`` ``<card>/<section>``; ""
+        when there is nothing to say. ``refresh_facts`` after it may have changed."""
+        self.facts[ref] = say
+
+    def refresh_facts(self) -> None:
+        for body in self.bodies.values():
+            if body.isVisible() and hasattr(body, "refresh_facts"):
+                body.refresh_facts()
 
     def tip_of(self, ref: str) -> str:
         """A part's own tool tip, as the host gave it (a renamed part shows its new name)."""
@@ -599,6 +611,7 @@ class MWidgetCardBody(QtWidgets.QFrame):
         head.addStretch(1)
         self.edit_button = QtWidgets.QToolButton()
         self.edit_button.setText("⋯")
+        wear_icon(self.edit_button)
         self.edit_button.setAutoRaise(True)
         self.edit_button.setToolTip(f"Change {spec.title.lower()}: its items, their order, names")
         self.edit_button.clicked.connect(lambda _=False: mw.edit(mwidget, self.window()))

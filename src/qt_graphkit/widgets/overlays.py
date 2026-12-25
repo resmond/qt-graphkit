@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import wear_icon
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.bottom import Bottom
@@ -136,22 +137,22 @@ def label_sheet(name: str) -> str:
 def box_sheet(name: str, colours: dict[str, str]) -> str:
     """The rounded box around things that belong together in a bar (``name``: the frame's)."""
     return (
-        f"*#{name} {{ border: {D.BORDER['thin']}px solid {D.rgba(colours['faded'], 160)};"
+        f"*#{name} {{ border: {D.BORDER['thin']}px solid {colours['border-strong']};"
         f" border-radius: {D.radius('large')}px; padding: {D.space(0)}px; }}"
     )
 
 
-def seat_sheet(name: str) -> str:
-    """The look of a card's label in a bar (``card.sit``): a flat button, marked while open."""
-    grey = D.colour("dark", "faded")
+def seat_sheet(name: str, scheme: str = "dark") -> str:
+    """The look of a card's label in a bar (``card.sit``): a flat button, blue while open."""
+    c = D.COLOURS[scheme]
     thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
     name = f"*#{name}"
     return (
         f"{name} {{ border: {thin}px solid transparent; padding: {s0}px {s1}px;"
         f" border-radius: {D.radius('small')}px; }}"
-        f" {name}:hover {{ border-color: {D.rgba(grey, 160)}; }}"
-        f' {name}[open="true"] {{ background: {D.rgba(grey, 90)};'
-        f" border-color: {D.rgba(grey, 160)}; }}"
+        f" {name}:hover {{ background: {c['hover']}; }}"
+        f' {name}[open="true"] {{ background: {c["accent-soft"]}; color: {c["accent-text"]};'
+        f" border-color: {c['accent']}; }}"
     )
 
 
@@ -395,7 +396,7 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         *,
         anchor: str = "top-right",
         size: tuple[float, float] | None = None,
-        dock_icon: QtWidgets.QStyle.StandardPixmap = QtWidgets.QStyle.StandardPixmap.SP_ArrowRight,
+        dock_icon: str = "panel-right",
         dock_tip: str = "Put it in the side panel",
         closable: bool = False,
     ) -> None:
@@ -435,14 +436,12 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         font.setBold(True)
         self.title.setFont(font)
         self.dock_button = QtWidgets.QToolButton()
-        self.dock_button.setIcon(self.style().standardIcon(dock_icon))
+        wear_icon(self.dock_button, dock_icon)
         self.dock_button.setAutoRaise(True)
         self.dock_button.setToolTip(dock_tip)
         self.dock_button.clicked.connect(self.dock_requested)
         self.close_button = QtWidgets.QToolButton()
-        self.close_button.setIcon(
-            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarCloseButton)
-        )
+        wear_icon(self.close_button, "x")
         self.close_button.setAutoRaise(True)
         self.close_button.setToolTip("Close it (its button brings it back)")
         self.close_button.clicked.connect(self.closed)
@@ -583,7 +582,7 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
     frame of its own. ``add`` makes one (checkable: checked while its panel shows)."""
 
     BUTTON = 40  # px
-    ICON = 24  # px
+    ICON = 20  # px
     GAP = 6  # px
 
     def __init__(
@@ -595,12 +594,12 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
         self.setObjectName("panel-buttons")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(
-            "QToolButton#panel-button { background: palette(button); color: palette(button-text);"
+            "QToolButton#panel-button { background: palette(window); color: palette(button-text);"
             f" border: {D.BORDER['thin']}px solid palette(mid);"
             f" border-radius: {D.radius('large')}px; }}"
-            " QToolButton#panel-button:hover { border-color: palette(highlight); }"
+            " QToolButton#panel-button:hover { background: palette(button); }"
             " QToolButton#panel-button:checked { background: palette(highlight);"
-            " color: palette(highlighted-text); border-color: palette(highlight); }"
+            " color: palette(highlighted-text); border-color: palette(link); }"
             " QToolButton#panel-button:disabled { background: palette(window);"
             " color: palette(mid); border-color: palette(midlight); }"
         )
@@ -613,7 +612,10 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
     def add(self, name: str, icon, tip: str) -> QtWidgets.QToolButton:
         b = QtWidgets.QToolButton(self)
         b.setObjectName("panel-button")
-        b.setIcon(icon)
+        if isinstance(icon, str):
+            wear_icon(b, icon)
+        else:
+            b.setIcon(icon)
         b.setIconSize(QtCore.QSize(self.ICON, self.ICON))
         b.setFixedSize(self.BUTTON, self.BUTTON)
         b.setCheckable(True)
@@ -676,9 +678,9 @@ class ButtonRow(Aside, QtWidgets.QWidget):
             "QToolButton#choice-button { background: palette(button); color: palette(button-text);"
             f" border: {D.BORDER['thin']}px solid palette(mid);"
             f" border-radius: {D.radius('large')}px; padding: 0 {D.space(1)}px; }}"
-            " QToolButton#choice-button:hover { border-color: palette(highlight); }"
+            " QToolButton#choice-button:hover { border-color: palette(link); }"
             " QToolButton#choice-button:checked { background: palette(highlight);"
-            " color: palette(highlighted-text); border-color: palette(highlight); }"
+            " color: palette(highlighted-text); border-color: palette(link); }"
         )
         self.row = QtWidgets.QHBoxLayout(self)
         self.row.setContentsMargins(0, 0, 0, 0)
@@ -804,7 +806,7 @@ class ActionRing(QtCore.QObject):
             b.setStyleSheet(
                 "QToolButton#action-button { background: palette(window);"
                 " color: palette(window-text);"
-                f" border: {D.BORDER['thin']}px solid palette(highlight);"
+                f" border: {D.BORDER['thin']}px solid palette(link);"
                 f" border-radius: {self.HEIGHT // 2}px; padding: 0 {D.space(1)}px; }}"
                 " QToolButton#action-button:hover { background: palette(highlight);"
                 " color: palette(highlighted-text); }"

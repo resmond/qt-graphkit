@@ -16,7 +16,7 @@ from graphkit_core.talk.controls import LISTENING, OFF, ON, ROWS, SELECTING, SPE
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.overlays import box_sheet, label_sheet
-from qt_graphkit.widgets.talk import COLOURS, TalkPanel
+from qt_graphkit.widgets.talk import TalkPanel, activity_colour
 
 NAME = "talk"  # the panel's target, and the first part of those in it
 
@@ -35,7 +35,7 @@ class Chip(QtWidgets.QLabel):
     def say(self, pieces: list[tuple[str, str]]) -> None:
         words = []
         for activity, text in pieces:
-            colour = COLOURS[activity]
+            colour = activity_colour(activity)
             dot = f'<span style="color: {colour}">●</span> ' if colour else ""
             words.append(dot + text.replace("&", "&amp;").replace("<", "&lt;"))
         self.setText(" &nbsp;·&nbsp; ".join(words))
@@ -51,16 +51,18 @@ def switches_sheet(colours: dict[str, str]) -> str:
     bold and green, on but not able to is bold in the waiting colour, off is plain. One rounded box
     is around them all; its ⋯ looks like a button, filled while the card is open."""
     thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
-    word, edge = "QToolButton#talk-switch", D.rgba(colours["faded"], 160)
+    word = "QToolButton#talk-switch"
     opener, small = "QLabel#talk-opener", D.radius("small")
     return (
         f"{box_sheet('talk-switches', colours)}"
-        f" {opener} {{ border: {thin}px solid {edge}; border-radius: {small}px;"
-        f" padding: 0 {s1}px; color: {colours['title']}; }}"
-        f' {opener}:hover, {opener}[open="true"] {{ background: {D.rgba(colours["faded"], 90)}; }}'
+        f" {opener} {{ border: {thin}px solid {colours['border-strong']};"
+        f" border-radius: {small}px; padding: 0 {s1}px; color: {colours['title']}; }}"
+        f" {opener}:hover {{ background: {colours['hover']}; }}"
+        f' {opener}[open="true"] {{ background: {colours["accent-soft"]};'
+        f" color: {colours['accent-text']}; border-color: {colours['accent']}; }}"
         f" {word} {{ border: {thin}px solid transparent; border-radius: {D.radius('small')}px;"
         f" padding: {s0}px {s1}px; background: transparent; color: {colours['title']}; }}"
-        f" {word}:hover {{ border-color: {edge}; }}"
+        f" {word}:hover {{ background: {colours['hover']}; }}"
         f' {word}[look="on"] {{ color: {colours["ok"]}; font-weight: bold; }}'
         f' {word}[look="waiting"] {{ color: {colours["mark"]}; font-weight: bold; }}'
     )

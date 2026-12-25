@@ -28,6 +28,7 @@ from graphkit_core.mwidget.desk import ATTENTION, LOOK, THEME, ZOOM_STEP, Desk, 
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
+from qt_graphkit.widgets.look import SIGNS, wear_icon
 
 MIME = "application/x-mpanel-section"
 GAP = 3  # px between docked panels: also where an area's edge is dragged
@@ -37,6 +38,8 @@ def _tool(text: str, tip: str, fn, name: str = "mpanel-button") -> QtWidgets.QTo
     b = QtWidgets.QToolButton()
     b.setObjectName(name)
     b.setText(text)
+    if text in SIGNS:
+        wear_icon(b)
     b.setToolTip(tip)
     b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     b.clicked.connect(lambda _=False: fn())
@@ -345,10 +348,12 @@ class Panel(QtWidgets.QFrame):
         self.title.setText(title[:1].upper() + title[1:])  # capitalized (owner, 2026-12-19)
         shrunk = s.placement == "shrunk"
         self.size_b.setText("◳" if shrunk else "◱")
+        wear_icon(self.size_b)
         self.size_b.setToolTip("Grow it" if shrunk else "Shrink it")
         self.dock_b.setVisible(not s.made)
         docked = s.placement == "docked"
         self.dock_b.setText("⇱" if docked else "⇲")
+        wear_icon(self.dock_b)
         self.dock_b.setToolTip("Float it" if docked else "Dock it again")
         self.grip.setVisible(not docked)
         self.hide_b.setVisible(id_closable(dv, self.id))
@@ -369,7 +374,7 @@ class Panel(QtWidgets.QFrame):
             # a style sheet, not setFont: an app style sheet would put the old font back on
             # every polish; the nearer sheet also beats the app's, so it carries the type scale
             self.setProperty("sheetkey", repr(key))
-            sheet = D.chrome_qss(scheme, look["density"], px, D.bar_colour(scheme, fam))
+            sheet = D.chrome_qss(scheme, look["density"], px)
             if not plain:
                 sheet += D.content_qss(scheme, look["density"], px)
                 sheet += f"QFrame#mpanel QWidget {{ font-size: {px}px; }}"
@@ -387,6 +392,12 @@ class Panel(QtWidgets.QFrame):
         glyph = max(18, round(D.px(px, "title") * 1.3))
         for b in (self.size_b, self.dock_b, self.hide_b):
             b.setFixedWidth(glyph)
+        side = QtCore.QSize(px + D.space(0) // 2, px + D.space(0) // 2)
+        signs = [self.more_b, self.size_b, self.dock_b, self.hide_b]
+        if self.controls is not None:
+            signs += self.controls.findChildren(QtWidgets.QToolButton, "mpanel-button")
+        for b in signs:
+            b.setIconSize(side)
         d = look["density"]
         self.cols.setContentsMargins(D.space(1, d), D.space(0, d), D.space(1, d), D.space(1, d))
         self.cols.setSpacing(D.space(1, d))
@@ -408,7 +419,7 @@ class Panel(QtWidgets.QFrame):
         dv = self.desk_view
         if self.id in dv.plain:
             want = None
-        elif att == "low":
+        elif att == "low" and D.opacity(dv.desk.theme, att) < 1:
             want = ("fade", D.opacity(dv.desk.theme, att))
         elif placement != "docked" and D.ATTENTION_LOOK[att].elevation:
             want = ("shadow", D.ATTENTION_LOOK[att].elevation, scheme)

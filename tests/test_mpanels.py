@@ -50,7 +50,18 @@ def test_float_tear_and_put_beside_are_drawn(desk_view):
     assert len(desk_view.panel("console").columns) == 2
 
 
+def test_every_panel_has_the_same_shade_and_none_fades(desk_view):
+    """The usual look (D79): attention is in the title and the edge."""
+    desk_view.op({"op": "guide_focus", "surfaces": ["console"], "active": ["work"]}, animate=False)
+    names = ("console", "work", "tools")
+    assert {desk_view.panel(n).property("tone") for n in names} == {"dark"}
+    assert desk_view.panel("console").property("attention") == "high"
+    assert desk_view.panel("tools").property("attention") == "low"
+    assert desk_view.panel("tools").graphicsEffect() is None
+
+
 def test_attention_and_tone_reach_the_panel(desk_view):
+    desk_view.op({"op": "tone", "value": "attention"})
     desk_view.op({"op": "guide_focus", "surfaces": ["console"], "active": ["work"]}, animate=False)
     assert desk_view.panel("console").property("attention") == "high"
     assert desk_view.panel("console").property("tone") == "light"

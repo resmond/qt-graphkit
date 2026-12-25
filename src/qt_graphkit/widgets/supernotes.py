@@ -19,10 +19,8 @@ from graphkit_core.notes import Folder, Statement, Undo, check, parse
 from graphkit_core.notes.statement import Op
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import scheme_at
 
-SCHEME = "dark"  # super-notes' colours: design's roles (D69) in this scheme
-AMBER, DIM = D.colour(SCHEME, "mark"), D.colour(SCHEME, "text-dim")
-FLAG = D.mix(AMBER, D.colour(SCHEME, "title"), 0.25)  # a lighter amber
 CURSOR = "__cursor__"
 INDENT_PX = 26  # per level, at 1×
 DRAG_PX = 6
@@ -379,24 +377,25 @@ class SuperPanels(QtWidgets.QWidget):
         def px(n: float) -> int:
             return round(n * self.k)
 
-        slate, thick = D.colour(SCHEME, "faded"), D.BORDER["thick"]
+        c, thick = D.COLOURS[scheme_at()], D.BORDER["thick"]
+        slate, amber, blue = c["faded"], c["mark"], c["accent"]
         rt, rs = D.radius("tiny"), D.radius("small")
         self.setStyleSheet(
             f"""
 #assemblyinner QLabel#words {{ font-size: {px(17)}px; }}
-#superhead {{ font-size: {px(16)}px; font-weight: bold; color: {AMBER}; }}
+#superhead {{ font-size: {px(16)}px; font-weight: bold; color: {c["title"]}; }}
 #repeat {{ font-size: {px(16)}px; padding: {D.space(1)}px; }}
-#found {{ font-size: {px(15)}px; color: {FLAG}; }}
-#count {{ font-size: {px(13)}px; color: {DIM}; }}
-QPlainTextEdit#pointedit {{ font-size: {px(17)}px; border: {thick}px solid {AMBER}; }}
+#found {{ font-size: {px(15)}px; color: {amber}; }}
+#count {{ font-size: {px(13)}px; color: {c["text-dim"]}; }}
+QPlainTextEdit#pointedit {{ font-size: {px(17)}px; border: {thick}px solid {blue}; }}
 QFrame#stripe {{ background: {D.rgba(slate, 70)}; border-radius: {rt}px; }}
 QFrame#stripe QToolButton {{ font-size: {px(13)}px; min-width: {px(18)}px; }}
-QFrame#cursorrow QLabel#words {{ color: {AMBER}; }}
+QFrame#cursorrow QLabel#words {{ color: {c["accent-text"]}; }}
 QFrame#point[at="true"] {{ background: {D.rgba(slate, 60)}; border-radius: {rs}px; }}
-QFrame#point[marked="true"] {{ background: {D.rgba(AMBER, 45)}; border-radius: {rs}px; }}
-QFrame#point[dragged="true"] {{ background: {D.rgba(AMBER, 90)}; }}
-QFrame#point[flagged="true"] QLabel#words {{ color: {FLAG}; }}
-QFrame#dropline {{ background: {AMBER}; }}
+QFrame#point[marked="true"] {{ background: {D.rgba(amber, 45)}; border-radius: {rs}px; }}
+QFrame#point[dragged="true"] {{ background: {D.rgba(blue, 90)}; }}
+QFrame#point[flagged="true"] QLabel#words {{ color: {amber}; }}
+QFrame#dropline {{ background: {blue}; }}
 """
         )
         if step:

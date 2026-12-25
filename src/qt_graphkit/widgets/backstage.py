@@ -138,7 +138,8 @@ QLabel#error {{ color: {c["error"]}; }}
 QLabel#add {{ color: {c["text-dim"]}; }}
 QToolButton {{ color: {c["text"]}; background: {c["surface-raised"]};
   border: {thin}px solid {c["border-strong"]}; border-radius: {rs}px; padding: {thin}px {s0}px; }}
-QToolButton:checked {{ background: {c["mark"]}; color: {c["on-mark"]}; border-color: {c["mark"]}; }}
+QToolButton:checked {{ background: {c["accent-soft"]}; color: {c["accent-text"]};
+  border-color: {c["accent"]}; }}
 QToolButton#remove {{ background: transparent; border: none; color: {c["text-dim"]}; }}
 QToolButton#add-channel {{ background: transparent; border: {thin}px dashed {c["faded"]};
   color: {c["text"]}; }}

@@ -50,6 +50,7 @@ from graphkit_core.sources import (
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.view import ViewSync
 from qt_graphkit.widgets.guide import png_bytes
+from qt_graphkit.widgets.look import wear_icon
 from qt_graphkit.widgets.overlays import (
     MARGIN,
     ActionRing,
@@ -174,9 +175,7 @@ class GraphWidget(QtWidgets.QWidget):
         font.setBold(True)
         title.setFont(font)
         self.float_button = QtWidgets.QToolButton()
-        self.float_button.setIcon(
-            self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TitleBarNormalButton)
-        )
+        wear_icon(self.float_button, "picture-in-picture-2")
         self.float_button.setAutoRaise(True)
         self.float_button.setToolTip("Float it over the graph")
         self.float_button.clicked.connect(lambda: self.set_properties_mode("floating"))

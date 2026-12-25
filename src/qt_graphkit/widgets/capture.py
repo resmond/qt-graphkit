@@ -15,12 +15,12 @@ from graphkit_core.talk.capture import Capture
 from graphkit_core.talk.controls import LISTENING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import scheme_of
 from qt_graphkit.widgets.overlays import CAPTURE, StatusBarWatch, window_room
 
 MARGIN = 12  # px above the status bar
 SHARE, NARROWEST, WIDEST = 0.5, 480, 900  # of the window's width; px
 LARGER = 1.15  # than a callout's text
-HEARD = D.colour("dark", "hearing")  # design's hearing role, as in the talk panel
 
 
 def _blend(a: QtGui.QColor, b: QtGui.QColor, share: float) -> QtGui.QColor:
@@ -264,10 +264,7 @@ class CaptureBar(QtWidgets.QFrame):
             f"QFrame#capture {{ background: palette(window); border: 1px solid {line};"
             " border-radius: 16px; }"
             f" QLabel#capture-said {{ color: {field}; }}"
-            " QPushButton#capture-go { background: palette(highlight);"
-            " color: palette(highlighted-text); border: none; border-radius: 9px;"
-            " padding: 5px 16px; font-weight: bold; }"
-            f" QPushButton#capture-go:disabled {{ background: {line}; }}"
+            + D.button_qss(scheme_of(pal), "QPushButton#capture-go")
         )
         colours, role = QtGui.QPalette(pal), QtGui.QPalette.ColorRole
         for part, colour in ((role.Text, text), (role.PlaceholderText, QtGui.QColor(field))):
@@ -283,7 +280,7 @@ class CaptureBar(QtWidgets.QFrame):
             part.setFont(self.font())
         high = QtGui.QFontMetrics(large).height()
         self.field.setFixedHeight(high + 6)
-        shown = QtGui.QColor(HEARD) if hearing else pal.highlight().color()
+        shown = QtGui.QColor(D.colour(scheme_of(pal), "hearing" if hearing else "accent"))
         for b, name, colour in (
             (self.microphone, "microphone", shown if self.capture.listening else text),
             (self.discard, "cross", text),

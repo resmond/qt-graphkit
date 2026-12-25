@@ -25,37 +25,33 @@ from graphkit_core.talk.dictation import Dictation, Speech, level, microphone, t
 from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import follow, scheme_at, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 from qt_graphkit.widgets.unfolding import strip_style
-
-SCHEME = "dark"  # the card's colours: design's roles (D69) in this scheme
-AMBER, DIM, RED, BLUE, GREEN = (
-    D.colour(SCHEME, r) for r in ("mark", "text-dim", "error", "info", "ok")
-)
-
 
 FOLD_LEAST = 80  # px of what is behind ⋯ that always show
 
 
-def note_style(scheme: str = SCHEME) -> str:
+def note_style(scheme: str) -> str:
     """The note card's sheet, in design's roles, corners, borders and spacing."""
     c = D.COLOURS[D.scheme_of(scheme)]
-    mark, dim, info, ok = c["mark"], c["text-dim"], c["info"], c["ok"]
+    dim, info, ok = c["text-dim"], c["info"], c["ok"]
     thin, s1 = D.BORDER["thin"], D.space(1)
     big, tiny = D.radius("xlarge"), D.radius("tiny")
     quiet = D.rgba(dim, 60)
     return f"""
 QFrame#note {{ background: palette(window); border: {thin}px solid palette(mid);
     border-radius: {D.radius("large")}px; }}
+{D.controls_qss(scheme, "QFrame#note")}
+{D.popup_qss(scheme, within="QFrame#note")}
 QFrame#note QWidget {{ font-size: 15pt; }}
 QLabel#notetitle {{ font-weight: bold; font-size: 16pt; }}
 QLabel#keys {{ color: {dim}; font-size: 11pt; }}
-{strip_style(1.5)}
+{strip_style(1.5, scheme)}
 QLabel#pill {{ border-radius: {big}px; padding: {thin}px {s1}px; background: {quiet}; }}
 QLabel#pill[state="edit"] {{ background: {D.rgba(info, 90)}; }}
 QLabel#pill[state="listening"] {{ background: {D.rgba(ok, 90)}; }}
 QLabel#ctx {{ color: {dim}; font-size: 12pt; }}
-QPushButton#tag:checked {{ background: {mark}; color: {c["on-mark"]}; }}
 QPushButton#mic:checked {{ background: {D.rgba(ok, 90)}; border: {thin}px solid {ok}; }}
 QProgressBar#level {{ border: {thin}px solid palette(mid); border-radius: {tiny}px; }}
 QProgressBar#level::chunk {{ background: {ok}; }}
@@ -63,22 +59,18 @@ QProgressBar#level[clip="true"]::chunk {{ background: {c["error"]}; }}
 """
 
 
-def bubble_style(scheme: str = SCHEME) -> str:
+def bubble_style(scheme: str) -> str:
     """The bubbles' sheet: see-through raised surfaces, the one being changed outlined."""
     c = D.COLOURS[D.scheme_of(scheme)]
     thin, thick, s0, s2 = D.BORDER["thin"], D.BORDER["thick"], D.space(0), D.space(2)
     return f"""
 QLabel#bubble {{ background: {D.rgba(c["surface-raised"], 205)}; color: {c["title"]};
-    border-radius: {D.radius("xlarge")}px; border: {thin}px solid {D.rgba(c["mark"], 110)};
+    border-radius: {D.radius("xlarge")}px; border: {thin}px solid {c["border-strong"]};
     padding: {s0}px {s2}px; font-size: 10.5pt; }}
 QLabel#bubble[editing="true"] {{ border: {thick}px solid {c["info"]};
     background: {D.rgba(c["accent-soft"], 235)}; }}
-QLabel#bubble:hover {{ background: {D.rgba(c["pressed"], 235)}; border-color: {c["mark"]}; }}
+QLabel#bubble:hover {{ background: {D.rgba(c["pressed"], 235)}; border-color: {c["accent"]}; }}
 """
-
-
-STYLE = note_style()
-BUBBLE_STYLE = bubble_style()
 
 
 def polish(w: QtWidgets.QWidget) -> None:
@@ -169,7 +161,7 @@ class NoteCard(QtWidgets.QFrame):
         super().__init__(parent)
         self.setObjectName("note")
         self.setAutoFillBackground(True)
-        self.setStyleSheet(STYLE)
+        self._scheme = follow(self, lambda scheme: self.setStyleSheet(note_style(scheme)))
         self.context, self.speech = context, speech
         self.cleaner = cleaner if cleaner is not None and cleaner.ready else None
         self.folder, self.supers, self.big, self.relisten = folder, None, False, False
@@ -197,7 +189,9 @@ class NoteCard(QtWidgets.QFrame):
         self.pill = QtWidgets.QLabel()
         self.pill.setObjectName("pill")
         self.why = QtWidgets.QLabel("")
-        self.why.setStyleSheet(f"color: {AMBER}")
+        self._look = follow(
+            self.why, lambda s: self.why.setStyleSheet(f"color: {D.colour(s, 'mark')}")
+        )
         self.why.setWordWrap(True)
         top.setSpacing(s1)
         top.addWidget(title)
@@ -224,6 +218,8 @@ class NoteCard(QtWidgets.QFrame):
         for b in (self.more, self.grow, close):  # flat, as in every card's title row
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setAutoRaise(True)
+            wear_icon(b)
+            b.setIconSize(QtCore.QSize(D.space(3) + 2, D.space(3) + 2))
         top.addWidget(self.pill)
         top.addWidget(self.why, 1)
         col.addLayout(top)
@@ -638,7 +634,7 @@ class NoteCard(QtWidgets.QFrame):
             self.pill.setText("Listening")
             self.pill.show()
             self.pill.setProperty("state", "listening")
-            self._status("", DIM)
+            self._status("", "text-dim")
         else:
             self.hearer.stop()
             self.meter.stop()
@@ -657,10 +653,10 @@ class NoteCard(QtWidgets.QFrame):
         self.level.setProperty("clip", clipped)
         polish(self.level)
         if clipped:
-            self._status("too loud - the microphone clips; lower its input level", RED)
+            self._status("too loud - the microphone clips; lower its input level", "error")
 
     def _failed(self, why: str) -> None:
-        self._status(f"not heard: {why}", RED)
+        self._status(f"not heard: {why}", "error")
         if self.save_when_heard:
             self.save_when_heard = False
             self._save_now()
@@ -721,7 +717,7 @@ class NoteCard(QtWidgets.QFrame):
         self._after_hearing(note)
 
     def _after_hearing(self, note: str) -> None:
-        self._status(note, DIM)
+        self._status(note, "text-dim")
         if self.save_when_heard:
             self.save_when_heard = False
             self._save_now()
@@ -827,7 +823,7 @@ class OfferToast(QtWidgets.QFrame):
         self.setObjectName("offer")
         self.setAutoFillBackground(True)
         self.setStyleSheet(
-            f"QFrame#offer {{ border: {D.BORDER['thin']}px solid {AMBER};"
+            f"QFrame#offer {{ border: {D.BORDER['thin']}px solid {D.colour(scheme_at(), 'mark')};"
             f" border-radius: {D.radius('large')}px;"
             " background: palette(window); } QFrame#offer QWidget { font-size: 12pt; }"
         )
@@ -857,7 +853,7 @@ class Bubbles(QtWidgets.QWidget):
         super().__init__(parent)
         self.setObjectName("bubbles")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setStyleSheet(BUBBLE_STYLE)
+        self._scheme = follow(self, lambda scheme: self.setStyleSheet(bubble_style(scheme)))
         self.notes: list[Note] = []
         self.col = QtWidgets.QVBoxLayout(self)
         self.col.setContentsMargins(0, 0, 0, 0)

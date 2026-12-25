@@ -57,7 +57,9 @@ def field(b, key):
 def test_open_at_one_and_a_half_with_sections_strips_and_the_pace(win):
     b = body(win)
     assert b.isVisible() and b.zoom == 1.5 and b.level == 2  # greedy by default
-    strips = [w.text() for w in b.findChildren(QtWidgets.QLabel) if w.objectName() == "strip"]
+    strips = [
+        w.property("section") for w in b.findChildren(QtWidgets.QLabel) if w.objectName() == "strip"
+    ]
     assert strips[:2] == ["Options", "Node Transition Behaviors"]
     assert field(b, "pace").slider.value() == 600
     assert b.width() >= 300 * 1.5 * 0.99  # Tuning is wider
@@ -198,8 +200,64 @@ def test_a_hosts_toggle_and_part_work_in_an_unfolding_card(qtbot, tmp_path):
         again()
         qtbot.wait(20)  # what the card drew before is deleted by now
     assert part.isVisible() and part.parentWidget().isAncestorOf(part)
-    names = [x.text() for x in field(b, "show").findChildren(QtWidgets.QLabel)]
-    assert names == ["Show:"]
+    names = [x.text() for x in b.findChildren(QtWidgets.QLabel, "name")]
+    assert "Show" in names  # on the left, without its colon; the part is its value
+
+
+def test_what_belongs_to_a_label_is_stepped_in_and_its_values_stand_in_one_column(qtbot, tmp_path):
+    """The style guide's labels (D79): strong and soft, names left, values in one column."""
+    graph = "Graph <1>"
+    items = (
+        Item("show", "Show:", "part", look="named", section=graph),
+        Item("inside", "Text inside nodes", "toggle", section=graph),
+        Item("follow", "Follow", "toggle", section=graph),
+        Item("fit", "Fit graph", "action", section=graph),
+    )
+    spec = Spec("view", "View", "card", items=items)
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    window.resize(900, 700)
+    mw = MWidgets({"view": spec}, Store(tmp_path / "s.json"), Defaults(tmp_path / "rules.json"))
+    combo, said = QtWidgets.QComboBox(), ["4 nodes"]
+    mw.offer("view/show", combo)
+    mw.offer("view/fit", QtGui.QAction("Fit graph", window))
+    mw.offer_fact("view/Graph <1>", lambda: said[0])
+    card = mw.make_card("view", window, UnfoldingBody)
+    window.show()
+    qtbot.waitExposed(window)
+    card.open()
+    qtbot.wait(20)
+    b = card.panel
+    label = b.findChild(QtWidgets.QLabel, "strip")
+    assert "&lt;1&gt;" in label.text() and "4 nodes" in label.text()
+    said[0] = "5 nodes"
+    mw.refresh_facts()
+    assert "5 nodes" in label.text()
+    card.rest()
+    said[0] = "6 nodes"
+    mw.refresh_facts()
+    card.open()  # what changed while it was away is said when it comes back
+    assert "6 nodes" in b.findChild(QtWidgets.QLabel, "strip").text()
+
+    def left(w):
+        return w.mapTo(b, QtCore.QPoint(0, 0)).x()
+
+    def right(w):
+        return left(w) + w.width()
+
+    label = b.findChild(QtWidgets.QLabel, "strip")
+    names = b.findChildren(QtWidgets.QLabel, "name")
+    fit = next(x for x in b.findChildren(QtWidgets.QPushButton) if x.text() == "Fit graph")
+    boxes = b.findChildren(QtWidgets.QCheckBox)
+    assert [n.text() for n in names] == ["Show", "Text inside nodes", "Follow"]
+    assert {left(n) for n in names} == {left(fit)} and left(fit) - left(label) >= 20
+    assert left(fit) - left(label) == right(label) - right(fit)  # the same from both sides
+    assert len({left(x) for x in (combo, *boxes)}) == 1  # one column of values
+    assert [x.accessibleName() for x in boxes] == ["Text inside nodes", "Follow"]
+    was = boxes[0].isChecked()
+    qtbot.mouseClick(names[1], QtCore.Qt.MouseButton.LeftButton)  # the name ticks its box
+    qtbot.wait(20)
+    assert b.findChildren(QtWidgets.QCheckBox)[0].isChecked() is not was
 
 
 def test_a_hosts_choice_is_shown_changed_and_not_kept(qtbot, tmp_path):

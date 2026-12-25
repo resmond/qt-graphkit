@@ -17,6 +17,7 @@ from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.explorer_row import ENTER, KINDS, LineRow, Look, swatch_icon, words
+from qt_graphkit.widgets.look import wear_icon
 
 AT_ONCE = 50  # new rows made in one go: the rest a moment later, so that nothing stands still
 TYPING = (QtWidgets.QLineEdit, QtWidgets.QTextEdit, QtWidgets.QPlainTextEdit)
@@ -146,6 +147,7 @@ class ExplorerPanel(QtWidgets.QScrollArea):
             b = QtWidgets.QToolButton()
             b.setObjectName("mpanel-button")
             b.setText(sign)
+            wear_icon(b)
             b.setToolTip(tip)
             b.setAccessibleName(tip)
             b.clicked.connect(lambda _=False, w=what: self.acted.emit(w, ()))

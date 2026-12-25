@@ -77,7 +77,7 @@ class Crumbs(QtWidgets.QWidget):
             " QToolButton#stage-piece[where=later] { color: palette(placeholder-text); }"
             " QToolButton#stage-tool { border: 1px solid palette(mid); border-radius: 5px;"
             " padding: 2px; background: palette(button); }"
-            " QToolButton#stage-tool:hover { border-color: palette(highlight); }"
+            " QToolButton#stage-tool:hover { border-color: palette(link); }"
             " QToolButton#stage-tool:checked { background: palette(highlight);"
             " color: palette(highlighted-text); }"
         )
