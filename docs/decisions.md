@@ -2693,3 +2693,18 @@ held things of four kinds, and Journey belonged beside the perspectives.
    to a debugger for the rules.
 7. **These two sections are the app's own** and stay the same whichever source is open. Their rows are graphkit-core's
    (`projection.app_sections`). Every key works as before.
+
+## D83. A panel docks where it is let go — 2026-12-25
+
+**Context.** Since D69 a panel could only be docked by ⇲, back in the area it was registered in, and panels sharing an area always split
+it evenly. The owner tried to dock floating panels by dragging them and nothing happened.
+
+**Decision.**
+1. **Drag a panel by its title** near the left, right or bottom edge, or over a docked panel (before or after it). An outline shows the
+   place; let go to dock there, anywhere else it floats. A docked panel that is pulled loose stays under the pointer.
+2. **The rule is graphkit-core's** (`Desk.landing`): it answers with the op that docks it and the place it would take, so the outline is
+   exactly where the panel goes, and an agent uses the same op (`dock` with `area` and `before`).
+3. **⇲ docks it where it was docked last.** The title's right-click menu offers the three sides. *Standard layout* brings every panel home.
+4. **Panels sharing a side have a line between them to drag** (op `split`). Neither goes under 15% of their room, the others keep theirs.
+5. **The graph keeps the centre;** nothing else docks there.
+6. **At 100%, past an edge counts as at the edge.** Zoomed out, that space is for parking panels.

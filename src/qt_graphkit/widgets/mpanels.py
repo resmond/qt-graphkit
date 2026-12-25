@@ -4,11 +4,14 @@
 draws each surface as a panel, and turns the person's drags and clicks into the desk's ops (an
 agent's ops come in by the same door, ``op``). It knows nothing of any app.
 
-- a panel's bar: drag to move (a docked one comes loose), ◱ shrink / ◳ grow, ⇱ float / ⇲ dock,
-  × hide, ⋯ its options (text size, attention, its sections' own options), right-click for more
+- a panel's bar: drag to move (a docked one comes loose; near the left, right or bottom edge, or
+  over a docked panel, an outline shows where it docks when let go), ◱ shrink / ◳ grow, ⇱ float / ⇲
+  dock, × hide, ⋯ its options (text size, attention, its sections' own options), right-click for
+  more
 - a section's header (when a panel holds more than its own one section): ▾ fold / ▸ unfold,
   ⇗ tear out, ⌂ back home, drag it onto any panel (beside, near a column's side; else into it)
-- the grip in a floating panel's corner resizes it; the gaps between docked areas move them
+- the grip in a floating panel's corner resizes it; the gaps between docked areas move them,
+  and the gaps between panels in one area share its room between them
 - the desk zooms and pans: Ctrl+wheel on the empty desk zooms at the pointer, Ctrl+Shift+wheel
   zooms from anywhere (Ctrl+wheel alone stays with the widget under it, e.g. the graph's own
   zoom), the wheel or a drag on the empty desk pans, a double-click there fits everything; text
@@ -24,7 +27,16 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import design as D
-from graphkit_core.mwidget.desk import ATTENTION, LOOK, THEME, ZOOM_STEP, Desk, LayoutError, Rect
+from graphkit_core.mwidget.desk import (
+    ATTENTION,
+    LOOK,
+    SIDES,
+    THEME,
+    ZOOM_STEP,
+    Desk,
+    LayoutError,
+    Rect,
+)
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
@@ -157,14 +169,19 @@ class _Bar(QtWidgets.QWidget):
         if not self.loose:
             self.loose = True
             if dv.desk.surface(self.panel.id).placement == "docked":
+                held = self.mapFromGlobal(self.press)
+                along = held.x() / max(1, self.width())
                 dv.op({"op": "float", "surface": self.panel.id}, animate=False)
-                self.start = self.panel.pos()
+                # it may float smaller, elsewhere: the pointer keeps hold of the bar
+                at = QtCore.QPoint(round(along * self.panel.width()), held.y())
+                self.start = dv.mapFromGlobal(self.press) - at
             self.panel.raise_()
         self.panel.move(self.start + d)
+        dv.mark_landing(self.panel, e.globalPosition().toPoint())
 
     def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
         if self.press is not None and self.loose:
-            self.panel.desk_view.moved(self.panel)
+            self.panel.desk_view.let_go(self.panel)
         self.press = None
 
     def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 - Qt override
@@ -354,7 +371,9 @@ class Panel(QtWidgets.QFrame):
         docked = s.placement == "docked"
         self.dock_b.setText("⇱" if docked else "⇲")
         wear_icon(self.dock_b)
-        self.dock_b.setToolTip("Float it" if docked else "Dock it again")
+        self.dock_b.setToolTip(
+            "Float it" if docked else "Dock it again (or drag it by its title to an edge)"
+        )
         self.grip.setVisible(not docked)
         self.hide_b.setVisible(id_closable(dv, self.id))
 
@@ -595,6 +614,46 @@ class _AreaEdge(QtWidgets.QWidget):
         self.press = None
 
 
+class _SplitEdge(QtWidgets.QWidget):
+    """The gap between two panels docked in one area: drag it to give one more of their room."""
+
+    def __init__(self, dv: MPanels, first: str, second: str) -> None:
+        super().__init__(dv)
+        self.dv, self.first, self.second = dv, first, second
+        self.press: QtCore.QPointF | None = None
+        self.across = False  # side by side: dragged left and right
+        self.whole, self.part0 = 1.0, 0.0
+
+    def place(self) -> None:
+        a, b = (self.dv.px(self.dv.desk.rect(sid)) for sid in (self.first, self.second))
+        self.across = self.dv.desk.surface(self.first).area == "bottom"
+        t = 2 * GAP
+        if self.across:
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+            self.setGeometry(b.left() - t, a.top(), t, a.height())
+        else:
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+            self.setGeometry(a.left(), b.top() - t, a.width(), t)
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = e.globalPosition()
+        a, b = (self.dv.desk.rect(sid) for sid in (self.first, self.second))
+        self.part0 = a.w if self.across else a.h
+        self.whole = self.part0 + (b.w if self.across else b.h)
+
+    def mouseMoveEvent(self, e) -> None:  # noqa: N802 - Qt override
+        if self.press is None:
+            return
+        d = e.globalPosition() - self.press
+        z = self.dv.desk.view["zoom"]
+        by = d.x() / max(1, self.dv.width()) if self.across else d.y() / max(1, self.dv.height())
+        op = {"op": "split", "surface": self.first, "after": self.second}
+        self.dv.op({**op, "share": (self.part0 + by / z) / self.whole}, animate=False)
+
+    def mouseReleaseEvent(self, e) -> None:  # noqa: N802 - Qt override
+        self.press = None
+
+
 class MPanels(QtWidgets.QWidget):
     """The desk: panels drawn from a ``Desk``. ``op`` is the one way in, for people, guides and
     scripts alike.
@@ -638,6 +697,11 @@ class MPanels(QtWidgets.QWidget):
         self._controls: dict[str, tuple[QtWidgets.QWidget, bool]] = {}
         self._handles: dict[str, SurfaceHandle] = {}
         self.edges = {a: _AreaEdge(self, a) for a in ("left", "right", "bottom")}
+        self.splits: dict[tuple[str, str], _SplitEdge] = {}
+        self.landing: tuple[dict, Rect] | None = None  # where the dragged panel would dock
+        self.mark = QtWidgets.QFrame(self)
+        self.mark.setObjectName("mpanel-drop")
+        self.mark.hide()
         self.setAcceptDrops(True)
         self.anims = QtCore.QParallelAnimationGroup(self)
         self.hovered = ""  # the panel under the pointer: the attention rule spares it
@@ -861,6 +925,18 @@ class MPanels(QtWidgets.QWidget):
             else:
                 edge.setGeometry(g.left() - t, g.top(), t, g.height())
             edge.raise_()
+        pairs = []
+        for area in self.edges:
+            row = [sid for sid in self.desk.beside(area) if sid not in self.held]
+            pairs += zip(row, row[1:], strict=False)
+        for pair in [p for p in self.splits if p not in pairs]:
+            self.splits.pop(pair).deleteLater()
+        for pair in pairs:
+            if pair not in self.splits:
+                self.splits[pair] = _SplitEdge(self, *pair)
+            self.splits[pair].place()
+            self.splits[pair].show()
+            self.splits[pair].raise_()
         for s in self.desk.surfaces:  # floating panels stay above the edges
             if s.shown and s.placement != "docked":
                 self.panels[s.id].raise_()
@@ -983,6 +1059,33 @@ class MPanels(QtWidgets.QWidget):
         self.fit()
 
     # ---- hand moves become ops -------------------------------------------------------------------
+    def mark_landing(self, p: Panel, at: QtCore.QPoint) -> None:
+        """While a panel is dragged (``at``: the pointer on the screen): outline where it would
+        dock if it were let go now, under the panel itself."""
+        pos = self.mapFromGlobal(at)
+        x, y = self.desk.to_desk(pos.x() / max(1, self.width()), pos.y() / max(1, self.height()))
+        self.landing = self.desk.landing(p.id, x, y)
+        if self.landing is None:
+            self.mark.hide()
+            return
+        look = self.desk.look
+        self.mark.setStyleSheet(
+            D.chrome_qss(self.desk.theme["scheme"], look["density"], self.base_px)
+        )
+        self.mark.setGeometry(self.px(self.landing[1]))
+        self.mark.show()
+        self.mark.raise_()
+        p.raise_()
+
+    def let_go(self, p: Panel) -> None:
+        """A dragged panel let go: docked where the outline is, else floating there."""
+        self.mark.hide()
+        landing, self.landing = self.landing, None
+        if landing is None:
+            self.moved(p)
+        else:
+            self.op(landing[0])
+
     def moved(self, p: Panel) -> None:
         W, H = self.width(), self.height()  # noqa: N806
         g = p.geometry()
@@ -1067,6 +1170,12 @@ class MPanels(QtWidgets.QWidget):
                 "Float it" if docked else "Dock it again",
                 lambda: self.op({"op": "float" if docked else "dock", "surface": sid}),
             )
+            for area in SIDES if s.home_area in SIDES else ():
+                if not (docked and s.area == area):
+                    m.addAction(
+                        f"Dock at the {area}",
+                        lambda area=area: self.op({"op": "dock", "surface": sid, "area": area}),
+                    )
         if len(s.sections()) == 1:
             self._put_menus(m, s.sections()[0])
         self._section_actions(m, s.sections())

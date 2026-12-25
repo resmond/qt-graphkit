@@ -169,3 +169,57 @@ def test_an_empty_list_says_what_to_do(qtbot):
         x.addItem("one")
     hinted, plain = (x.grab().toImage() for x in lists)
     assert hinted == plain
+
+
+# ---- docking by dragging (D83) ------------------------------------------------------------------
+def drag(dv, widget, to, start=None, let_go=True):
+    """Press on a widget, move the pointer to a point of the desk and let go."""
+    T, left = QtCore.QEvent.Type, Qt.MouseButton.LeftButton
+    at = QtCore.QPointF(widget.mapToGlobal(start or QtCore.QPoint(40, 6)))
+    end = QtCore.QPointF(dv.mapToGlobal(to))
+    steps = [(T.MouseButtonPress, at), (T.MouseMove, (at + end) / 2), (T.MouseMove, end)]
+    if let_go:
+        steps.append((T.MouseButtonRelease, end))
+    for kind, g in steps:
+        local = QtCore.QPointF(widget.mapFromGlobal(g.toPoint()))
+        mods = Qt.KeyboardModifier.NoModifier
+        ev = QtGui.QMouseEvent(kind, local, g, left, left, mods)
+        QtWidgets.QApplication.sendEvent(widget, ev)
+
+
+def test_a_panel_dragged_to_an_edge_is_outlined_and_docks_there(desk_view):
+    dv, p = desk_view, desk_view.panel("console")
+    dv.op({"op": "motion", "value": "reduced"})
+    dv.op({"op": "hide", "surface": "tools"})
+    drag(dv, p.bar, QtCore.QPoint(990, 300), let_go=False)
+    assert dv.mark.isVisible() and dv.mark.geometry().right() > 980
+    assert dv.desk.surface("console").placement == "floating"  # not yet
+    outline = dv.mark.geometry()
+    drag(dv, p.bar, QtCore.QPoint(990, 300))
+    s = dv.desk.surface("console")
+    assert (s.placement, s.area) == ("docked", "right") and not dv.mark.isVisible()
+    assert p.geometry() == outline
+
+
+def test_a_panel_let_go_over_the_graph_floats_under_the_pointer(desk_view):
+    dv, p = desk_view, desk_view.panel("work")
+    dv.op({"op": "motion", "value": "reduced"})
+    drag(dv, p.bar, QtCore.QPoint(500, 200))
+    assert dv.desk.surface("work").placement == "floating" and not dv.mark.isVisible()
+    assert p.geometry().contains(500, 200)
+    p.dock_b.click()
+    assert dv.desk.surface("work").area == "left"
+
+
+def test_dropped_on_a_docked_panel_they_share_and_the_line_between_moves(desk_view):
+    dv = desk_view
+    dv.op({"op": "motion", "value": "reduced"})
+    drag(dv, dv.panel("console").bar, QtCore.QPoint(120, 60))
+    assert dv.desk.beside("left") == ["console", "work"]
+    edge = dv.splits["console", "work"]
+    y = edge.geometry().center().y()
+    assert abs(y - 350) < 4
+    drag(dv, edge, QtCore.QPoint(120, y + 140), edge.rect().center())
+    assert abs(dv.panel("console").height() - 484) < 6
+    dv.op({"op": "float", "surface": "console"})
+    assert not dv.splits
