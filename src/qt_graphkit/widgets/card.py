@@ -67,6 +67,7 @@ class MWidgetCard(QtCore.QObject):
         self.on = False  # whether the body recedes at all (``start``)
         self.editing = False  # its editor is open: expanded
         self.seated = False  # its label is an item of one of the host's bars (``sit``)
+        self.sign = ""  # what its label shows in a bar instead of its title (``MWidgets.seat``)
         self.about = ""  # more than the label says, for its tip
         self.state = ""
         self.clock: Callable[[], float] = time.monotonic
@@ -131,7 +132,10 @@ class MWidgetCard(QtCore.QObject):
         """Its label is an item of a bar from now on: the bar places it, it looks like a button."""
         self.seated = True
         name = self.chip.objectName()
-        self._seat = follow(self.chip, lambda s: self.chip.setStyleSheet(seat_sheet(name, s)))
+        alone = bool(self.sign)
+        self._seat = follow(
+            self.chip, lambda s: self.chip.setStyleSheet(seat_sheet(name, s, alone))
+        )
         self.chip.setProperty("bar-font", True)
         fixed = QtWidgets.QSizePolicy.Policy.Fixed  # as high as its text, like the buttons beside
         self.chip.setSizePolicy(fixed, fixed)

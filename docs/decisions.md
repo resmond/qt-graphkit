@@ -2675,3 +2675,21 @@ bar whether it mattered or not. Brief: qt-graphkit-app `docs/briefs/2026-12-24-a
 6. **Menus left:** Source, Windows, Query, Journey. The Chat menu is in the Chat panel's ⋯; Settings, Agent writes and Editor link are in
    Windows. Every key works as before.
 7. **The Explorer is open at the start**, wide enough for its title lines.
+
+## D82. Two menus are left; Settings under ⋯; Journey and Frontiers in the Explorer — 2026-12-25
+
+**Context.** The last round of bringing the older controls together (D73 to D81). The owner went through the remaining menus: Windows
+held things of four kinds, and Journey belonged beside the perspectives.
+
+**Decision.**
+1. **The menu bar keeps Source and Query** for now. Later the developer of a Chart chooses what it shows.
+2. **Settings is a card under ⋯** at the right end of the menu bar (`MWidgets.seat(..., sign="⋯")`). Its switches act at once; *All
+   settings...* opens the window for the rest, which moves here bit by bit. Editor link and Agent writes are in it.
+3. **Light or dark is chosen in Layout only.** The settings file's `theme` still counts for a window with no kept layout.
+4. **Journey is a section of the Explorer:** the journeys, the open one unfolding to its guesses, and the guide scripts under a heading.
+5. **Frontiers is a section for unfinished work** until it has its own place. Each line says where it is heading. Now: Author a query,
+   Backstage, Presenter's window, Preview, Arrangement.
+6. **Frontiers replaces Backstage as the name for where experiments live** (cadcam-kg ADR 0008). Backstage is only the window, on its way
+   to a debugger for the rules.
+7. **These two sections are the app's own** and stay the same whichever source is open. Their rows are graphkit-core's
+   (`projection.app_sections`). Every key works as before.

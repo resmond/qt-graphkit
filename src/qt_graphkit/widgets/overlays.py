@@ -143,14 +143,16 @@ def box_sheet(name: str, colours: dict[str, str]) -> str:
     )
 
 
-def seat_sheet(name: str, scheme: str = "dark") -> str:
-    """The look of a card's label in a bar (``card.sit``): a flat button, blue while open."""
+def seat_sheet(name: str, scheme: str = "dark", alone: bool = False) -> str:
+    """The look of a card's label in a bar (``card.sit``): a flat button, blue while open;
+    ``alone``: a sign in a rounded bubble of its own."""
     c = D.COLOURS[scheme]
     thin, s0, s1 = D.BORDER["thin"], D.space(0), D.space(1)
     name = f"*#{name}"
+    edge, corner = (c["border-strong"], "large") if alone else ("transparent", "small")
     return (
-        f"{name} {{ border: {thin}px solid transparent; padding: {s0}px {s1}px;"
-        f" border-radius: {D.radius('small')}px; }}"
+        f"{name} {{ border: {thin}px solid {edge}; padding: {s0}px {s1}px;"
+        f" border-radius: {D.radius(corner)}px; }}"
         f" {name}:hover {{ background: {c['hover']}; }}"
         f' {name}[open="true"] {{ background: {c["accent-soft"]}; color: {c["accent-text"]};'
         f" border-color: {c['accent']}; }}"

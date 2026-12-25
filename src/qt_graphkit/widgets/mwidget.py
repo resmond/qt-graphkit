@@ -240,10 +240,12 @@ class MWidgets(QtCore.QObject):
             edited.connect(lambda: self.edit(mwidget, card.window))
         return card
 
-    def seat(self, mwidget: str, ref: str) -> None:
+    def seat(self, mwidget: str, ref: str, sign: str = "") -> None:
         """The label of ``mwidget``'s card is the part ``ref`` of a bar from now on (D73): the
-        card opens above it by a click, and the person moves it as any item of that bar."""
+        card opens above it by a click, and the person moves it as any item of that bar.
+        ``sign``: what it shows instead of the card's title, in a bubble of its own (⋯)."""
         card = self.cards[mwidget]
+        card.sign = sign
         card.sit()
         card._say()
         self.changed.connect(card.settle)
@@ -259,15 +261,20 @@ class MWidgets(QtCore.QObject):
         return None
 
     def make_card(
-        self, mwidget: str, window: QtWidgets.QWidget, body: type | None = None
+        self,
+        mwidget: str,
+        window: QtWidgets.QWidget,
+        body: type | None = None,
+        asked: bool = False,
     ) -> MWidgetCard:
         """A card built from ``mwidget``'s items, resting as its label in its corner of
         ``window``; open if it was left open. ``body``: another kind of body (an
-        ``unfolding.UnfoldingBody``, D68)."""
+        ``unfolding.UnfoldingBody``, D68). ``asked``: it opens by a click alone, as those along
+        the bottom do; else also by the pointer coming near."""
         if self.specs[mwidget].shape != "card":
             raise ValueError(f"{mwidget} is a {self.specs[mwidget].shape}, not a card")
         body = self.bodies[mwidget] = (body or MWidgetCardBody)(self, mwidget, window)
-        card = SpecCard(self, mwidget, body)
+        card = SpecCard(self, mwidget, body, asked)
         self.card(mwidget, card)
         card.start(True, self.kept_open(mwidget))
         return card
@@ -753,7 +760,9 @@ class MWidgetCardBody(QtWidgets.QFrame):
 class SpecCard(MWidgetCard):
     """A card built from its spec: its label says its title and summary values."""
 
-    def __init__(self, mw: MWidgets, mwidget: str, body: MWidgetCardBody) -> None:
+    def __init__(
+        self, mw: MWidgets, mwidget: str, body: MWidgetCardBody, asked: bool = False
+    ) -> None:
         chip = QtWidgets.QLabel(body.parentWidget())
         chip.setObjectName("mwidget-card-label")
         chip.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -762,7 +771,7 @@ class SpecCard(MWidgetCard):
         chip.customContextMenuRequested.connect(lambda _at: mw.edit(mwidget, chip.window()))
         chip.hide()
         along = mw.bottom is not None and mw.bottom.lists(mwidget)
-        super().__init__(body, chip, ASKED if along else CARD, in_status_bar=False)
+        super().__init__(body, chip, ASKED if along or asked else CARD, in_status_bar=False)
         self.mw, self.id = mw, mwidget
 
     def at_home(self) -> bool:
@@ -774,7 +783,8 @@ class SpecCard(MWidgetCard):
     def _say(self) -> None:
         text = self.mw.card_text(self.id)
         self.about = text if self.seated else ""
-        self.chip.setText(self.mw.specs[self.id].title if self.seated else text)
+        title = self.sign or self.mw.specs[self.id].title
+        self.chip.setText(title if self.seated else text)
         self.chip.adjustSize()
         super()._say()
 

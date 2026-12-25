@@ -1,4 +1,5 @@
-"""The Explorer's sections that stand still under the repositories (Perspectives, Work items).
+"""The Explorer's sections that stand still under the repositories (Perspectives,
+Work items, Journey, Frontiers).
 
 ``Foot`` draws ``graphkit_core.projection.sections`` ``SectionView``s with the panel's own rows, so
 the keys, the menus and ``acted`` are the Explorer's. A folded section is one line; an open one

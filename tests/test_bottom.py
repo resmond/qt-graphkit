@@ -293,3 +293,25 @@ def test_the_talk_card_opens_above_its_switches_though_it_was_dragged(bar):
     card.click()
     settle()
     assert box(bar, card.panel) == home
+
+
+def test_a_card_in_a_bar_at_the_top_opens_under_its_sign_by_a_click(win, qtbot):
+    items = (Item("more", "More", "part"),)
+    win.mw.specs["top"] = Spec("top", "Top", "bar", "top-right", items)
+    win.mw.specs["more"] = Spec("more", "More", "card", "top-right", (Item("a", "A", "toggle"),))
+    holder = win.holder = QtWidgets.QWidget()  # Qt for Python does not keep a corner widget alive
+    QtWidgets.QHBoxLayout(holder).addWidget(win.mw.bar("top"))
+    win.menuBar().addMenu("File")
+    win.menuBar().setCornerWidget(holder)
+    card = win.mw.make_card("more", win, asked=True)
+    win.mw.seat("more", "top/more", sign="⋯")
+    settle()
+    assert card.chip.text() == "⋯" and not card.panel.isVisible()
+    qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+    settle()
+    at = box(win, card.panel)
+    assert card.panel.isVisible() and win.rect().contains(at)
+    assert at.top() > card.label_rect().bottom()  # under it, not over it
+    qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
+    settle()
+    assert not card.panel.isVisible() and card.chip.isVisible()
