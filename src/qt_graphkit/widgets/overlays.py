@@ -33,10 +33,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from graphkit_core.messages import PROBLEM, SIGN, Messages
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.look import wear_icon
+from qt_graphkit.widgets.look import icon, scheme_at, wear_icon
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.bottom import Bottom
@@ -208,6 +209,12 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self.bottom_inset = 0  # px kept free below it (a button row)
         self._quiet: Callable[[str], bool] | None = None  # in a status bar: not said there
         self._own, self._bars = False, ""  # there: whether its text is said; the bar's message
+        self.messages = Messages()  # what the host says by its kind (``say``); a problem stays
+        self._read = False  # a problem with no room for its words was opened by a click
+        self._bar: QtWidgets.QStatusBar | None = None
+        self._passing = QtCore.QTimer(self)
+        self._passing.setSingleShot(True)
+        self._passing.timeout.connect(self._say_now)
         self._back = QtCore.QTimer(self)
         self._back.setSingleShot(True)
         self._back.setInterval(MESSAGE_MS)
@@ -263,7 +270,7 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         """Be the one place for messages in ``bar`` from now on: the host puts it where they are
         to stand. It says the bar's own messages (``showMessage``) while they last, else its own
         text for a while, else nothing. A text that is ``quiet`` is kept but not said."""
-        self._quiet = quiet
+        self._quiet, self._bar = quiet, bar
         if self._bottom is not None:
             self._bottom.remove(self._name)
             self._bottom = None
@@ -283,12 +290,43 @@ class MessageBubble(Aside, QtWidgets.QLabel):
         self._bars = text or ""
         self._say_now()
 
+    def say(self, kind: str, text: str, about: str = "", seconds: float = 0) -> None:
+        """A message by its kind (``graphkit_core.messages``): a report leaves by itself, a problem
+        stays until it is dismissed or the same action (``about``) succeeds."""
+        if self._quiet is None:
+            self.setText(f"{SIGN} {text}" if kind == PROBLEM else text)
+            return
+        self._own = False
+        self.messages.say(kind, text, about, seconds or MESSAGE_MS / 1000)
+        if self._bar is not None and self._bars:
+            self._bar.clearMessage()  # the newest is what stands there
+        self._say_now()
+
+    def solved(self, about: str) -> None:
+        """The action went well: a problem about it goes."""
+        self.messages.solved(about)
+        self._say_now()
+
+    def _problem(self) -> bool:
+        """Whether a problem is what stands there now."""
+        now = self.messages.now()
+        return not self._bars and not self._own and now is not None and now.kind == PROBLEM
+
     def said(self) -> str:
         """What stands in the status bar now ("" for nothing)."""
-        return self._bars or (self.text() if self._own else "")
+        now = self.messages.now()
+        return self._bars or (self.text() if self._own else "") or (now.shown if now else "")
 
     def _say_now(self) -> None:
-        self.setToolTip(self.said())
+        wait = self.messages.wait()
+        if wait is not None:
+            self._passing.start(int(wait * 1000) + 1)
+        problem, said = self._problem(), self.said()
+        self._read = False
+        self.setMinimumWidth(self.fontMetrics().height() if problem else 0)  # its sign, always
+        self.setToolTip(f"{said}\nClick to dismiss" if problem else said)
+        shape = Qt.CursorShape
+        self.setCursor(shape.PointingHandCursor if problem else shape.ArrowCursor)
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
@@ -298,8 +336,23 @@ class MessageBubble(Aside, QtWidgets.QLabel):
             return
         painter = QtGui.QPainter(self)
         room, elide = self.contentsRect(), Qt.TextElideMode.ElideRight
+        if self._problem():  # its own colour, a sign before it, and a × to send it away
+            side, scheme = self.fontMetrics().height(), scheme_at()
+            if self._cramped():
+                painter.setPen(QtGui.QColor(D.colour(scheme, "error")))
+                painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, SIGN)
+                return
+            at = QtCore.QRect(room.right() - side, 0, side, side)
+            at.moveCenter(QtCore.QPoint(at.center().x(), room.center().y()))
+            icon("x", scheme).paint(painter, at)
+            room.setRight(at.left() - D.space(1))
+            painter.setPen(QtGui.QColor(D.colour(scheme, "error")))
         text = self.fontMetrics().elidedText(self.said(), elide, room.width())
         painter.drawText(room, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+
+    def _cramped(self) -> bool:
+        """Whether there is no room for words: a problem then shows its sign alone."""
+        return self.contentsRect().width() < 8 * self.fontMetrics().height()
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt's name
         super().setText(text)
@@ -317,6 +370,13 @@ class MessageBubble(Aside, QtWidgets.QLabel):
 
     def dismiss(self) -> None:
         if self._quiet is not None:
+            if self._problem():
+                if self._cramped() and not self._read:  # read it first, then send it away
+                    self._read = True
+                    at = self.mapToGlobal(QtCore.QPoint(0, 0))
+                    QtWidgets.QToolTip.showText(at, self.toolTip(), self)
+                    return
+                self.messages.dismiss()
             self._own = False
             self._back.stop()
             self._say_now()
@@ -577,6 +637,45 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         return False
 
 
+NO_NEWS, NEWS, WAITING = NEWS_LEVELS = ("", "news", "waiting")
+DOT = 9  # px: a mark on a button
+
+
+class PanelButton(QtWidgets.QToolButton):
+    """A panel's button, with a mark on it when there is something new behind it: a filled dot for
+    what waits for the person, a ring for news. Shape tells them apart as well as colour."""
+
+    level = NO_NEWS
+
+    def set_news(self, level: str, why: str = "") -> None:
+        if level not in NEWS_LEVELS:
+            raise ValueError(f"news: one of {', '.join(map(repr, NEWS_LEVELS))}")
+        first = self.toolTip().split("\n")[0]
+        self.level = level
+        self.setToolTip(f"{first}\n{why}" if level and why else first)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        if not self.level:
+            return
+        c = D.COLOURS[scheme_at()]
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        edge = D.space(0)
+        spot = QtCore.QRectF(self.width() - DOT - edge, edge, DOT, DOT)
+        p.setPen(QtGui.QPen(QtGui.QColor(c["surface"]), 2))  # it stands clear of the icon
+        p.setBrush(QtGui.QColor(c["surface"]))
+        p.drawEllipse(spot)
+        if self.level == WAITING:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QtGui.QColor(c["mark"]))
+            p.drawEllipse(spot)
+        else:
+            p.setPen(QtGui.QPen(QtGui.QColor(c["accent"]), 2))
+            p.drawEllipse(spot.adjusted(1, 1, -1, -1))
+
+
 class ButtonColumn(Aside, QtWidgets.QWidget):
     """Medium buttons down the view's top right edge, a small gap between them, each with a
     frame of its own. ``add`` makes one (checkable: checked while its panel shows)."""
@@ -610,7 +709,7 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
         self.hide()
 
     def add(self, name: str, icon, tip: str) -> QtWidgets.QToolButton:
-        b = QtWidgets.QToolButton(self)
+        b = PanelButton(self)
         b.setObjectName("panel-button")
         if isinstance(icon, str):
             wear_icon(b, icon)
@@ -643,6 +742,11 @@ class ButtonColumn(Aside, QtWidgets.QWidget):
         b.setEnabled(available)
         tip = b.toolTip().split("\n")[0]
         b.setToolTip(tip if available or not why else f"{tip}\n{why}")
+
+    def set_news(self, name: str, level: str, why: str = "") -> None:
+        """A mark on a panel's button, wherever the person has put it: ``NEWS``, ``WAITING`` or
+        none; ``why`` joins its tool tip."""
+        self.buttons[name].set_news(level, why)
 
     def place(self) -> None:
         self.adjustSize()

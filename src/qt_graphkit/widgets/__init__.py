@@ -15,9 +15,12 @@ MWidget card the unfolding way; ``NoteCard`` takes quick notes (with ``Bubbles``
 ``ArrangedView`` shows a layered graph flat, melded or as a stack of planes (D70, provisional).
 ``Bottom`` places the controls that stand along the bottom of the window (D72).
 ``ExplorerPanel`` lists the person's repositories, one card open; ``LookInside`` shows the start of
-a file beside its row, and ``DiffPanel`` a file's difference."""
+a file beside its row, and ``DiffPanel`` a file's difference.
+``ApprovalCard`` asks the person what a model may do, without blocking the window; ``WaitingItem``
+is its place in a bar, and ``ask`` the dialog for a question after the person's own click (D80)."""
 
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.approval import ApprovalCard, WaitingItem, ask, dialog_buttons
 from qt_graphkit.widgets.arrangement import ArrangedView
 from qt_graphkit.widgets.authoring import AuthoringView, FocusSteps, Overview
 from qt_graphkit.widgets.backstage import BackstageWindow
@@ -44,6 +47,10 @@ from qt_graphkit.widgets.supernotes import SuperPanels
 from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
 
 __all__ = [
+    "ApprovalCard",
+    "WaitingItem",
+    "ask",
+    "dialog_buttons",
     "DiffPanel",
     "ExplorerPanel",
     "LookInside",
