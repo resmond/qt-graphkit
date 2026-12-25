@@ -4,7 +4,7 @@ How the app's own surfaces look: panels, cards, bars, buttons, labels, menus and
 The graph itself (nodes, edges, their colours and shapes) is not covered here and stays as it is.
 
 The values live in one place, `graphkit_core.mwidget.design`; this page says how they are used. When the two differ, that is a
-mistake to mend, not a choice. Until the sweep that applies this guide is done, the app still differs from it in many places.
+mistake to mend, not a choice. The sweep of 2026-12-24 (D79) applied it to every panel and card.
 
 ![A panel and a card in this style (a mock-up)](pictures/style-panel-and-card.png)
 

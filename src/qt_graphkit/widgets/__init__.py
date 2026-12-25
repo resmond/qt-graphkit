@@ -33,6 +33,7 @@ from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.explorer import ExplorerPanel
 from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, describe_load
 from qt_graphkit.widgets.guide import GuideDisplay
+from qt_graphkit.widgets.hinted_list import HintedList
 from qt_graphkit.widgets.look_inside import LookInside
 from qt_graphkit.widgets.mpanels import MPanels, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
@@ -53,6 +54,7 @@ __all__ = [
     "dialog_buttons",
     "DiffPanel",
     "ExplorerPanel",
+    "HintedList",
     "LookInside",
     "ArrangedView",
     "AuthoringView",

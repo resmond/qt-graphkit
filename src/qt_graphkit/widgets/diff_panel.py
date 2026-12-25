@@ -36,6 +36,7 @@ class DiffPanel(QtWidgets.QWidget):
         column.addWidget(self.head)
         self.page = ChangePage()
         self.page.setReadOnly(True)
+        self.page.setPlaceholderText("Click a changed file in the Explorer to see what changed")
         self.page.event_clicked.connect(self._event)
         column.addWidget(self.page, 1)
         self.instead = QtWidgets.QWidget()

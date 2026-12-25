@@ -154,3 +154,18 @@ def test_a_kept_layout_comes_back(desk_view):
     assert desk_view.desk.surface("console").placement == "floating"
     assert desk_view.text_zoom == 0.5
     assert not desk_view.restore({"surfaces": []})
+
+
+def test_an_empty_list_says_what_to_do(qtbot):
+    from qt_graphkit.widgets import HintedList
+
+    lists = HintedList("Nothing yet: add one"), HintedList("")
+    for x in lists:
+        qtbot.addWidget(x)
+        x.resize(300, 100)
+    hinted, plain = (x.grab().toImage() for x in lists)
+    assert hinted != plain
+    for x in lists:
+        x.addItem("one")
+    hinted, plain = (x.grab().toImage() for x in lists)
+    assert hinted == plain

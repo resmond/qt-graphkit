@@ -2,7 +2,7 @@
 id: brief-2026-12-22-popups-in-panels-check
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - src/qt_graphkit/widgets/mpanels.py
   - src/qt_graphkit/widgets/overlays.py
