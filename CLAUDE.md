@@ -3,7 +3,7 @@
 Python-scriptable, source-agnostic graph view component on NodeGraphQt. Hosts: the standalone
 app (`~/src/qt-graphkit-app`), later FreeCAD and LinuxCNC plug-ins.
 Design doc and phased task list (the plan of record): `docs/plan.md` (imported 2026-12-01 from
-the original shared doc; keep it current here). Decisions are recorded in `docs/decisions.md`.
+the original shared doc; keep it current here). Decisions are recorded in `docs/decisions.md`. Anything visible around the graph follows `docs/style-guide.md`.
 The graph model and the sources (`GraphSource`, adapters, mapping files) live in graphkit-core
 (`../graphkit-core`, no Qt, D20); change them there.
 

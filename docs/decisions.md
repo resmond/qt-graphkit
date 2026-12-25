@@ -2626,3 +2626,22 @@ draws a bar's ground gives what stands in it its colours too (`MWidgetBar.set_co
 **Left out on purpose:** discard, force push, merge, rebase, stash, deleting branches, resolving conflicts, amending.
 
 **Open, for the owner:** a review of how the chat follows, right after the merge.
+
+## D79. One style for all surfaces: quiet surroundings, raised buttons, strong and soft labels — 2026-12-24
+
+**Context.** Colours came from three places (the design table, the desktop's palette, a fixed dark scheme), so cards and panels did not
+match, and amber meant several things. The owner compared pictures of our window with products known for a clean look (Linear, JetBrains
+Islands, Qt Creator) and chose from mock-ups.
+
+**Decision.** `docs/style-guide.md` is the rule for every surface around the graph. In short:
+1. **Dark is the main look**, light is kept in step; all colours from `design.COLOURS`, warm gray.
+2. **Blue means chosen, amber means "look here"**, each only that.
+3. **What can be pressed looks raised.** Chosen and not available are flat. The owner preferred today's raised buttons to the flat ones
+   of the first mock-up.
+4. **Labels are bold with a quiet fact after them**, and what belongs to them is stepped in, as in the Explorer (D78).
+5. **Title bars are plain** with a coloured mark. This replaces the tinted bars of 2026-12-19 ("never plain grey").
+6. **All panels have the same shade.** This replaces the tones that follow attention as the usual look (D69, point 2).
+
+**Unchanged:** the graph, its nodes and its colours.
+
+**Not yet applied:** the sweep through the surfaces is its own piece of work.
