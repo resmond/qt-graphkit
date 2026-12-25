@@ -357,6 +357,7 @@ class MWidgetBar(QtWidgets.QWidget):
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(4)
         self.shown: dict[str, QtWidgets.QWidget] = {}  # ref -> what stands for it now
+        self.colours: QtGui.QPalette | None = None  # the host's for this bar (``set_colours``)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         self.setToolTip(f"{mw.specs[mwidget].title}: right-click to change it")
@@ -398,7 +399,20 @@ class MWidgetBar(QtWidgets.QWidget):
                 w.show()
                 self.shown[p.ref] = w
         self._give_font()
+        self._give_colours()
         self.rebuilt.emit()
+
+    def set_colours(self, palette: QtGui.QPalette | None) -> None:
+        """What stands in the bar in these colours (None: the application's), for a host that
+        draws the bar's ground itself: the desktop's palette may be dark on a light bar. Given to
+        each of them, now and when the bar is drawn again: a style sheet above the bar takes a
+        palette set on the bar away as the window shows."""
+        self.colours = palette
+        self._give_colours()
+
+    def _give_colours(self) -> None:
+        for w in self.shown.values():
+            w.setPalette(self.colours if self.colours is not None else QtGui.QPalette())
 
     def _box(self) -> QtWidgets.QBoxLayout:
         """A box for neighbours of one group; how it looks is the host's (``box_sheet``)."""

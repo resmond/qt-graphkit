@@ -2602,3 +2602,6 @@ by expanding and hiding could not be opened again. The owner: keep both the look
 **Not kept:** places moved by hand, opened texts, and nodes a query computed (they are in no database). The dialog says so.
 
 **Unchanged:** a model's `save_perspective` keeps the look and the perspective's own selection.
+
+**Afterwards, the same day:** on a dark desktop with the app set to light, the bar's words were white on white. A host that
+draws a bar's ground gives what stands in it its colours too (`MWidgetBar.set_colours`).
