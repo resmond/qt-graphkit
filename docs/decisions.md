@@ -2746,3 +2746,19 @@ The first guided walk with the owner also needed two things a guide could not po
    when it never comes.
 7. **A callout stands clear of what the person works in** (`GuideDisplay.in_use`): an open note and a waiting question. It moves aside when
    one opens beside it.
+
+## D86. A quick note starts with what it is about, and saved views go with their graph — 2026-12-25
+
+**Context.** The owner's first guided walk left four quick notes. Three had nothing in "doing", because clicks in the Explorer were not
+heard. The view saved during it landed beside the app's own code: a database source did not say where its files are.
+
+**Decision.**
+1. **Choose first, then write.** Quick note turns to the attention colour and says **Select item**. A click on anything is attached, not
+   carried out; in the graph it selects a node as ever. That click, Esc or the button again opens the note. An offered note opens at once.
+2. **The note is about twice as wide** (1100 px, or what the window has), and narrower
+   while another card stands open beside it.
+3. **Close on save** stands at the note's foot, on at first, and is kept. Unticked, the note stays ready for the next one.
+4. **What is done in the Explorer is heard,** as what was done and to what; a file is named without its folder.
+5. **A graph read from several checkouts has a home:** the project its queries take by default, else the first one listed. Work items and
+   saved perspectives go there, and the question that saves says whose they will be.
+6. **An example journey of another copy of the app** opens as this copy's own when the two are the same, so it is listed once.

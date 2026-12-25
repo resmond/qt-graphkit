@@ -7,7 +7,8 @@ The card is made for a series of notes (the owner, 2026-12-18): it opens **Ready
 alone turns the microphone on and off; with it on, Space saves; with it off, Enter saves
 (Shift+Enter: a new line). After a save it is Ready again; an empty note is not saved. **Pick**
 (⌖, on by default) makes a click on a field of a card attach that field instead of changing it
-(the host picks: ``toggle_target``). ⤢ grows the card into **super-notes** (``supernotes``).
+(the host picks: ``toggle_target``). With **Close on save** ticked a note closes once it is saved
+(D86); without, it is Ready for the next. ⤢ grows the card into **super-notes** (``supernotes``).
 """
 
 from __future__ import annotations
@@ -160,6 +161,7 @@ class NoteCard(QtWidgets.QFrame):
     expanded = Signal(bool)  # super-notes on or off
     super_sent = Signal(str)  # a statement, as Markdown
     took = Signal(object)  # ops from spoken words, cleaned (super-notes)
+    close_on_save_changed = Signal(bool)  # ticked or not, by the person
     resized = Signal()  # something in it folded out or in: its host places it again
 
     def __init__(
@@ -171,6 +173,7 @@ class NoteCard(QtWidgets.QFrame):
         listen_at_once: bool = False,
         cleaner: CleanerConfig | None = None,
         folder: Folder | None = None,
+        close_on_save: bool = False,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("note")
@@ -306,6 +309,12 @@ class NoteCard(QtWidgets.QFrame):
         self.level.setVisible(speech.can)
         if speech.can:
             self.level.setToolTip(f"🎙 {microphone() or 'the default microphone'}")
+        self.close_on_save = QtWidgets.QCheckBox("Close on save")
+        self.close_on_save.setChecked(close_on_save)
+        self.close_on_save.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.close_on_save.setToolTip("Off: the note stays open, ready for the next one")
+        self.close_on_save.toggled.connect(self.close_on_save_changed)
+        bottom.addWidget(self.close_on_save)
         bottom.addWidget(self.level, 1)
         self.mic = QtWidgets.QPushButton("Speak")
         self.mic.setObjectName("mic")
@@ -525,6 +534,7 @@ class NoteCard(QtWidgets.QFrame):
             else "Ctrl to speak, or type…"
         )
         self.fold.setVisible(False)
+        self.close_on_save.setVisible(not on)  # a statement is sent, not saved
         self.more.setChecked(False)
         self.keep.setText("Add" if on else "Save")
         self.keep.setToolTip("Add what is typed to the statement (Enter)" if on else "Save (Enter)")
@@ -784,6 +794,9 @@ class NoteCard(QtWidgets.QFrame):
             self.editing = None
         self.saved.emit(note)
         self.count += 0 if changed else 1
+        if self.close_on_save.isChecked():
+            self.cancel()
+            return
         # ready for the next one: the words, attachments and tags go; the card stays
         self.text.clear()
         self.targets = []

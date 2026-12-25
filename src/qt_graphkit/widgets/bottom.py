@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from graphkit_core.mwidget.bottom import Box, Order, Piece, arrange
 
-from qt_graphkit._qt import QtCore, QtWidgets
+from qt_graphkit._qt import QtCore, QtWidgets, Signal
 from qt_graphkit.widgets.overlays import MARGIN, window_room
 
 
@@ -35,6 +35,8 @@ class _Part:
 
 
 class Bottom(QtCore.QObject):
+    company = Signal()  # a control was shown or hidden: one that can be narrower may be now
+
     def __init__(self, window: QtWidgets.QWidget, order: Order) -> None:
         super().__init__(window)
         self.window, self.order = window, order
@@ -66,6 +68,12 @@ class Bottom(QtCore.QObject):
         at = self._arranged((name, is_open), size)[name, is_open]
         self._soon.start()  # the others, around it
         return QtCore.QPoint(at[0], at[1])
+
+    def fits(self, name: str, size: QtCore.QSize, is_open: bool = False) -> bool:
+        """Whether a control's widget of that size covers no other open one."""
+        placed = {k: QtCore.QRect(*b) for k, b in self._arranged((name, is_open), size).items()}
+        mine = placed.pop((name, is_open))
+        return not any(r.intersects(mine) for (_, opened), r in placed.items() if opened)
 
     def arrange(self) -> None:
         """Every control here at its place."""
@@ -104,6 +112,8 @@ class Bottom(QtCore.QObject):
         kinds = QtCore.QEvent.Type
         if event.type() in (kinds.Show, kinds.Hide, kinds.Resize):
             self._soon.start()
+            if event.type() != kinds.Resize:
+                QtCore.QTimer.singleShot(0, self, self.company.emit)
         return False
 
 
