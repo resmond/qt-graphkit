@@ -16,6 +16,7 @@ from graphkit_core.explorer.view import Act, CardView, Row, View
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.explorer_foot import Foot, Footed
 from qt_graphkit.widgets.explorer_row import ENTER, KINDS, LineRow, Look, swatch_icon, words
 from qt_graphkit.widgets.look import wear_icon
 
@@ -133,6 +134,7 @@ class ExplorerPanel(QtWidgets.QScrollArea):
         self.add: LineRow | None = None
         self.column.addStretch(1)
         self.controls = self._make_controls()
+        self.foot = Foot(self)  # a host puts it under the panel (``with_foot``)
 
     def _make_controls(self) -> QtWidgets.QWidget:
         """For the panel's title row."""
@@ -160,6 +162,11 @@ class ExplorerPanel(QtWidgets.QScrollArea):
             self.look = look
             if self.view is not None:
                 self.show_view(self.view)
+            self.foot.show_sections(self.foot.views)
+
+    def with_foot(self) -> QtWidgets.QWidget:
+        """The panel over its fixed sections, as one widget for a host's panel."""
+        return Footed(self)
 
     # ---- drawing ---------------------------------------------------------------------------------
     def make_row(self, row: Row) -> QtWidgets.QWidget:
@@ -249,10 +256,13 @@ class ExplorerPanel(QtWidgets.QScrollArea):
             if card is not None and card.card is not None:
                 some = (card.rows.get(r.key) for r in (card.card.head, *card.card.rows))
                 out += [w for w in some if isinstance(w, LineRow)]
-        return [*out, self.add] if self.add is not None else out
+        if self.add is not None:
+            out.append(self.add)
+        return out + self.foot.line_rows()
 
     def row(self, key: str) -> QtWidgets.QWidget | None:
-        return next((c.rows[key] for c in self.cards.values() if key in c.rows), None)
+        holders = (*self.cards.values(), *self.foot.sections.values())
+        return next((c.rows[key] for c in holders if key in c.rows), None)
 
     # ---- what the person does ------------------------------------------------------------------
     def _act(self, act: Act | None) -> None:
@@ -266,7 +276,8 @@ class ExplorerPanel(QtWidgets.QScrollArea):
     def _to(self, row: LineRow) -> None:
         self._aim = None
         row.setFocus(Qt.FocusReason.OtherFocusReason)
-        self.ensureWidgetVisible(row, 0, D.space(3))
+        if not self.foot.reveal(row):
+            self.ensureWidgetVisible(row, 0, D.space(3))
 
     def focusInEvent(self, event) -> None:  # noqa: N802 - Qt override
         """The Tab key comes to the panel as one stop: on the open card, or the first one."""
@@ -304,12 +315,12 @@ class ExplorerPanel(QtWidgets.QScrollArea):
             self._to(rows[-1])
         elif key == Qt.Key.Key_Right:
             if row.arrow is False:
-                self._act(row.click)
+                self._act(row.fold or row.click)
             elif row.arrow:
                 self._to(rows[min(at + 1, len(rows) - 1)])
         elif key == Qt.Key.Key_Left:
             if row.arrow:
-                self._act(row.click)
+                self._act(row.fold or row.click)
             else:
                 self._to(self._above(rows, at))
         elif key in ENTER:

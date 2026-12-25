@@ -109,6 +109,10 @@ class LineRow(QtWidgets.QWidget):
         """Where the row's own content begins."""
         return D.space(0) + self.row.depth * self._step()
 
+    def _arrow_end(self) -> int:
+        """Up to here a click is for the arrow, when the row has one of its own."""
+        return self._start() + self._wide(Text(OPEN)) + D.space(0)
+
     # ---- its buttons: there while it is pointed at or has the focus
     @property
     def active(self) -> bool:
@@ -121,7 +125,7 @@ class LineRow(QtWidgets.QWidget):
         self.buttons = []
 
     def _show_buttons(self) -> None:
-        if not (self.active and self.row.acts):
+        if not ((self.active or self.row.stay) and self.row.acts):
             self._drop_buttons()
             return
         if not self.buttons:
@@ -161,6 +165,10 @@ class LineRow(QtWidgets.QWidget):
         if last is None or not last.bold:
             return 0
         return self._wide(last) + D.space(1)
+
+    def wide(self, texts: Sequence[Text]) -> int:
+        """How much room these take on the line, one after the other."""
+        return sum(self._wide(t) + D.space(1) for t in texts)
 
     def _wide(self, text: Text) -> int:
         f = self.look.font(self.font(), text)
@@ -202,6 +210,8 @@ class LineRow(QtWidgets.QWidget):
         wide = self._wide(Text(OPEN))
         if row.arrow is not None:
             self._text(p, sign, x, wide)
+            x += wide + gap
+        elif row.hang:
             x += wide + gap
         elif row.icon and row.kind == V.LINE and row.depth:
             x += wide + gap if row.guides or row.icon.startswith("file") else 0
@@ -304,8 +314,11 @@ class LineRow(QtWidgets.QWidget):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
         inside = self.rect().contains(event.position().toPoint())
-        if self._pressed and not self._twice and inside and self.row.click is not None:
-            self.acted.emit(self.row.click)
+        act = self.row.click
+        if self.row.fold is not None and event.position().x() < self._arrow_end():
+            act = self.row.fold
+        if self._pressed and not self._twice and inside and act is not None:
+            self.acted.emit(act)
         self._pressed = False
         event.accept()
 

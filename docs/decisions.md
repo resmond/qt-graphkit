@@ -2644,4 +2644,34 @@ Islands, Qt Creator) and chose from mock-ups.
 
 **Unchanged:** the graph, its nodes and its colours.
 
-**Not yet applied:** the sweep through the surfaces is its own piece of work.
+**Applied** on the `one-style` branch (qt-graphkit-app `docs/briefs/2026-12-24-one-style-and-last-menus.md`).
+
+## D80. Questions wait on a card; a panel says it has news; a problem stays — 2026-12-24
+
+**Context.** A question from a chat or an editor stopped the whole app with a dialog, and several could stack up. A message passed by in the
+bar whether it mattered or not. Brief: qt-graphkit-app `docs/briefs/2026-12-24-approvals-and-messages.md`.
+
+**Decision.**
+1. **Questions wait** in one card at the bottom right (`ApprovalCard`). It says who asks, what in one sentence, and names each button for
+   what it does. Nothing takes the focus; the graph stays usable. Resting, it is one item in the bottom bar.
+2. **The words and the queue are graphkit-core's** (`tools.Words`, `approvals.Approvals`). A request from an editor lapses after ten
+   minutes. Only a tool that must answer at once on the window's own thread still refuses instead of waiting.
+3. **A panel button carries a mark**: news, or a question waiting. Its tool tip says why.
+4. **Messages have a kind.** A report leaves by itself; a problem stays until it is dismissed, or the same action succeeds.
+5. **No Yes / No / OK** on the app's own dialogs: `ask(parent, title, question, yes, no)`.
+
+## D81. The Explorer holds Perspectives and Work items; four menus are left — 2026-12-24
+
+**Context.** With the Explorer in place (D78), the owner wanted saved perspectives at its bottom, and the work items too as VS Code shows them.
+
+**Decision.**
+1. **Two sections stand still under the repositories** (`ExplorerPanel.foot`). Folded, each is one line with one fact. Open, they take what
+   they need, up to six tenths of the panel, and scroll by themselves.
+2. **The rows are graphkit-core's** (`projection.sections`), made from the projections VS Code draws.
+3. **They follow the open source, not the active repository**, so the title line says whose they are.
+4. **On a work item the arrow unfolds and the line opens it** in the Work items panel (`Row.fold`). Folders do both with either.
+5. **The View card loses its Perspective section** (D77). Step back, viewpoint and turns are under Graph; Open in editor is under Selected
+   nodes.
+6. **Menus left:** Source, Windows, Query, Journey. The Chat menu is in the Chat panel's ⋯; Settings, Agent writes and Editor link are in
+   Windows. Every key works as before.
+7. **The Explorer is open at the start**, wide enough for its title lines.

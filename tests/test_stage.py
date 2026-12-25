@@ -41,6 +41,9 @@ def looks(w):
 def test_the_graph_leaves_whole_and_comes_back_as_it_was(qtbot, shown):
     window, w = shown
     view = w.sync.node_graph.viewer()
+    was = None
+    while was != (was := looks(w)):  # the first fit came: on a busy machine it may be late
+        qtbot.wait(150)
     view.scale(1.7, 1.7)
     view.set_scene_rect([40, 30, 500, 350])
     before = looks(w)
