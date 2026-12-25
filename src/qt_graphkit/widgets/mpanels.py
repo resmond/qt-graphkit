@@ -12,10 +12,12 @@ agent's ops come in by the same door, ``op``). It knows nothing of any app.
   ⇗ tear out, ⌂ back home, drag it onto any panel (beside, near a column's side; else into it)
 - the grip in a floating panel's corner resizes it; the gaps between docked areas move them,
   and the gaps between panels in one area share its room between them
+- the text of a panel: Ctrl+wheel over it, or Ctrl+plus and Ctrl+minus while working in it (a plain
+  panel, such as the graph, does its own: ``steps``)
 - the desk zooms and pans: Ctrl+wheel on the empty desk zooms at the pointer, Ctrl+Shift+wheel
-  zooms from anywhere (Ctrl+wheel alone stays with the widget under it, e.g. the graph's own
-  zoom), the wheel or a drag on the empty desk pans, a double-click there fits everything; text
-  follows a moment after the wheel stops. Not at 100%, the home area is drawn as an outline.
+  zooms from anywhere, the wheel or a drag on the empty desk pans, a double-click there fits
+  everything; text follows a moment after the wheel stops. Not at 100%, the home area is drawn as
+  an outline.
 
 Looks (colours, radius, spacing, shadows, attention, tones) all come from
 ``graphkit_core.mwidget.design``; this module only applies them. A floating panel also takes
@@ -40,7 +42,7 @@ from graphkit_core.mwidget.desk import (
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
-from qt_graphkit.widgets.look import SIGNS, wear_icon
+from qt_graphkit.widgets.look import SIGNS, calm_wheel, wear_icon
 
 MIME = "application/x-mpanel-section"
 GAP = 3  # px between docked panels: also where an area's edge is dragged
@@ -658,14 +660,15 @@ class MPanels(QtWidgets.QWidget):
     """The desk: panels drawn from a ``Desk``. ``op`` is the one way in, for people, guides and
     scripts alike.
 
-    ``contents``: a widget for each section; ``plain``: surfaces drawn without content styling
-    or graphics effects (a view with its own painting, such as the graph); ``fixed``: surfaces
-    without a hide button; ``extras``: a section's own options for the ⋯ menu (``fn(menu)``),
-    which travel with the section; ``context_text(name)``: what a section's data context shows
-    as, when it stands away from home."""
+    ``base_px``: the size of its text when the desk's ``text`` is 1. ``contents``: a widget for
+    each section; ``plain``: surfaces drawn without content styling or graphics effects (a view
+    with its own painting, such as the graph); ``fixed``: surfaces without a hide button;
+    ``extras``: a section's own options for the ⋯ menu (``fn(menu)``), which travel with the
+    section; ``context_text(name)``: what a section's data context shows as, when it stands away
+    from home."""
 
     changed = Signal()  # after every op
-    look_changed = Signal()  # density, motion, scheme or tone changed
+    look_changed = Signal()  # density, motion, scheme, tone or the text size changed
     tone_changed = Signal(str)  # a panel took another scheme with its attention
     shown_changed = Signal(str, bool)  # a surface was shown or hidden
 
@@ -674,7 +677,7 @@ class MPanels(QtWidgets.QWidget):
         desk: Desk,
         contents: dict[str, QtWidgets.QWidget],
         *,
-        base_px: int = 13,
+        base_px: float = 13,
         plain: tuple[str, ...] = (),
         fixed: tuple[str, ...] = (),
         extras: dict[str, Callable[[QtWidgets.QMenu], None]] | None = None,
@@ -684,7 +687,9 @@ class MPanels(QtWidgets.QWidget):
         super().__init__(parent)
         self.setObjectName("mpanel-desk")
         self.desk = desk
-        self.base_px = base_px
+        self.full_px = base_px
+        self.steps: dict[str, Callable[[int], None]] = {}  # a plain panel's own Ctrl+plus / minus
+        self._turned = 0  # of the wheel, towards the next step of text
         self.plain, self.fixed = set(plain), set(fixed)
         self.extras = dict(extras or {})
         self.context_text = context_text
@@ -707,7 +712,7 @@ class MPanels(QtWidgets.QWidget):
         self.hovered = ""  # the panel under the pointer: the attention rule spares it
         # surfaces kept out of sight without hiding them in the model (MakeRoom's strips)
         self.held: set[str] = set()
-        self._look = {**desk.look, **desk.theme}
+        self._look = self._look_now()
         self._shown = {s.id: s.shown for s in desk.surfaces}
         # geometry follows a zoom at once, text a moment later (one restyle when the wheel stops)
         self.text_zoom = desk.view["zoom"]
@@ -722,6 +727,14 @@ class MPanels(QtWidgets.QWidget):
     @property
     def ms(self) -> int:  # reduced motion: no animation at all
         return D.MOTION_MS[self.desk.look["motion"]]
+
+    @property
+    def base_px(self) -> int:
+        """The body text's size now, before a panel's own font and the zoom."""
+        return max(6, round(self.full_px * self.desk.text))
+
+    def _look_now(self) -> dict:
+        return {**self.desk.look, **self.desk.theme, "text": self.desk.text}
 
     # ---- the one way in --------------------------------------------------------------------------
     def op(self, op: dict, animate: bool = True, quiet: bool = False, strict: bool = False) -> bool:
@@ -738,8 +751,8 @@ class MPanels(QtWidgets.QWidget):
                 raise
             QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), str(err))
             return False
-        if {**self.desk.look, **self.desk.theme} != self._look:
-            self._look = {**self.desk.look, **self.desk.theme}
+        if self._look_now() != self._look:
+            self._look = self._look_now()
             self.look_changed.emit()
         self.sync(animate)
         if self.text_zoom != self.desk.view["zoom"]:
@@ -806,7 +819,7 @@ class MPanels(QtWidgets.QWidget):
         """A kept layout (``Desk.to_json``), once every surface is added; False: it did not fit
         these surfaces and the layout stays as registered."""
         ok = self.desk.restore(data)
-        self._look = {**self.desk.look, **self.desk.theme}
+        self._look = self._look_now()
         self.text_zoom = self.desk.view["zoom"]
         self.sync(animate=False)
         self.look_changed.emit()
@@ -1003,24 +1016,63 @@ class MPanels(QtWidgets.QWidget):
             self.refresh()
 
     def eventFilter(self, obj, e) -> bool:  # noqa: N802 - Qt override
-        """Ctrl+Shift+wheel anywhere on the desk zooms the desk."""
-        if (
-            e.type() == QtCore.QEvent.Type.Wheel
-            and isinstance(obj, QtWidgets.QWidget)
-            and (obj is self or self.isAncestorOf(obj))
-        ):
-            mods = e.modifiers()
-            if (
-                mods & Qt.KeyboardModifier.ControlModifier
-                and mods & Qt.KeyboardModifier.ShiftModifier
-            ):
-                d = e.angleDelta()
-                step = d.y() or d.x()
-                if step:
-                    pos = self.mapFromGlobal(e.globalPosition().toPoint())
-                    self.zoom_by(ZOOM_STEP if step > 0 else 1 / ZOOM_STEP, QtCore.QPointF(pos))
-                return True
-        return False
+        """The one rule for the wheel, and the keys for a panel's text. Ctrl+Shift+wheel anywhere
+        in the window zooms the desk; Ctrl+wheel over a panel sizes its text (a plain one, such as
+        the graph, zooms itself); the wheel alone is the widget's, but turns no control that was
+        not clicked on."""
+        kind, types = e.type(), QtCore.QEvent.Type
+        if kind not in (types.Wheel, types.Show, types.KeyPress):
+            return False
+        if not isinstance(obj, QtWidgets.QWidget):
+            return False
+        if kind == types.KeyPress:  # only what nothing in the window wanted
+            return obj is self.window() and self._text_key(e)
+        if kind == types.Show or not e.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            return self._ours(obj) and calm_wheel(obj, e)
+        d = e.angleDelta()
+        turn = d.y() or d.x()
+        if e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            if obj.window() is not self.window():
+                return False
+            if turn:
+                pos = self.mapFromGlobal(e.globalPosition().toPoint())
+                self.zoom_by(ZOOM_STEP if turn > 0 else 1 / ZOOM_STEP, QtCore.QPointF(pos))
+            return True
+        sid = self.panel_of(obj)
+        if not sid or sid in self.plain:
+            return False
+        self._turned = turn if turn * self._turned < 0 else self._turned + turn
+        steps = int(self._turned / 120)  # a touchpad sends a turn in small parts
+        if steps:
+            self._turned -= steps * 120
+            self.step_text(sid, steps)
+        return True
+
+    def _ours(self, widget: QtWidgets.QWidget) -> bool:
+        """In this window or one of its dialogs: a host's other windows keep their ways."""
+        mine, w = self.window(), widget
+        while w is not None and w is not mine:
+            w = w.parentWidget()
+        return w is mine
+
+    def step_text(self, sid: str, steps: int) -> None:
+        """One panel's text larger or smaller by steps."""
+        if sid not in self.plain:
+            self.op(self.desk.font_step(sid, steps), animate=False)
+        elif sid in self.steps:
+            self.steps[sid](steps)
+
+    def _text_key(self, e) -> bool:
+        """Ctrl+plus / Ctrl+minus: the panel with the focus, else the one under the pointer."""
+        mods = e.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        steps = {Qt.Key.Key_Plus: 1, Qt.Key.Key_Equal: 1, Qt.Key.Key_Minus: -1}.get(e.key())
+        if steps is None or mods != Qt.KeyboardModifier.ControlModifier:
+            return False
+        sid = self.panel_of(QtWidgets.QApplication.focusWidget()) or self.hovered
+        if not sid:
+            return False
+        self.step_text(sid, steps)
+        return True
 
     def wheelEvent(self, e) -> None:  # noqa: N802 - Qt override
         """On the empty desk: Ctrl+wheel zooms at the pointer, the wheel pans (Shift: sideways)."""
@@ -1400,6 +1452,35 @@ class _Square(QtWidgets.QPushButton):
         return QtCore.QSize(high, high)
 
     minimumSizeHint = sizeHint  # noqa: N815 - Qt override
+
+
+class TextControls(QtWidgets.QWidget):
+    """− 100% +: the size of all text around the graph (the desk's ``text``)."""
+
+    def __init__(self, dv: MPanels, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("mpanel-text")
+        self.dv = dv
+        h = QtWidgets.QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(D.space(0))
+        self.smaller, self.level, self.larger = _Square("−"), QtWidgets.QPushButton(), _Square("+")
+        for b, tip, step in (
+            (self.smaller, "All text smaller", lambda: dv.desk.text_step(-1)),
+            (self.level, "The usual size", lambda: {"op": "text", "scale": 1}),
+            (self.larger, "All text larger", lambda: dv.desk.text_step(1)),
+        ):
+            b.setToolTip(tip)
+            b.setAccessibleName(tip)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.clicked.connect(lambda _=False, step=step: dv.op(step(), animate=False))
+            h.addWidget(b)
+        h.addStretch(1)
+        dv.look_changed.connect(self._show)
+        self._show()
+
+    def _show(self) -> None:
+        self.level.setText(f"{round(self.dv.desk.text * 100)}%")
 
 
 class ZoomControls(QtWidgets.QWidget):

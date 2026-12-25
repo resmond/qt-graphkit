@@ -2708,3 +2708,20 @@ it evenly. The owner tried to dock floating panels by dragging them and nothing 
 4. **Panels sharing a side have a line between them to drag** (op `split`). Neither goes under 15% of their room, the others keep theirs.
 5. **The graph keeps the centre;** nothing else docks there.
 6. **At 100%, past an edge counts as at the edge.** Zoomed out, that space is for parking panels.
+
+## D84. One size for the text around the graph, and one rule for the wheel — 2026-12-25
+
+**Context.** Text sizes had grown apart: menus as the desktop has them, the bottom bar at 1.3 times the panels, its messages at twice.
+Cards did not follow the panels' text size at all. The owner wanted text larger or smaller apart from the zoom.
+
+**Decision.**
+1. **One base size;** each kind of text is a fixed step from it (`design.TYPE`): the bars 1.3, panel titles 1.15, body 1, small print 0.85.
+   The menu bar and its ⋯ have the bottom bar's size, and so have its messages.
+2. **Text − 100% + in Layout** changes all of it (the desk's `text`, op `text`), cards, callouts and windows too (`look.set_text`,
+   `follow`). 100% is what was 140% of the desktop's before. It is kept with the layout and left the Settings window; the settings file's
+   `panel_text` still counts for a window with no kept layout.
+3. **One panel's text is on top of that:** Ctrl+wheel over it, Ctrl and + or − while working in it, or its ⋯. Over the graph both zoom
+   the graph. Ctrl+0 still fits it.
+4. **The wheel:** alone it scrolls, and over the graph zooms it. Ctrl+Shift+wheel zooms the desk from anywhere in the window.
+5. **The wheel turns no drop-down, number or slider that was not clicked on** (`look.calm_wheel`); what is around it scrolls instead.
+   Only in the desk's window and its dialogs, so another host's windows keep their ways.

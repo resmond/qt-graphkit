@@ -24,7 +24,7 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.tools import counted
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.look import follow, wear_icon
+from qt_graphkit.widgets.look import follow, text_k, wear_icon
 from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, window_room
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 NAME = "approval-card"
 WIDTH = 480  # px, in a window that has them
-CARD_PT = 13  # the text's size, as in the other cards
+CARD_PT = 15  # the text's size, as in the other cards at their usual zoom
 NARROW = 1200  # px: a window this wide has room for "1 question waiting" in its bar
 DETAIL_LINES = 12  # more scroll
 CHECK_MS = 1000  # how often a limit is looked at
@@ -209,7 +209,7 @@ class ApprovalCard(QtWidgets.QFrame):
         c = D.COLOURS[scheme]
         own = f"QFrame#{NAME}"
         self.setStyleSheet(
-            f"{own} QWidget {{ font-size: {CARD_PT}pt; }}"
+            f"{own} QWidget {{ font-size: {CARD_PT * text_k():.1f}pt; }}"
             f" {own} {{ background: {c['surface']}; border: {D.BORDER['thin']}px solid {c['mark']};"
             f" border-radius: {D.radius('large')}px; }}"
             f" {own} QLabel, {own} QScrollArea, {own} QWidget#approval-details"
@@ -223,6 +223,8 @@ class ApprovalCard(QtWidgets.QFrame):
             f" {own} QToolButton:hover, {own} QToolButton:focus {{ background: {c['hover']}; }}"
             + D.controls_qss(scheme, own)
         )
+        if self.isVisible():
+            self.place()
 
     def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
         return QtCore.QSize(self._width(), super().sizeHint().height())

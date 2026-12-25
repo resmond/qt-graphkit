@@ -32,7 +32,7 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.look import follow, scheme_at, wear_icon
+from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
 
@@ -360,6 +360,7 @@ class UnfoldingBody(MWidgetCardBody):
         self.share = SHARES.get(self.corner, (1.0, 1.0))
         self.grab: dict | None = None
         self.biggest = QtCore.QSize(0, 0)  # the largest it has been at this zoom: no jumps
+        self._text_k = text_k()
         outer = self.layout()
         head = outer.itemAt(0).layout()
         self.title.hide()
@@ -490,7 +491,7 @@ class UnfoldingBody(MWidgetCardBody):
         m = round(8 * self.zoom)
         lay.setContentsMargins(m, round(5 * self.zoom), m, m)
         lay.setSpacing(round(5 * self.zoom))
-        side = round(D.space(2) * self.zoom * self.type_k)
+        side = round(D.space(2) * self.zoom * self.type_now)
         for b in (self.edit_button, *self.buttons.values()):
             b.setIconSize(QtCore.QSize(side, side))
         for i in range(self.body.count()):
@@ -564,7 +565,7 @@ class UnfoldingBody(MWidgetCardBody):
             lab.setText(self._label(section, self._fact(section)))
 
     def _label(self, text: str, fact: str = "") -> str:
-        points = CARD_PT * self.zoom * self.type_k
+        points = CARD_PT * self.zoom * self.type_now
         size = max(1, round(points * self.logicalDpiY() / 72))
         return D.label_html(text, fact, scheme_at(), size)
 
@@ -574,11 +575,21 @@ class UnfoldingBody(MWidgetCardBody):
             f"QFrame#mwidget-card {{ background: {c['surface']}; color: {c['text']};"
             f" border: {D.BORDER['thin']}px solid {c['border-strong']};"
             f" border-radius: {D.radius('large')}px; }}"
-            + zoom_style(self.zoom, self.type_k, scheme)
+            + zoom_style(self.zoom, self.type_now, scheme)
         )
 
+    @property
+    def type_now(self) -> float:
+        """Its type before its zoom: its own, by the size of all text around the graph."""
+        return self.type_k * text_k()
+
     def _drawn(self, scheme: str) -> None:
-        """The application changed its scheme: the sheet and the labels' own colours."""
+        """The application changed its scheme or its text size: the sheet and the labels' own
+        colours; another size needs its rows laid out again."""
+        if self._text_k != text_k():
+            self._text_k, self.biggest = text_k(), QtCore.QSize(0, 0)
+            self.rebuild()
+            return
         self._dress(scheme)
         self.refresh_facts()
 
@@ -662,7 +673,7 @@ class UnfoldingBody(MWidgetCardBody):
             name.setObjectName("rowtitle")
             name.ensurePolished()
             bold = QtGui.QFont(self.font())
-            bold.setPointSizeF(CARD_PT * self.zoom * self.type_k)
+            bold.setPointSizeF(CARD_PT * self.zoom * self.type_now)
             bold.setBold(True)
             named = [i.label for i in self.items() if i.kind == "choice" and i.look == NAMED]
             wide = max(QtGui.QFontMetrics(bold).horizontalAdvance(n) for n in named)
@@ -806,7 +817,9 @@ class UnfoldingBody(MWidgetCardBody):
             super().place()
             return
         self.layout().activate()
-        hint = self.sizeHint().expandedTo(QtCore.QSize(round(self.min_width * self.zoom), 40))
+        hint = self.sizeHint().expandedTo(
+            QtCore.QSize(round(self.min_width * self.zoom * text_k()), 40)
+        )
         self.biggest = self.biggest.expandedTo(hint)
         room = window_room(self.parentWidget()).adjusted(12, 12, -12, -12)
         size = self.biggest.boundedTo(room.size())

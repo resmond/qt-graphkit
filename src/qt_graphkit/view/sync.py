@@ -91,6 +91,7 @@ Placer = Callable[
     tuple[Mapping[str, tuple[float, float]], Iterable[Any]],
 ]
 FIT_MARGIN = 24  # px between everything shown and the view's edge, when fitting it all
+ZOOM_KEY_STEP = 1.12  # one press of Ctrl+plus over the graph: one turn of the wheel
 FIT_MAX_SCALE = 1.5  # fitting a few nodes never zooms in further than this
 # A change, animated: the nodes leaving fade out, then the rest move to their new places (and
 # the view to fit them), then the new nodes fade in where they belong.
@@ -1149,6 +1150,12 @@ class ViewSync:
         c0 = viewer.mapToScene(viewer.viewport().rect().center())
         s1, c1 = self._fit_target(rect)
         return lambda t: (s0 * (s1 / s0) ** t, c0 + (c1 - c0) * t)
+
+    def zoom_step(self, steps: int) -> None:
+        """The person's zoom by key: nearer (or farther) about the middle, as a wheel's turns."""
+        self.take_camera()
+        s = ZOOM_KEY_STEP**steps
+        self.node_graph.viewer().scale(s, s)
 
     def fit_all(self, margin: int = FIT_MARGIN, bottom: int | None = None) -> bool:
         """Zoom and pan so that everything shown (nodes, text viewers, containers) fills the

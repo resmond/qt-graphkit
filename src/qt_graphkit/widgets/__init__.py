@@ -35,7 +35,7 @@ from qt_graphkit.widgets.graph_widget import GraphWidget, describe_expansion, de
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.hinted_list import HintedList
 from qt_graphkit.widgets.look_inside import LookInside
-from qt_graphkit.widgets.mpanels import MPanels, ZoomControls
+from qt_graphkit.widgets.mpanels import MPanels, TextControls, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
@@ -82,6 +82,7 @@ __all__ = [
     "Crumbs",
     "MakeRoom",
     "MPanels",
+    "TextControls",
     "ZoomControls",
     "MWidgetBar",
     "MWidgetCard",

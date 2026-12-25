@@ -25,7 +25,7 @@ from graphkit_core.talk.dictation import Dictation, Speech, level, microphone, t
 from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.look import follow, scheme_at, wear_icon
+from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 from qt_graphkit.widgets.unfolding import strip_style
 
@@ -39,19 +39,23 @@ def note_style(scheme: str) -> str:
     thin, s1 = D.BORDER["thin"], D.space(1)
     big, tiny = D.radius("xlarge"), D.radius("tiny")
     quiet = D.rgba(dim, 60)
+
+    def pt(n: float) -> float:
+        return round(n * text_k(), 1)
+
     return f"""
 QFrame#note {{ background: palette(window); border: {thin}px solid palette(mid);
     border-radius: {D.radius("large")}px; }}
 {D.controls_qss(scheme, "QFrame#note")}
 {D.popup_qss(scheme, within="QFrame#note")}
-QFrame#note QWidget {{ font-size: 15pt; }}
-QLabel#notetitle {{ font-weight: bold; font-size: 16pt; }}
-QLabel#keys {{ color: {dim}; font-size: 11pt; }}
-{strip_style(1.5, scheme)}
+QFrame#note QWidget {{ font-size: {pt(15)}pt; }}
+QLabel#notetitle {{ font-weight: bold; font-size: {pt(16)}pt; }}
+QLabel#keys {{ color: {dim}; font-size: {pt(11)}pt; }}
+{strip_style(1.5 * text_k(), scheme)}
 QLabel#pill {{ border-radius: {big}px; padding: {thin}px {s1}px; background: {quiet}; }}
 QLabel#pill[state="edit"] {{ background: {D.rgba(info, 90)}; }}
 QLabel#pill[state="listening"] {{ background: {D.rgba(ok, 90)}; }}
-QLabel#ctx {{ color: {dim}; font-size: 12pt; }}
+QLabel#ctx {{ color: {dim}; font-size: {pt(12)}pt; }}
 QPushButton#mic:checked {{ background: {D.rgba(ok, 90)}; border: {thin}px solid {ok}; }}
 QProgressBar#level {{ border: {thin}px solid palette(mid); border-radius: {tiny}px; }}
 QProgressBar#level::chunk {{ background: {ok}; }}
@@ -66,7 +70,7 @@ def bubble_style(scheme: str) -> str:
     return f"""
 QLabel#bubble {{ background: {D.rgba(c["surface-raised"], 205)}; color: {c["title"]};
     border-radius: {D.radius("xlarge")}px; border: {thin}px solid {c["border-strong"]};
-    padding: {s0}px {s2}px; font-size: 10.5pt; }}
+    padding: {s0}px {s2}px; font-size: {10.5 * text_k():.1f}pt; }}
 QLabel#bubble[editing="true"] {{ border: {thick}px solid {c["info"]};
     background: {D.rgba(c["accent-soft"], 235)}; }}
 QLabel#bubble:hover {{ background: {D.rgba(c["pressed"], 235)}; border-color: {c["accent"]}; }}
@@ -825,7 +829,8 @@ class OfferToast(QtWidgets.QFrame):
         self.setStyleSheet(
             f"QFrame#offer {{ border: {D.BORDER['thin']}px solid {D.colour(scheme_at(), 'mark')};"
             f" border-radius: {D.radius('large')}px;"
-            " background: palette(window); } QFrame#offer QWidget { font-size: 12pt; }"
+            " background: palette(window); }"
+            f" QFrame#offer QWidget {{ font-size: {12 * text_k():.1f}pt; }}"
         )
         self.offer = offer
         row = QtWidgets.QHBoxLayout(self)

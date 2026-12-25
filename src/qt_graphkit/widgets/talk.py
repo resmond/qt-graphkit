@@ -59,7 +59,7 @@ from graphkit_core.talk import (
 from graphkit_core.talk.triggers import ANSWER, LONGEST, SEND
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.look import SIGNS, scheme_at, scheme_of, wear_icon
+from qt_graphkit.widgets.look import SIGNS, scheme_at, scheme_of, text_k, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 
 MARGIN = 10  # px to the window's edge
@@ -354,8 +354,8 @@ class TalkPanel(QtWidgets.QFrame):
         if self.spec is not None:  # every card's own text size, by its zoom
             from qt_graphkit.widgets.unfolding import CARD_PT, strip_style  # noqa: PLC0415
 
-            font.setPointSizeF(max(CARD_PT * self.zoom, 4.0))
-            self.strip.setStyleSheet(strip_style(self.zoom, scheme_at()))
+            font.setPointSizeF(max(CARD_PT * self.zoom * text_k(), 4.0))
+            self.strip.setStyleSheet(strip_style(self.zoom * text_k(), scheme_at()))
         super().setFont(font)
         bold = QtGui.QFont(font)
         bold.setBold(True)

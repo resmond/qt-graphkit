@@ -4,6 +4,9 @@ A host gives its application one palette made from ``design.COLOURS`` (``wear``)
 palette then follows the app, not the desktop. A widget with a sheet of its own takes its colours
 from the scheme it stands in (``scheme_at``) and draws again when that changes (``follow``), so it
 also fits a host with colours of its own, such as FreeCAD.
+
+The size of all text around the graph comes the same way (``set_text``, ``text_k``): who follows the
+scheme draws again when it changes. ``calm_wheel`` is the rule for the wheel over a control.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from pathlib import Path
 
 from graphkit_core.mwidget import design as D
 
-from qt_graphkit._qt import QtCore, QtGui, QtWidgets
+from qt_graphkit._qt import QtCore, QtGui, QtWidgets, Signal
 
 ICONS = Path(__file__).parents[1] / "icons"  # Lucide's, with its licence beside them
 SIZES = (16, 20, 24, 32, 48)  # px an icon is drawn at: sharp at the sizes in use
@@ -26,6 +29,42 @@ SIGNS = {
     "⤢": "expand", "↻": "rotate-cw", "⇡": "arrow-up",
 }  # fmt: skip
 DARK_BELOW = 128  # a ground less light than this is a dark one
+
+
+class _Text(QtCore.QObject):
+    changed = Signal()
+    k = 1.0
+
+
+_TEXT = _Text()
+
+
+def text_k() -> float:
+    """The size of text around the graph, against the usual one."""
+    return _TEXT.k
+
+
+def set_text(k: float) -> None:
+    """Another size for all text around the graph; whoever follows the look draws again."""
+    if k != _TEXT.k:
+        _TEXT.k = k
+        _TEXT.changed.emit()
+
+
+def calm_wheel(widget: QtWidgets.QWidget, event: QtCore.QEvent) -> bool:
+    """For an event filter: the wheel turns a drop-down, a number or a slider only once it was
+    clicked on; else it goes to what is around it, which scrolls. True: the event is dealt with."""
+    if not isinstance(
+        widget, QtWidgets.QComboBox | QtWidgets.QAbstractSpinBox | QtWidgets.QAbstractSlider
+    ) or isinstance(widget, QtWidgets.QScrollBar):
+        return False
+    if event.type() == QtCore.QEvent.Type.Wheel and not widget.hasFocus():
+        event.ignore()
+        return True
+    policy = QtCore.Qt.FocusPolicy
+    if event.type() == QtCore.QEvent.Type.Show and widget.focusPolicy() == policy.WheelFocus:
+        widget.setFocusPolicy(policy.StrongFocus)  # else the wheel itself gives it the focus
+    return False
 
 
 def qt_palette(scheme: str) -> QtGui.QPalette:
@@ -80,7 +119,11 @@ class _Follow(QtCore.QObject):
         super().__init__(widget)
         self.widget, self.draw, self.scheme = widget, draw, scheme_at()
         widget.installEventFilter(self)
+        _TEXT.changed.connect(self._size)
         draw(self.scheme)
+
+    def _size(self) -> None:
+        QtCore.QTimer.singleShot(0, self, lambda: self.draw(self.scheme))  # not in a click on it
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         kinds = QtCore.QEvent.Type
@@ -96,7 +139,8 @@ class _Follow(QtCore.QObject):
 
 
 def follow(widget: QtWidgets.QWidget, draw: Callable[[str], None]) -> _Follow:
-    """Call ``draw(scheme)`` now, and whenever the application changes to another scheme."""
+    """Call ``draw(scheme)`` now, and whenever the application changes to another scheme or
+    another text size."""
     return _Follow(widget, draw)
 
 
@@ -144,11 +188,14 @@ def wear_icon(button: QtWidgets.QAbstractButton, name: str = "") -> None:
 __all__ = [
     "SIGNS",
     "app_sheet",
+    "calm_wheel",
     "follow",
     "icon",
     "qt_palette",
     "scheme_at",
     "scheme_of",
+    "set_text",
+    "text_k",
     "wear",
     "wear_icon",
 ]

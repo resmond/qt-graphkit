@@ -95,6 +95,20 @@ called, and what can be pressed.
 One family of outline icons, one size and one line width, in the text's colour: quiet at rest, blue when chosen. No icon comes from the
 desktop's theme. The candidate is Lucide (ISC licence); its licence text goes with the files.
 
+## Text sizes
+
+One base size, 100% in the Layout card; every kind of text is a fixed step from it (`design.TYPE`, D84).
+
+| Text | Step |
+| --- | --- |
+| the bars at the top and bottom, and their messages | 1.3 |
+| titles of panels | 1.15 |
+| body | 1 |
+| code | 0.95 |
+| small print | 0.85 |
+
+A card's text is a little larger than body and grows with the card when it is pulled by its title.
+
 ## Words and reading
 
 1. **Every text can be read:** a contrast of at least 4.5 to 1 against its ground, the quiet text too. Faded text of something not

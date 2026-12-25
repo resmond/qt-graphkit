@@ -19,7 +19,7 @@ from graphkit_core.notes import Folder, Statement, Undo, check, parse
 from graphkit_core.notes.statement import Op
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.look import scheme_at
+from qt_graphkit.widgets.look import scheme_at, text_k
 
 CURSOR = "__cursor__"
 INDENT_PX = 26  # per level, at 1×
@@ -375,7 +375,7 @@ class SuperPanels(QtWidgets.QWidget):
             self.k = max(0.7, round(self.k / 1.12, 2))
 
         def px(n: float) -> int:
-            return round(n * self.k)
+            return round(n * self.k * text_k())
 
         c, thick = D.COLOURS[scheme_at()], D.BORDER["thick"]
         slate, amber, blue = c["faded"], c["mark"], c["accent"]

@@ -4,7 +4,7 @@ import pytest
 from graphkit_core.mwidget.desk import Desk
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.mpanels import MPanels, Panel, ZoomControls
+from qt_graphkit.widgets.mpanels import MPanels, Panel, TextControls, ZoomControls
 
 
 @pytest.fixture
@@ -223,3 +223,82 @@ def test_dropped_on_a_docked_panel_they_share_and_the_line_between_moves(desk_vi
     assert abs(dv.panel("console").height() - 484) < 6
     dv.op({"op": "float", "surface": "console"})
     assert not dv.splits
+
+
+# ---- text size and the wheel (D84) --------------------------------------------------------------
+def turn(widget, delta, mods=None):
+    pos = QtCore.QPointF(5, 5)
+    e = QtGui.QWheelEvent(
+        pos, widget.mapToGlobal(pos), QtCore.QPoint(), QtCore.QPoint(0, delta),
+        Qt.MouseButton.NoButton, mods or Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase, False,
+    )  # fmt: skip
+    QtWidgets.QApplication.sendEvent(widget, e)
+
+
+def press(widget, key):
+    mods = Qt.KeyboardModifier.ControlModifier
+    e = QtGui.QKeyEvent(QtCore.QEvent.Type.KeyPress, key, mods, "")
+    QtWidgets.QApplication.sendEvent(widget, e)
+
+
+def test_ctrl_wheel_sizes_the_text_of_the_panel_under_the_pointer(desk_view):
+    d, ctrl = desk_view.desk, Qt.KeyboardModifier.ControlModifier
+    turn(desk_view.frames["work"].content, 120, ctrl)
+    assert d.font("work") == 1.1 and d.font("console") == 1 and d.view["zoom"] == 1
+    for _ in range(4):  # a touchpad's small parts make one step
+        turn(desk_view.frames["work"].content, -30, ctrl)
+    assert d.font("work") == 1
+    turn(desk_view.frames["graph"].content, 120, ctrl)
+    assert d.font("graph") == 1  # its own zoom
+
+
+def test_ctrl_plus_and_minus_are_for_the_panel_worked_in(desk_view, qtbot):
+    d, seen = desk_view.desk, []
+    field = QtWidgets.QPlainTextEdit()
+    desk_view.add("notes", "Notes", field, area="right")
+    desk_view.activateWindow()
+    field.setFocus()
+    qtbot.waitUntil(field.hasFocus)
+    press(field, Qt.Key.Key_Plus)
+    press(field, Qt.Key.Key_Equal)
+    assert d.font("notes") == 1.21
+    press(field, Qt.Key.Key_Minus)
+    assert d.font("notes") == 1.1 and field.toPlainText() == ""
+    field.clearFocus()
+    desk_view.steps["graph"] = seen.append
+    desk_view.hover("graph")
+    press(desk_view, Qt.Key.Key_Minus)
+    assert seen == [-1] and d.font("graph") == 1
+
+
+def test_the_wheel_turns_no_control_that_was_not_clicked_on(desk_view, qtbot):
+    box, number = QtWidgets.QComboBox(), QtWidgets.QSpinBox()
+    box.addItems(["one", "two", "three"])
+    number.setValue(5)
+    held = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(held)
+    lay.addWidget(box)
+    lay.addWidget(number)
+    desk_view.add("form", "Form", held, area="right")
+    qtbot.waitUntil(number.isVisible)
+    assert box.focusPolicy() == Qt.FocusPolicy.StrongFocus  # the wheel gives no focus either
+    turn(box, -120)
+    turn(number, -120)
+    assert (box.currentIndex(), number.value()) == (0, 5)
+    desk_view.activateWindow()
+    box.setFocus()
+    qtbot.waitUntil(box.hasFocus)
+    turn(box, -120)
+    assert box.currentIndex() == 1
+
+
+def test_all_text_has_one_size_and_its_buttons(desk_view):
+    controls = TextControls(desk_view)
+    was = desk_view.base_px
+    controls.larger.click()
+    controls.larger.click()
+    assert controls.level.text() == "120%" and desk_view.base_px == round(was * 1.2)
+    assert f"font-size: {desk_view.base_px}px" in desk_view.panel("console").styleSheet()
+    controls.level.click()
+    assert controls.level.text() == "100%" and desk_view.base_px == was
