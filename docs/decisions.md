@@ -2736,7 +2736,7 @@ The first guided walk with the owner also needed two things a guide could not po
    the perspective, and the panel in use. "Doing" is the last five things done, each older than a minute with how long before.
 2. **A picture of the window goes with it,** taken before the note opens and kept beside the queue on this computer. It is an option of the
    note, on at first. It goes when its note is deleted.
-3. **The mood has no switch in the app.** `python -m graphkit_core.notes mood platform` sets it, for that day only.
+3. **The mood has no switch in the app.** `python -m graphkit_core.notes mood toolbuilding` sets it, for that day only.
 4. **A note that had to be asked about is marked** (`--wanting ID "what was missing"`). Those marks are what a fuller capture is designed
    from later.
 5. **Families of targets** (`GuideDisplay.add_found`) are looked up by name each time, for rows that are drawn again:
