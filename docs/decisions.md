@@ -2725,3 +2725,22 @@ Cards did not follow the panels' text size at all. The owner wanted text larger 
 4. **The wheel:** alone it scrolls, and over the graph zooms it. Ctrl+Shift+wheel zooms the desk from anywhere in the window.
 5. **The wheel turns no drop-down, number or slider that was not clicked on** (`look.calm_wheel`); what is around it scrolls instead.
    Only in the desk's window and its dialogs, so another host's windows keep their ways.
+
+## D85. A quick note takes the moment with it, and a guide points at rows and questions — 2026-12-25
+
+**Context.** Notes are sorted after the work, by someone who has to ask what each was about. Both notes kept so far had nothing in "doing".
+The first guided walk with the owner also needed two things a guide could not point at: the Explorer's rows and a question that waits.
+
+**Decision.**
+1. **A note keeps what was around it** (`notes.AROUND`): the development mood of the day, the guide and its step, the picked work item,
+   the perspective, and the panel in use. "Doing" is the last five things done, each older than a minute with how long before.
+2. **A picture of the window goes with it,** taken before the note opens and kept beside the queue on this computer. It is an option of the
+   note, on at first. It goes when its note is deleted.
+3. **The mood has no switch in the app.** `python -m graphkit_core.notes mood platform` sets it, for that day only.
+4. **A note that had to be asked about is marked** (`--wanting ID "what was missing"`). Those marks are what a fuller capture is designed
+   from later.
+5. **Families of targets** (`GuideDisplay.add_found`) are looked up by name each time, for rows that are drawn again:
+   `explorer:<row key>` and `bar:<item>`. A guide may fold a section and show a saved perspective. `question` and its buttons can be
+   pointed at, and only the person presses them.
+6. **A script's step may wait for something to appear** (`until = "question"`): it goes on by itself when that is there. Next stays, for
+   when it never comes.

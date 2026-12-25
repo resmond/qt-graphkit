@@ -17,7 +17,17 @@ import time
 from collections.abc import Callable
 
 from graphkit_core.mwidget import design as D
-from graphkit_core.notes import TAGS, Folder, Note, Offer, amend, make_note, parse, target_name
+from graphkit_core.notes import (
+    AROUND,
+    TAGS,
+    Folder,
+    Note,
+    Offer,
+    amend,
+    make_note,
+    parse,
+    target_name,
+)
 from graphkit_core.notes.statement import Op
 from graphkit_core.talk.cleaning import NAME as CLEANER_NAME
 from graphkit_core.talk.cleaning import CleanerConfig, clean
@@ -447,10 +457,11 @@ class NoteCard(QtWidgets.QFrame):
             + (", ".join(attached) if attached else "nothing attached: select nodes to attach them")
         )
         activity = c.get("activity")
-        doing = " → ".join(activity.recent()[-3:]) if activity else ""
-        self.ctx.setText(
-            f"doing: {doing or 'nothing yet'}\nwhere: {c.get('where', '')}\n{c.get('source', '')}"
-        )
+        doing = " → ".join(activity.last(3)) if activity else ""
+        state = c.get("state", {})
+        around = " · ".join(str(state[k]) for k in AROUND if state.get(k))
+        lines = (f"doing: {doing or 'nothing yet'}", f"where: {c.get('where', '')}", around)
+        self.ctx.setText("\n".join((*(x for x in lines if x), c.get("source", ""))))
         self._can_save()
         self.fit()
 

@@ -264,6 +264,15 @@ class ExplorerPanel(QtWidgets.QScrollArea):
         holders = (*self.cards.values(), *self.foot.sections.values())
         return next((c.rows[key] for c in holders if key in c.rows), None)
 
+    def keys(self) -> list[str]:
+        """Of every row there is now."""
+        return [k for c in (*self.cards.values(), *self.foot.sections.values()) for k in c.rows]
+
+    def bring(self, w: QtWidgets.QWidget) -> None:
+        """Scrolls to a row, and leaves the keyboard where it is."""
+        if not self.foot.reveal(w):
+            self.ensureWidgetVisible(w, 0, D.space(3))
+
     # ---- what the person does ------------------------------------------------------------------
     def _act(self, act: Act | None) -> None:
         if act is not None and act.on and act.what:
@@ -276,8 +285,7 @@ class ExplorerPanel(QtWidgets.QScrollArea):
     def _to(self, row: LineRow) -> None:
         self._aim = None
         row.setFocus(Qt.FocusReason.OtherFocusReason)
-        if not self.foot.reveal(row):
-            self.ensureWidgetVisible(row, 0, D.space(3))
+        self.bring(row)
 
     def focusInEvent(self, event) -> None:  # noqa: N802 - Qt override
         """The Tab key comes to the panel as one stop: on the open card, or the first one."""

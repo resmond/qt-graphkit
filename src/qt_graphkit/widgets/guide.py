@@ -589,6 +589,17 @@ class _Entry:
     checked: Callable[[], bool] | None = None  # whether it is so already; else the button says
 
 
+@dataclass(frozen=True)
+class Found:
+    """One of a family of targets that a host draws again and again: what it is now."""
+
+    title: str
+    widget: QtWidgets.QWidget
+    press: Callable[[], None] | None = None  # only for what changes no more than the view
+    checked: bool | None = None  # what opens and folds: whether it is open
+    bring: Callable[[], None] | None = None  # scrolls to it
+
+
 class GuideDisplay(QtCore.QObject):
     """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
 
@@ -611,6 +622,8 @@ class GuideDisplay(QtCore.QObject):
         self.revealer: Callable[[str, QtWidgets.QWidget | None], bool] = lambda name, w: False
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
+        # prefix -> (one by its name behind that, their names)
+        self._finders: dict[str, tuple[Callable, Callable]] = {}
         self._graph = None
         self.cue_layer: CueLayer | None = None  # over the graph (D53)
         self._keep: tuple[str, ...] = ()  # what the callout's cues show: rather not covered
@@ -677,6 +690,29 @@ class GuideDisplay(QtCore.QObject):
         kind = kind or ("button" if button else "area")
         entry = _Entry(name, title, kind, safe and press is not None, widget, press, checked)
         self._entries[name] = entry
+
+    def add_found(
+        self,
+        prefix: str,
+        find: Callable[[str], Found | None],
+        names: Callable[[], Iterable[str]],
+    ) -> None:
+        """``<prefix>:<name>`` for every one of ``names()``, looked up each time: rows that are
+        drawn again, and come and go."""
+        self._finders[prefix] = find, names
+
+    def _found(self, name: str) -> Found | None:
+        prefix, sep, rest = name.partition(":")
+        return self._finders[prefix][0](rest) if sep and prefix in self._finders else None
+
+    def _entry(self, name: str) -> _Entry | None:
+        if (entry := self._entries.get(name)) is not None:
+            return entry
+        f = self._found(name)
+        if f is None:
+            return None
+        checked = None if f.checked is None else lambda: f.checked
+        return _Entry(name, f.title, "row", f.press is not None, f.widget, f.press, checked)
 
     def remove(self, name: str) -> None:
         """``name`` is no target any more."""
@@ -805,6 +841,10 @@ class GuideDisplay(QtCore.QObject):
                 rows = entry.widget
                 names = (f"{name}:{rows.item(i).text()}" for i in range(rows.count()))
                 found += self._some(names, within, limit - len(found))
+        for prefix, (_, names) in self._finders.items():
+            if within.startswith(prefix):
+                every = (f"{prefix}:{n}" for n in names())
+                found += self._some(every, within, limit - len(found))
         if self._graph is not None and within.startswith("node"):
             names = (f"node:{n}" for n in self._graph.graph.nodes)
             found += self._some(names, within, limit - len(found))
@@ -885,7 +925,7 @@ class GuideDisplay(QtCore.QObject):
             on, note = self._on_screen(entry.widget)
             usable = entry.widget.isEnabled()
             return Target(name, item.text(), "row", entry.safe, on, usable, item.isSelected(), note)
-        entry = self._entries.get(name)
+        entry = self._entry(name)
         if entry is None:
             return None
         w = entry.widget
@@ -947,7 +987,7 @@ class GuideDisplay(QtCore.QObject):
             if rect.isEmpty() or not self._drawn(entry.widget):
                 return None
             return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
-        entry = self._entries.get(name)
+        entry = self._entry(name)
         if entry is None or not self._drawn(entry.widget):
             return None
         w = entry.widget
@@ -975,7 +1015,9 @@ class GuideDisplay(QtCore.QObject):
             away[1]()
             for part in (there, *_parents(there)):  # it has its place only now
                 QtWidgets.QApplication.sendPostedEvents(part, QtCore.QEvent.Type.LayoutRequest)
-        row, entry = self._row(name), self._entries.get(name)
+        row, entry = self._row(name), self._entry(name)
+        if (f := self._found(name)) is not None and f.bring is not None:
+            f.bring()
         w = row[0].widget if row is not None else entry.widget if entry is not None else None
         if w is not None and (folds := self._fold_of(w)) is not None:
             folds.bring(w)
@@ -1047,7 +1089,7 @@ class GuideDisplay(QtCore.QObject):
             return row[0].widget
         if name.startswith("node:") and self._graph is not None:
             return self._graph.sync.node_graph.viewer()
-        entry = self._entries.get(name)
+        entry = self._entry(name)
         return entry.widget if entry is not None else None
 
     def press(self, name: str) -> None:
@@ -1062,7 +1104,8 @@ class GuideDisplay(QtCore.QObject):
                 for folds in self._folds:
                     folds.finish(row[0].widget)
             else:
-                press = self._entries[name].press
+                entry = self._entry(name)
+                press = entry.press if entry is not None else None
                 if press is None:
                     raise ValueError(f"{name} cannot be pressed")
                 press()
@@ -1143,7 +1186,7 @@ class GuideDisplay(QtCore.QObject):
                 if item.text() == text:
                     pressed()
         else:
-            entry = self._entries.get(name)
+            entry = self._entry(name)
             if entry is None or not isinstance(entry.widget, QtWidgets.QAbstractButton):
                 raise ValueError(f"{name} is not something the person can press")
             signal = entry.widget.clicked

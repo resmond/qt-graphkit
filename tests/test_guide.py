@@ -6,7 +6,7 @@ from graphkit_core.model import Node
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GraphWidget, GuideDisplay
-from qt_graphkit.widgets.guide import text_rects
+from qt_graphkit.widgets.guide import Found, text_rects
 from qt_graphkit.widgets.marks import text_of
 
 
@@ -343,3 +343,21 @@ def test_a_callout_that_changes_on_the_screen_has_room_for_all_of_it(qtbot, disp
     assert box.question.geometry().top() >= box.text.geometry().bottom()
     for b in box.buttons.values():
         assert b.width() >= b.sizeHint().width() and box.rect().contains(b.geometry())
+
+
+def test_rows_that_are_drawn_again_are_found_each_time(window, display):
+    """A family of targets is looked up by name: what stands there now, and how it is pressed."""
+    brought, pressed = [], []
+    now = {"head": Found("Open it", window.accept, lambda: pressed.append(1), False)}
+    display.add_found("part", now.get, lambda: list(now))
+    t = display.target("part:head")
+    assert (t.title, t.kind, t.safe, t.checked, t.visible) == ("Open it", "row", True, False, True)
+    assert [x.name for x in display.targets("part:")] == ["part:head"]
+    display.guide.press("part:head", "on")
+    assert pressed == [1]
+    now["head"] = Found("Yours", window.show_button, bring=lambda: brought.append(1))
+    assert not display.target("part:head").safe  # nothing to press it with: the person's
+    display.guide.point("part:head", "Here.")
+    assert brought == [1] and display._rect("part:head") == display._rect("show")
+    now.clear()
+    assert display.target("part:head") is None and display._rect("part:head") is None
