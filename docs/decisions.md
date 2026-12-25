@@ -2605,3 +2605,24 @@ by expanding and hiding could not be opened again. The owner: keep both the look
 
 **Afterwards, the same day:** on a dark desktop with the app set to light, the bar's words were white on white. A host that
 draws a bar's ground gives what stands in it its colours too (`MWidgetBar.set_colours`).
+
+## D78. The Explorer: repositories, one card open, and a chat that follows — 2026-12-24
+
+**Context.** The owner works in several repositories at once and tried two rounds of a mock.
+
+**Decision.**
+1. **One list of repositories and plain folders, one card open.** Its repository is the active one. The order is the owner's.
+2. **The core decides, the host carries out.** `graphkit_core.explorer` holds state, rules, texts and the command lines, without
+   threads or a clock. The app runs git on threads; the widgets draw a view and say what was clicked.
+3. **Git is the `git` command, and never waits for a password.** Nothing forces, discards, stashes, rebases or skips a hook.
+   Fetch is never automatic. A push sends exactly the commit that was shown.
+4. **The chat follows on the next message**, with a new conversation. A running reply keeps its repository. The policy is one
+   module, `follow.py`. The graph, the work items and the perspective do not follow.
+5. **Agents may read, and after approval stage, commit and switch.** They have no tool to push, fetch, pull or change the list.
+   Ignored files and files named like secrets are not read.
+6. **Differences have their own panel** and look as in Review. The graph is never replaced.
+7. **Repositories have their own colours**, never a panel family's.
+
+**Left out on purpose:** discard, force push, merge, rebase, stash, deleting branches, resolving conflicts, amending.
+
+**Open, for the owner:** a review of how the chat follows, right after the merge.
