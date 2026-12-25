@@ -819,6 +819,8 @@ class MPanels(QtWidgets.QWidget):
         """A kept layout (``Desk.to_json``), once every surface is added; False: it did not fit
         these surfaces and the layout stays as registered."""
         ok = self.desk.restore(data)
+        if self.desk.view["zoom"] == 1:  # a start at 100% shows the whole desk, however it was left
+            self.desk.apply({"op": "view"})
         self._look = self._look_now()
         self.text_zoom = self.desk.view["zoom"]
         self.sync(animate=False)
@@ -1074,8 +1076,15 @@ class MPanels(QtWidgets.QWidget):
         self.step_text(sid, steps)
         return True
 
+    def _empty_at(self, at: QtCore.QPointF) -> bool:
+        """Whether ``at`` is the desk itself. What a panel leaves to its parents (the wheel at the
+        end of a list, a press beside a button) comes here too, and must not move the desk."""
+        return self.childAt(at.toPoint()) is None
+
     def wheelEvent(self, e) -> None:  # noqa: N802 - Qt override
         """On the empty desk: Ctrl+wheel zooms at the pointer, the wheel pans (Shift: sideways)."""
+        if not self._empty_at(e.position()):
+            return
         d = e.angleDelta()
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
             step = d.y() or d.x()
@@ -1089,7 +1098,8 @@ class MPanels(QtWidgets.QWidget):
         self.op({"op": "pan", "x": x, "y": y}, animate=False)
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
-        if e.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton):
+        buttons = (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton)
+        if e.button() in buttons and self._empty_at(e.position()):
             self.pan_from = (e.position(), dict(self.desk.view))
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
@@ -1108,7 +1118,8 @@ class MPanels(QtWidgets.QWidget):
         self.unsetCursor()
 
     def mouseDoubleClickEvent(self, e) -> None:  # noqa: N802 - Qt override
-        self.fit()
+        if self._empty_at(e.position()):
+            self.fit()
 
     # ---- hand moves become ops -------------------------------------------------------------------
     def mark_landing(self, p: Panel, at: QtCore.QPoint) -> None:

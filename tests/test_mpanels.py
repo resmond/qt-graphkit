@@ -302,3 +302,28 @@ def test_all_text_has_one_size_and_its_buttons(desk_view):
     assert f"font-size: {desk_view.base_px}px" in desk_view.panel("console").styleSheet()
     controls.level.click()
     assert controls.level.text() == "100%" and desk_view.base_px == was
+
+
+def test_what_a_panel_leaves_over_does_not_move_the_desk(desk_view):
+    """The wheel at the end of a list, or a press beside a button, comes to the desk too."""
+    panel = next(p for p in desk_view.panels.values() if p.isVisible())
+    at = QtCore.QPointF(panel.geometry().center())
+
+    def wheel(pos):
+        e = QtGui.QWheelEvent(
+            pos,
+            QtCore.QPointF(desk_view.mapToGlobal(pos.toPoint())),
+            QtCore.QPoint(0, 0),
+            QtCore.QPoint(0, -240),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        desk_view.wheelEvent(e)
+
+    wheel(at)
+    assert desk_view.desk.at_home()
+    desk_view.op({"op": "pan", "x": 0.0, "y": 0.15}, animate=False)
+    kept = desk_view.desk.to_json()
+    assert desk_view.restore(kept) and desk_view.desk.at_home()

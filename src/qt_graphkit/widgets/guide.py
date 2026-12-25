@@ -628,7 +628,8 @@ class GuideDisplay(QtCore.QObject):
         self.cue_layer: CueLayer | None = None  # over the graph (D53)
         self._keep: tuple[str, ...] = ()  # what the callout's cues show: rather not covered
         # what opens over the window for the person to work in (a note, a question): where it is
-        # now, in the window's coordinates, or None. No callout stands on it while there is room
+        # now, in the window's coordinates, or None. No callout stands on it while there is room;
+        # the light and the pointer go behind it (``_behind``)
         self.in_use: list[Callable[[], QtCore.QRect | None]] = []
         self._places: list[Places] = []
         self._folds: list[Accordion] = []
@@ -1036,6 +1037,7 @@ class GuideDisplay(QtCore.QObject):
             still = self.glide_ms <= 0 or not self.window.isVisible()
             pages.bring(name, 0 if still else round(self.glide_ms * 0.9))
         self.light.hide()
+        self.pointer.clearMask()
         if not self.pointer.isVisible():
             self.pointer.move_tip(self.window.rect().center())
             self.pointer.show()
@@ -1259,6 +1261,23 @@ class GuideDisplay(QtCore.QObject):
             self.pointer.raise_()
             if self._beside is not None:
                 self._place_callout()
+        self._behind(rect)
+
+    def _behind(self, target: QtCore.QRect) -> None:
+        """The light and the pointer are not drawn over what the person works in, unless that holds
+        the target itself."""
+        over = [r for where in self.in_use if (r := where()) is not None]
+        over = [r for r in over if not r.contains(target)]
+        for part in (self.light, self.pointer):
+            left = QtGui.QRegion(part.geometry())
+            for r in over:
+                left -= QtGui.QRegion(r)
+            if left == QtGui.QRegion(part.geometry()):
+                part.clearMask()
+            elif left.isEmpty():
+                part.hide()  # an empty mask would be none; ``_keep_up`` shows it again
+            else:
+                part.setMask(left.translated(-part.pos()))
 
     def room_changed(self) -> None:
         """A line came or went at the window's top, or other things are in view."""

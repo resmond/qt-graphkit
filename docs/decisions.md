@@ -2762,3 +2762,20 @@ heard. The view saved during it landed beside the app's own code: a database sou
 5. **A graph read from several checkouts has a home:** the project its queries take by default, else the first one listed. Work items and
    saved perspectives go there, and the question that saves says whose they will be.
 6. **An example journey of another copy of the app** opens as this copy's own when the two are the same, so it is listed once.
+
+## D87. The approach to a guide script, and no dead ends in one — 2026-12-25
+
+**Context.** The owner had to ask how a walk is started, and twice came to a step that could not be shown, because nothing had been saved or
+asked before it. The desk had also slid up during both walks: a wheel turn at the end of a list went on to the desk, which panned.
+
+**Decision.**
+1. **A section of the Explorer may lead** (`SectionView.leads`): it stands over the repositories, with an edge in the colour that asks for
+   attention. Journey leads while a guide script is open and not finished, with the scripts before the journeys. Moving any section by
+   hand is for later.
+2. **The approach** is how one is led to a script: the pointer goes to Journey, Guide scripts and the script's own line, and the question
+   whether to start stands beside that line. `--guide NAME` does this at the app's start. After a click on the line only the last part
+   is left.
+3. **A step says what it needs** (`needs`, `missing`): Next then says that it is not there yet, and the person waits or goes on without
+   it. A step with `only_if` is left out when that is not there. `view:saved` is there while the perspective in use is a saved one.
+4. **The light and the pointer go behind what the person works in** (an open note, a waiting question), unless that is the target.
+5. **Only the empty desk moves the desk.** What a panel leaves to its parents does not, and a start at 100% shows the whole desk.

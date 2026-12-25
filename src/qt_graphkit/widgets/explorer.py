@@ -250,7 +250,7 @@ class ExplorerPanel(QtWidgets.QScrollArea):
 
     def line_rows(self) -> list[LineRow]:
         """Every row the keys go through, from the top."""
-        out = []
+        out = self.foot.line_rows(leads=True)
         for c in self.view.cards if self.view is not None else ():
             card = self.cards.get(c.root)
             if card is not None and card.card is not None:

@@ -4,6 +4,7 @@ Work items, Journey, Frontiers).
 ``Foot`` draws ``graphkit_core.projection.sections`` ``SectionView``s with the panel's own rows, so
 the keys, the menus and ``acted`` are the Explorer's. A folded section is one line; an open one
 takes the room it needs, up to ``MOST`` of the panel for all of them, and scrolls by itself.
+One that leads stands over the repositories (``Foot.top``), with an edge in the attention colour.
 """
 
 from __future__ import annotations
@@ -90,8 +91,12 @@ class Section(QtWidgets.QFrame):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self.panel.look.colour("surface-raised"))
-        r = D.radius("medium")
-        p.drawRoundedRect(QtCore.QRectF(self.rect()), r, r)
+        r, box = D.radius("medium"), QtCore.QRectF(self.rect())
+        if self.view is not None and self.view.leads:
+            edge = D.BORDER["thick"]
+            p.setPen(QtGui.QPen(self.panel.look.colour("mark"), edge))
+            box.adjust(edge / 2, edge / 2, -edge / 2, -edge / 2)
+        p.drawRoundedRect(box, r, r)
 
 
 class Foot(QtWidgets.QWidget):
@@ -104,6 +109,11 @@ class Foot(QtWidgets.QWidget):
         gap = D.space(0)
         self.column.setContentsMargins(gap, 0, gap, gap)
         self.column.setSpacing(gap)
+        self.top = QtWidgets.QWidget()  # over the panel, for the one that leads
+        self.above = QtWidgets.QVBoxLayout(self.top)
+        self.above.setContentsMargins(gap, gap, gap, 0)
+        self.above.setSpacing(gap)
+        self.top.hide()
         self.hide()  # until there are sections
 
     def show_sections(self, views: Sequence[SectionView]) -> None:
@@ -112,9 +122,14 @@ class Foot(QtWidgets.QWidget):
             s = self.sections.get(v.name)
             if s is None:
                 s = self.sections[v.name] = Section(self.panel, v)
-                self.column.addWidget(s)
             s.show_section(v)
-        self.setVisible(bool(self.views))
+        for column, leads in ((self.above, True), (self.column, False)):
+            for i, v in enumerate(v for v in self.views if v.leads == leads):
+                if column.indexOf(self.sections[v.name]) != i:
+                    column.insertWidget(i, self.sections[v.name])
+                    self.sections[v.name].show()
+        self.top.setVisible(any(v.leads for v in self.views))
+        self.setVisible(any(not v.leads for v in self.views))
         self.fit()
 
     def fit(self) -> None:
@@ -140,8 +155,10 @@ class Foot(QtWidgets.QWidget):
         ]
         return max(wides, default=0) + 6 * D.space(2)
 
-    def line_rows(self) -> list[LineRow]:
-        some = ((s, r) for s in self.sections.values() for r in (s.view.head, *s.view.rows))
+    def line_rows(self, leads: bool = False) -> list[LineRow]:
+        """Of those under the repositories, or of the one that leads."""
+        views = [v for v in self.views if v.leads == leads]
+        some = ((self.sections[v.name], r) for v in views for r in (v.head, *v.rows))
         return [s.rows[r.key] for s, r in some]
 
     def reveal(self, row: LineRow) -> bool:
@@ -163,6 +180,7 @@ class Footed(QtWidgets.QWidget):
         column = QtWidgets.QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
+        column.addWidget(panel.foot.top)
         column.addWidget(panel, 1)
         column.addWidget(panel.foot)
         self.setFocusProxy(panel)
