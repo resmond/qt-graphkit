@@ -23,6 +23,12 @@ therefore stays while the body is open, and the body stands above it (below it, 
 body dragged since it opened stays where the person put it, its label hidden until it rests.
 Such a body also has ``share`` and ``clear`` (as the talk panel).
 
+**One door** (``op``, D89): a click on the label, the card's key, its pin, a script and an agent ask
+for how much shows in the same way, each by its own name; a card that says so in its description
+also takes a place and a zoom. What the person set is not changed by the others: nothing moves, and
+a quiet line offers to allow it (``refused``). What a script or an agent set is not kept as the
+person's: it lasts until the card is at rest again.
+
 A card that ``stand_along``s the bottom of the window (D72) asks its ``Bottom`` for the places of
 its label and its body, unless the person dragged the body elsewhere. A label in the status bar
 stays there; its body stands above the bar, over the label.
@@ -35,25 +41,52 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from graphkit_core.components import Description
 from graphkit_core.components import words as W
+from graphkit_core.components.door import Ask, Door
+from graphkit_core.components.engine import Said
 from graphkit_core.components.levels import CARD, UNFOLDING, Shown, level_of
-from graphkit_core.mwidget import card_state
+from graphkit_core.components.values import Value
+from graphkit_core.mwidget import LayoutError, Refused, asks, card_state
+from graphkit_core.mwidget import unfolding as U
 from graphkit_core.mwidget.kinds import described, traits
 from graphkit_core.presence import BUTTON, KEYBOARD, MENU, Presence, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.look import follow
 from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, seat_sheet, status_bar_of
+from qt_graphkit.widgets.refused import say_refused
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.bottom import Bottom
 
 LOOK_MS = 80
 OPEN_TIP, REST_TIP, PINNED_TIP = "Click to open", "Click to close", "Pinned open"
+SELF = "self"  # the card, in its own door
 LABEL_GAP = 4  # px between the label and the open body beside it
+
+
+class OwnUnfolding:
+    """For a body with levels: the zoom, corner and level the person gave it, kept in the store.
+    What a script or an agent gives it is drawn and not kept."""
+
+    own = U.Unfolded()
+
+    def _keep(self, **what: object) -> None:
+        store, mwidget = self._kept_in()
+        if store is not None:
+            self.own = replace(self.own, **what)
+            self.own.keep(store, mwidget)
+
+    def _kept_in(self) -> tuple[object, str]:
+        raise NotImplementedError
+
+    def back_to_own(self) -> None:
+        """As the person had it, before a script or an agent asked for something else."""
+        raise NotImplementedError
 
 
 class MWidgetCard(QtCore.QObject):
@@ -73,6 +106,8 @@ class MWidgetCard(QtCore.QObject):
         self.panel, self.chip, self.window = panel, chip, panel.parentWidget()
         self.describes = describes or described(self.kind)
         self.presence = Presence(traits(self.describes))
+        self.door = Door()  # who set how much shows, its place and its zoom
+        self._lent = False  # a script or an agent changed the body: until it is at rest
         self.on = False  # whether the body recedes at all (``start``)
         self.editing = False  # its editor is open: expanded
         self.seated = False  # its label is an item of one of the host's bars (``sit``)
@@ -93,6 +128,8 @@ class MWidgetCard(QtCore.QObject):
         panel.sent_away.connect(self.rest)
         if hasattr(panel, "level_changed"):
             panel.level_changed.connect(self.tell_showing)
+        if hasattr(panel, "did"):
+            panel.did.connect(self._did)
         self.window.installEventFilter(self)
         self._bar_floor = 0  # the least height the host gave the status bar
         self._bar_given = 0  # the one given here, for the label
@@ -116,6 +153,8 @@ class MWidgetCard(QtCore.QObject):
             self.panel.pin.setChecked(pinned)
         self._say()
         self.show(shown)
+        if pinned:
+            self._now_by_hand()
 
     def stand_along(self, bottom: Bottom, name: str) -> None:
         """Stand along the bottom of the window from now on, if its order lists ``name``."""
@@ -175,22 +214,128 @@ class MWidgetCard(QtCore.QObject):
         self._timer.start() if on else self._timer.stop()
         self._draw()
 
+    # ---- the one door --------------------------------------------------------------------------
+    @property
+    def title(self) -> str:
+        """What the person calls it."""
+        return "this card"
+
+    def op(self, op: dict, strict: bool = False) -> bool:
+        """What it is asked, as a desk's op (``graphkit_core.mwidget.asks``): ``{"op": "show",
+        "to": "open", "by": "agent"}``. False: it cannot be done, or the person's own stands
+        (``strict``: raises ``LayoutError`` or ``Refused``, for scripts and agents)."""
+        try:
+            ask, moment = asks.read_ask(self.title, self.describes, op)
+            ask = replace(ask, target=SELF)
+            if ask.verb == W.SHOW:
+                body = self.panel.levels() if hasattr(self.panel, "levels") else ()
+                to = asks.reach(self.describes, ask.to, body)
+                level = asks.number(to) if body and W.above(to, W.STRIP) else None
+                self._show(to, ask.by, W.above(to, W.STRIP) and not moment, level, op)
+            elif ask.verb == W.PLACE:
+                self._place_in(ask, op)
+            elif self._may(ask, round(self.panel.zoom, 3), op):
+                self.panel.apply_zoom(ask.to)
+                self._given(ask.by, zoom=ask.to)
+        except LayoutError as err:
+            if isinstance(err, Refused):
+                say_refused(self.window, err, lambda op=err.allowed: self.op(op))
+            if strict:
+                raise
+            return False
+        return True
+
+    def _may(self, ask: Ask, now: object, op: dict | None) -> bool:
+        """Whether there is something to do: raises ``Refused`` if it is not theirs to change,
+        False if it is so already and stays whose it was."""
+        said = self.door.ask(ask, now)
+        if said is not None:
+            raise Refused(said, op or {}, self.title)
+        return self.door.set_by(ask.target, ask.verb) == ask.by
+
+    def _given(self, by: str, **what: object) -> None:
+        """The body was changed: the person's is kept, another's is lent until it rests."""
+        if by == W.HAND:
+            self.panel._keep(**what)
+        else:
+            self._lent = True
+
+    def _show(
+        self,
+        to: str,
+        by: str,
+        kept: bool | None = None,
+        level: int | None = None,
+        op: dict | None = None,
+    ) -> None:
+        """This much of it, asked for by ``by``. ``kept``: by its pin (None: that stays as it
+        is); ``level``: its body's own (None: as it is)."""
+        if not self._may(Ask(W.SHOW, SELF, to, by), self.showing.level, op):
+            return
+        if to == W.HIDDEN:
+            self.show(False)
+            return
+        opened = W.above(to, W.STRIP)
+        self.presence.ask(opened, kept)
+        if kept is not None:
+            self._show_pin(kept, by)
+        if opened:
+            if level is not None:
+                self.panel.set_level(level, keep=by == W.HAND)
+                self._lent = self._lent or by != W.HAND
+            self._timer.start()
+        else:
+            self._keyboard_back()
+        self._draw()
+        if by == W.HAND:
+            self._now_by_hand()
+
+    def _show_pin(self, on: bool, by: str) -> None:
+        """The pin as it is now; only the person's is kept."""
+        changed = self.panel.pin.isChecked() != on
+        with QtCore.QSignalBlocker(self.panel.pin):
+            self.panel.pin.setChecked(on)
+        if changed and by == W.HAND:
+            self.pinned.emit(on)
+
+    def _place_in(self, ask: Ask, op: dict) -> None:
+        """In a corner, where a card that stands there makes way: not one the person opened."""
+        there = self.panel.standing_in(ask.to)
+        if ask.by != W.HAND and there is not None and there.held():
+            raise Refused(Said(W.REFUSED, there.title, W.HAND), op, there.title)
+        if self._may(ask, self.panel.corner, op):
+            self.panel.land(ask.to, keep=ask.by == W.HAND)
+            self._lent = self._lent or ask.by != W.HAND
+
+    def held(self) -> bool:
+        """Whether the person set how much of it shows, and has not let go."""
+        return self.door.set_by(SELF, W.SHOW) == W.HAND
+
+    def _now_by_hand(self) -> None:
+        """How much shows now is the person's: until they let the pin go; open for a moment,
+        until it goes back; at rest, until it is asked for again by them."""
+        open_ = self.presence.open
+        until = W.LET_GO if self.presence.pinned else W.WORK_MOVES_ON if open_ else W.ASKED_AGAIN
+        self.door.ask(Ask(W.SHOW, SELF, self.showing.level, W.HAND, until), self.showing.level)
+
+    def _did(self, verb: str, to: object) -> None:
+        """The person changed the body itself (its level, its zoom, its corner)."""
+        if verb == W.SHOW:
+            self._now_by_hand()
+        else:
+            self.door.ask(Ask(verb, SELF, to), to)
+
     def open(self) -> None:
         """The card's key: open, with the keyboard in it."""
         self._before = QtWidgets.QApplication.focusWidget()
-        self.presence.key()
-        self._timer.start()
-        self._draw()
+        if W.ON_KEY in self.describes.opens_on:
+            self._show(W.OPEN, W.HAND)
         self.focus_in()
 
     def click(self) -> None:
         """A click on its label: open, the keyboard left where it is; open already, to rest."""
-        was = self.presence.open
-        self.presence.click()
-        if was and not self.presence.open:
-            self._keyboard_back()
-        self._timer.start()
-        self._draw()
+        if W.ON_PRESS in self.describes.opens_on:
+            self._show(W.STRIP if self.presence.open else W.OPEN, W.HAND)
 
     def focus_in(self) -> None:
         """Where the keyboard goes when its key opens it (the host's card may choose)."""
@@ -201,6 +346,16 @@ class MWidgetCard(QtCore.QObject):
         self.presence.rest()
         self._keyboard_back()
         self._draw()
+        self._now_by_hand()
+
+    def give_way(self, by: str = W.HAND) -> None:
+        """To rest because of what ``by`` did elsewhere: nobody asked it of this card, so it
+        may be asked for again by anyone."""
+        self.presence.ask(False, False)
+        self._show_pin(False, by)
+        self._keyboard_back()
+        self._draw()
+        self.door.values.put(SELF, W.SHOWING, Value(self.showing.level))
 
     def _keyboard_back(self) -> None:
         before, self._before = self._before, None
@@ -236,8 +391,13 @@ class MWidgetCard(QtCore.QObject):
         return self.label_rect() if self.chip.isVisible() else QtCore.QRect()
 
     def _pin(self, on: bool) -> None:
+        """The person pressed the pin."""
         self.presence.pin(on, self.clock())
         self._draw()
+        if on:
+            self._now_by_hand()
+        else:
+            self.door.release(SELF, W.SHOW, W.LET_GO)
         self.pinned.emit(on)
 
     def _draw(self) -> None:
@@ -264,8 +424,19 @@ class MWidgetCard(QtCore.QObject):
         if turned or label == self.chip.isHidden():
             self.chip.setVisible(label)
             self.panel.setVisible(p.open)
+            if turned and not p.open:
+                self._went_back()
             (self.panel if p.open else self.chip).raise_()
             self.drawn()
+
+    def _went_back(self) -> None:
+        """It is at rest: what held while it was open lets go, and what was lent to its body."""
+        self.door.release(SELF, W.SHOW, W.WORK_MOVES_ON)
+        if self.door.set_by(SELF, W.SHOW) in (W.SCRIPT, W.AGENT):
+            self.door.values.put(SELF, W.SHOWING, Value(self.showing.level))
+        if self._lent:
+            self._lent = False
+            self.panel.back_to_own()
 
     def tell_showing(self) -> None:
         """How much of it shows, told when it changed. An open body with levels of its own (an
@@ -426,4 +597,4 @@ class MWidgetCard(QtCore.QObject):
         return True
 
 
-__all__ = ["MWidgetCard"]
+__all__ = ["MWidgetCard", "OwnUnfolding"]

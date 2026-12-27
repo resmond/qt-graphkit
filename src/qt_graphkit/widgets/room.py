@@ -26,12 +26,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from graphkit_core.components import words as W
+from graphkit_core.components.door import Ask, Door
 from graphkit_core.components.levels import ROOM, Shown, level_of
+from graphkit_core.components.values import left_by
+from graphkit_core.mwidget import LayoutError, Refused, asks
 from graphkit_core.space import Attention, Plan, Rect, decide, largest_beside, may_move
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.guide import typed_into
 from qt_graphkit.widgets.overlays import MARGIN, FloatingCard, _port
+from qt_graphkit.widgets.refused import say_refused
 
 GRAPH = "graph"
 MOVE_MS = 160
@@ -98,6 +102,7 @@ class MakeRoom(QtCore.QObject):
         self.on = False
         self.move_ms = MOVE_MS
         self.attention = Attention()
+        self.door = Door()  # who gave the panel in focus its room
         self.forms: dict[str, str] = {}  # as they are now
         self._panels: dict[str, _Panel] = {}
         self._moves: dict[str, QtCore.QVariantAnimation] = {}
@@ -165,7 +170,7 @@ class MakeRoom(QtCore.QObject):
             self._leave(name)
             panel.card, panel.by_hand = card, False
             card.by_hand.connect(self._by_hand)
-        self.focus(name)
+        self.focus(name, W.RULE)
 
     def closed(self, name: str) -> None:
         if self._panels[name].card is None:
@@ -206,11 +211,43 @@ class MakeRoom(QtCore.QObject):
             self._glide = glide
             self._due.start(0)
 
-    def focus(self, name: str) -> None:
-        """An act: ``name`` matters now."""
+    def op(self, op: dict, strict: bool = False) -> bool:
+        """What it is asked, as the desk is: ``{"op": "show", "panel": "code", "by": "agent"}``
+        gives a panel (or the graph) the room. What the person works in keeps it until they work
+        elsewhere: nothing moves then, and a quiet line offers to allow it (``strict``: raises)."""
+        try:
+            by, name = asks.who(op), op.get("panel")
+            if op.get("op") != W.SHOW or set(op) - {"op", "panel", "by"}:
+                raise LayoutError("the room takes show, with the panel that gets it")
+            if name != GRAPH and (name not in self._panels or self._panels[name].card is None):
+                raise LayoutError(f"no panel {name!r} is open here")
+            if not self.on:
+                raise LayoutError("no room is shared out now")
+            now = self.attention.focus
+            said = self.door.ask(Ask(W.SHOW, ROOM, name, by, W.WORK_MOVES_ON), now)
+            if said is not None:
+                title = "the graph" if now == GRAPH else self._panels[now].title
+                raise Refused(said, op, title)
+            self._acts += 1
+            self._focus(name)
+        except LayoutError as err:
+            if isinstance(err, Refused):
+                say_refused(self.graph, err, lambda op=err.allowed: self.op(op))
+            if strict:
+                raise
+            return False
+        return True
+
+    def focus(self, name: str, by: str = W.HAND) -> None:
+        """An act: ``name`` matters now. ``by`` the person, unless it follows from something."""
         self._acts += 1
         if not self.on or (name != GRAPH and self._panels[name].card is None):
             return
+        until = W.WORK_MOVES_ON if by == W.HAND else ""
+        self.door.values.put(ROOM, W.SHOWING, left_by(name, by, until))
+        self._focus(name)
+
+    def _focus(self, name: str) -> None:
         self.attention.act(name)
         self.refresh()
 
@@ -226,8 +263,9 @@ class MakeRoom(QtCore.QObject):
         return GRAPH if widget is self.view or widget is self.view.viewport() else ""
 
     def _pointed(self, widget: QtWidgets.QWidget | None) -> None:
+        """A guide points into a panel: the person runs the guide, so it leads."""
         if name := self._at(widget):
-            self.focus(name)
+            self.focus(name, W.SCRIPT)
 
     def _folded_name(self, widget: QtWidgets.QWidget) -> str:
         """For the guide: the target that unfolds the panel ``widget`` is in."""
@@ -366,6 +404,7 @@ class MakeRoom(QtCore.QObject):
 
     def _rest(self) -> None:
         """The focus ended: the person's own arrangement again."""
+        self.door.release(ROOM, W.SHOW, W.WORK_MOVES_ON)
         self._due.stop()
         self.attention.focus = ""
         self.forms = {}

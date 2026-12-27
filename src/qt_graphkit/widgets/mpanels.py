@@ -39,11 +39,13 @@ from graphkit_core.mwidget.desk import (
     Desk,
     LayoutError,
     Rect,
+    Refused,
 )
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
 from qt_graphkit.widgets.look import SIGNS, calm_wheel, wear_icon
+from qt_graphkit.widgets.refused import say_refused
 
 MIME = "application/x-mpanel-section"
 GAP = 3  # px between docked panels: also where an area's edge is dragged
@@ -739,8 +741,10 @@ class MPanels(QtWidgets.QWidget):
 
     # ---- the one way in --------------------------------------------------------------------------
     def op(self, op: dict, animate: bool = True, quiet: bool = False, strict: bool = False) -> bool:
-        """Apply one op and draw it. A refused op shows why at the pointer and returns False
-        (``strict``: raises ``LayoutError``, for agents)."""
+        """Apply one op and draw it, by whoever it says it is ``by`` (the person unless said). One
+        that cannot be done shows why at the pointer and returns False (``strict``: raises
+        ``LayoutError``, for agents). One that would change what the person set moves nothing, and a
+        quiet line offers to allow it (``refused``)."""
         if quiet and op.get("op") == "raise":
             s = self.desk.surface(op["surface"])
             if s.placement == "docked" or self.desk.surfaces[-1] is s:
@@ -748,9 +752,12 @@ class MPanels(QtWidgets.QWidget):
         try:
             self.desk.apply(op)
         except LayoutError as err:
+            if isinstance(err, Refused):
+                say_refused(self, err, lambda op=err.allowed: self.op(op, animate))
             if strict:
                 raise
-            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), str(err))
+            if not isinstance(err, Refused):
+                QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), str(err))
             return False
         if self._look_now() != self._look:
             self._look = self._look_now()

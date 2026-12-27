@@ -157,6 +157,10 @@ class Receding(MWidgetCard):
         panel.talk.watch(self._say)
         panel.closed.connect(self._away)  # its ×
 
+    @property
+    def title(self) -> str:
+        return self.panel.spec.title if self.panel.spec is not None else "the talk panel"
+
     def _away(self) -> None:
         """Its ×: hidden; with its label in a bar, to rest, as every card there."""
         if self.seated:

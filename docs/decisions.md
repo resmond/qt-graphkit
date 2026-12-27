@@ -2877,3 +2877,22 @@ button to allow it, and pressing that is the person's own act. One glide for all
    (small, open, full). The signal `state_changed`, which had no listener, is gone. The card's own words stay for the pin kept in the
    store, whose file does not change. **Taking a level comes with the door (pattern 3):** a card opened for good presses its pin, and that
    is kept as the person's own choice, so who asked must be known first.
+3. **One door for verbs** (graphkit-core `components.door`, `mwidget.asks`). The desk's op is the shape for all: a card takes `show` (a
+   level, `for_a_moment` or to stay), and one that says so in its description also `place` and `zoom` (`MWidgetCard.op`); a bar's or a
+   menu's items take `move`, `hide`, `unhide`, `rename`, `send` and `reset` (`MWidgets.op`); the room maker takes `show` (`MakeRoom.op`).
+   Each op says who it is `by`, the person's hand unless said. A click on a label, the card's key and its pin go through the same door.
+   - **What the person set is not changed by a script or an agent.** The desk raises `Refused`, a card, a bar and the room maker too;
+     nothing moves, and one quiet line above the bottom bar offers "Allow" (`widgets.refused`). The same op by the hand is what allowing
+     does, so the value is the person's again. Saying again what is so is let through and changes no owner. The layout tool goes on with
+     its other ops and lists the refused ones.
+   - **What holds, and until when.** A pin: until it is let go. A card opened by a click or a key: until it goes back by itself. A card
+     sent to rest (Escape, ×, a second click), a zoom, a corner, a panel's place, size or fold: until the person changes it or asks for
+     the default. The panel the person works in keeps the room until they work elsewhere.
+   - **What a script or an agent sets on a card is not kept as the person's:** its pin, level, zoom and corner last until the card is at
+     rest. What it asks of a bar is a layer between the shared rules and the person's own, in memory only.
+   - An agent's card does not send away one the person opened in the same corner: that is refused as well.
+   - **Changed on purpose:** "everything as registered" (`standard`) by an agent is refused while the person has set anything on the desk.
+   - Not through the door, as before: a guide that points into a card or a panel opens it, since the person runs the guide.
+   - The dock-like handle was already a view of the desk's surface (it keeps no state of its own), and stays one.
+   - **For the app's brief:** its own ops do not say who they are by, so they count as the person's, a guide's steps among them. And no
+     tool offers `MWidgets.op` to an agent yet.

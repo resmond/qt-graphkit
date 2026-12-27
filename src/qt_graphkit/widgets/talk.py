@@ -37,6 +37,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.components import words as W
 from graphkit_core.mwidget import Spec, Store
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
@@ -59,6 +60,7 @@ from graphkit_core.talk import (
 from graphkit_core.talk.triggers import ANSWER, LONGEST, SEND
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.card import OwnUnfolding
 from qt_graphkit.widgets.look import SIGNS, scheme_at, scheme_of, text_k, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 
@@ -144,10 +146,11 @@ def _style(palette: QtGui.QPalette) -> str:
     )
 
 
-class TalkPanel(QtWidgets.QFrame):
+class TalkPanel(OwnUnfolding, QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
     sent_away = Signal()  # Escape in it: the person is done here
     level_changed = Signal()  # it shows more or less of itself (``level``)
+    did = Signal(str, object)  # the person changed its level or its zoom: the verb, to what
     how_shown = Signal(bool)  # the person folded or unfolded how it speaks
     closed = Signal()  # its × : hidden, or to rest where its label sits in a bar
     edited = Signal()  # its ⋯ : the person changes its lines
@@ -297,7 +300,7 @@ class TalkPanel(QtWidgets.QFrame):
         if self._base_font is None:
             self._base_font = QtGui.QFont(self.font())
         self.spec, self.store = spec, store
-        u = U.Unfolded.read(store, spec.id, U.bottom_level(spec))
+        u = self.own = U.Unfolded.read(store, spec.id, U.bottom_level(spec))
         self.zoom, self.level = u.zoom, u.level
         self.grip.setText(spec.title)
         self.head.show()
@@ -316,10 +319,16 @@ class TalkPanel(QtWidgets.QFrame):
             return
         self.level = U.clamp_level(self.spec, level)
         if keep:
-            self._keep()
+            self._keep(level=self.level)
         self._lay_out()
         self.refresh()
         self.level_changed.emit()
+        if keep:
+            self.did.emit(W.SHOW, self.level)
+
+    def levels(self) -> tuple[int, ...]:
+        """Its lowest and highest level when open (none: it does not unfold)."""
+        return () if self.spec is None else (U.bottom_level(self.spec), U.top_level(self.spec))
 
     def more(self) -> None:
         self.set_level(self.level + 1)
@@ -342,9 +351,14 @@ class TalkPanel(QtWidgets.QFrame):
         if need > self.level:
             self.set_level(need, keep=False)
 
-    def _keep(self) -> None:
-        if self.spec is not None and self.store is not None:
-            U.Unfolded(self.zoom, "", self.level).keep(self.store, self.spec.id)
+    def _kept_in(self):
+        return (None, "") if self.spec is None else (self.store, self.spec.id)
+
+    def back_to_own(self) -> None:
+        if self.zoom != self.own.zoom:
+            self.apply_zoom(self.own.zoom)
+        if self.level != self.own.level:
+            self.set_level(self.own.level, keep=False)
 
     def apply_zoom(self, z: float) -> None:
         self.zoom = z
@@ -398,7 +412,8 @@ class TalkPanel(QtWidgets.QFrame):
     def grab_end(self, _gp: QtCore.QPointF) -> None:
         if self._pull:
             self._pull = None
-            self._keep()
+            self._keep(zoom=self.zoom)
+            self.did.emit(W.ZOOM_TO, self.zoom)
 
     # ---- its lines, as the person arranged them (D63) -------------------------------------------
     def arrange(self, lines: list[tuple[str, str, bool]]) -> None:

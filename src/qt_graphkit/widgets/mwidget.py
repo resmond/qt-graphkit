@@ -37,15 +37,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.components import words as W
 from graphkit_core.mwidget import (
     LABEL,
     OPEN,
     Defaults,
     Layout,
+    LayoutError,
+    Refused,
     Spec,
     Store,
     arranged,
-    move_item,
+    asks,
     pinned_by,
 )
 from graphkit_core.mwidget.kinds import described, opening_as
@@ -56,6 +59,7 @@ from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.look import wear_icon
 from qt_graphkit.widgets.overlays import MARGIN, label_sheet, window_room
+from qt_graphkit.widgets.refused import say_refused
 
 Part = QtWidgets.QWidget  # what a part item stands for
 Allowed = Callable[[], tuple[bool, str]]
@@ -93,6 +97,7 @@ class MWidgets(QtCore.QObject):
         self.bodies: dict[str, MWidgetCardBody] = {}  # cards built from their spec's items
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self.bottom: Bottom | None = None  # where the cards it lists stand (``stand_along``)
+        self.asked: dict[str, Layout] = {}  # what a script or an agent asked of an MWidget
         self._tips: dict[str, str] = {}  # a part's tool tip as offered
 
     # ---- what the host offers
@@ -147,7 +152,68 @@ class MWidgets(QtCore.QObject):
         return self.store.state(mwidget).layout
 
     def arranged(self) -> dict[str, list[Placed]]:
-        return arranged(self.specs, {k: self.rules.shown(k, self.store) for k in self.specs})
+        shown = {k: self.rules.shown(k, self.store, self.asked.get(k)) for k in self.specs}
+        return arranged(self.specs, shown)
+
+    # ---- the one door (D89)
+    def op(self, op: dict, strict: bool = False) -> bool:
+        """What an MWidget is asked, as the desk is: by the person's hand unless it says who it is
+        ``by``. ``{"op": "show", "mwidget": "view-card", "to": "open", "by": "agent"}`` for a card,
+        ``{"op": "move", "mwidget": "bottom-bar", "item": "undo", "places": -1}`` for a bar or a
+        menu (``graphkit_core.mwidget.asks``). What a script or an agent asks of a bar is not kept,
+        and stands under the person's own changes. False: it cannot be done, or the person's own
+        stands (``strict``: raises)."""
+        mwidget = op.get("mwidget")
+        card = self.cards.get(mwidget)
+        if card is not None and op.get("op") not in (*asks.ITEM_OPS, asks.RESET):
+            return card.op(op, strict)
+        try:
+            if mwidget not in self.specs:
+                raise LayoutError(f"no MWidget {mwidget!r}")
+            self._item_op(mwidget, op)
+        except LayoutError as err:
+            if isinstance(err, Refused) and (window := self._window_of(mwidget)) is not None:
+                say_refused(window, err, lambda op=err.allowed: self.op(op))
+            if strict:
+                raise
+            return False
+        return True
+
+    def apply_strict(self, op: dict) -> None:
+        """For agents and scripts: one op, raising ``LayoutError`` when it is not done."""
+        self.op(op, strict=True)
+
+    def _item_op(self, mwidget: str, op: dict) -> None:
+        placed = self.arranged()[mwidget]
+        op, hand = asks.read_item(mwidget, op, placed), asks.who(op) == W.HAND
+        if op["op"] == asks.RESET:
+            self.asked.pop(mwidget, None)
+            if hand:
+                self.store.reset(mwidget)
+                self.store.save()
+            self._rebuild()
+            return
+        at = next(p for p in placed if p.ref == op["item"])
+        away = op["op"] == "send"  # that is said where the item comes from
+        home, key = (at.home, at.item.key) if away else (mwidget, at.ref)
+        if away and op["to"] not in self.targets(at):
+            raise LayoutError(f"{at.label} cannot go to {op['to']!r}")
+        said = asks.item_refusal(home, self.own(home), {**op, "item": key})
+        if said is not None:
+            raise Refused(said, op, f"{at.label or key} in {self.specs[mwidget].title}")
+        if hand:
+            self.change(home, lambda lay: asks.change(lay, op, placed))
+        else:
+            asks.change(self.asked.setdefault(home, Layout()), op, placed)
+            self._rebuild()
+
+    def _window_of(self, mwidget: str) -> QtWidgets.QWidget | None:
+        if mwidget in self.bars:
+            return self.bars[mwidget].window()
+        if mwidget in self.menus:
+            return self.menus[mwidget].bar.window()
+        card = self.cards.get(mwidget)
+        return card.window if card is not None else None
 
     def change(self, mwidget: str, do: Callable[[Layout], None]) -> None:
         """Change the person's own layout of ``mwidget``, keep it and redraw."""
@@ -156,28 +222,13 @@ class MWidgets(QtCore.QObject):
         self._rebuild()
 
     def move(self, mwidget: str, ref: str, by: int) -> None:
-        refs = [p.ref for p in self.arranged()[mwidget]]
-        self.change(mwidget, lambda lay: move_item(lay, refs, ref, by))
+        self.op({"op": "move", "mwidget": mwidget, "item": ref, "places": by})
 
     def set_hidden(self, mwidget: str, ref: str, hidden: bool) -> None:
-        shown = {p.ref: p.hidden for p in self.arranged()[mwidget]}
-
-        def do(lay: Layout) -> None:
-            now = [r for r, h in shown.items() if h]
-            lay.hidden = sorted({*now, ref} if hidden else set(now) - {ref})
-
-        self.change(mwidget, do)
+        self.op({"op": "hide" if hidden else "unhide", "mwidget": mwidget, "item": ref})
 
     def rename(self, mwidget: str, ref: str, label: str) -> None:
-        placed = next(p for p in self.arranged()[mwidget] if p.ref == ref)
-
-        def do(lay: Layout) -> None:
-            if label and label != placed.item.label:
-                lay.labels[ref] = label
-            else:
-                lay.labels.pop(ref, None)
-
-        self.change(mwidget, do)
+        self.op({"op": "rename", "mwidget": mwidget, "item": ref, "label": label})
 
     def send(self, placed: Placed, target: str) -> None:
         """Send an item to another MWidget (``HOME`` or its own id: back home)."""
@@ -185,9 +236,7 @@ class MWidgets(QtCore.QObject):
         self.change(placed.home, lambda lay: lay.away.__setitem__(placed.item.key, target))
 
     def reset(self, mwidget: str) -> None:
-        self.store.reset(mwidget)
-        self.store.save()
-        self._rebuild()
+        self.op({"op": asks.RESET, "mwidget": mwidget})
 
     def publish(self, mwidget: str) -> None:
         """The person's own layout into the presentation rules; PermissionError says why not."""
@@ -775,6 +824,10 @@ class SpecCard(MWidgetCard):
         d = opening_as(body.describes, "asked card") if along or asked else body.describes
         super().__init__(body, chip, d, in_status_bar=False)
         self.mw, self.id = mw, mwidget
+
+    @property
+    def title(self) -> str:
+        return self.mw.specs[self.id].title
 
     def at_home(self) -> bool:
         body = self.panel

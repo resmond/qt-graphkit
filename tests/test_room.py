@@ -198,3 +198,25 @@ def test_the_movement_is_seen_and_can_be_turned_off(qtbot, host):
     assert host.code.geometry() != host.code._granted and "code" in host.room._moves
     assert before != host.code._granted
     qtbot.waitUntil(lambda: host.code.geometry() == host.code._granted, timeout=2000)
+
+
+def test_what_the_person_works_in_keeps_the_room_until_they_work_elsewhere(host):
+    from graphkit_core.mwidget import LayoutError, Refused
+
+    from qt_graphkit.widgets.refused import NAME, RefusedLine
+
+    room = host.room
+    room.set_on(True)
+    room.op({"op": "show", "panel": "lenses", "by": "agent"}, strict=True)
+    settle()
+    assert room.attention.focus == "lenses"
+    click(host.code.edit)
+    assert room.attention.focus == "code"
+    with pytest.raises(Refused, match="Code stays"):
+        room.op({"op": "show", "panel": "lenses", "by": "agent"}, strict=True)
+    assert room.attention.focus == "code"
+    host.window().findChild(RefusedLine, NAME).allow.click()
+    settle()
+    assert room.attention.focus == "lenses"
+    with pytest.raises(LayoutError, match="no panel 'x'"):
+        room.op({"op": "show", "panel": "x", "by": "agent"}, strict=True)

@@ -27,11 +27,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.components import words as W
 from graphkit_core.mwidget import Item
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.card import OwnUnfolding
 from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
@@ -343,10 +345,11 @@ class Row(QtWidgets.QLabel):
 # ---- the card's body -------------------------------------------------------------------------
 
 
-class UnfoldingBody(MWidgetCardBody):
+class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
     """An MWidget card's open body, unfolding (see the module's text)."""
 
     level_changed = Signal()
+    did = Signal(str, object)  # the person changed its level, zoom or corner: the verb, to what
     cursor_rows = False  # one row unfolded at a time (Tuning)
     kind = "unfolding card"
     type_k = TYPE
@@ -357,7 +360,7 @@ class UnfoldingBody(MWidgetCardBody):
         spec = mw.specs[mwidget]
         self.setProperty("mwidget", mwidget)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        u = U.Unfolded.read(mw.store, mwidget)
+        u = self.own = U.Unfolded.read(mw.store, mwidget)
         self.zoom, self.level, self.corner = u.zoom, u.level, u.corner or spec.place
         self.share = SHARES.get(self.corner, (1.0, 1.0))
         self.grab: dict | None = None
@@ -399,12 +402,20 @@ class UnfoldingBody(MWidgetCardBody):
     def top(self) -> int:
         return U.top_level(self.mw.specs[self.id])
 
-    def set_level(self, level: int) -> None:
+    def levels(self) -> tuple[int, int]:
+        """Its lowest and highest level when open."""
+        return U.OPEN_LEVEL, self.top
+
+    def set_level(self, level: int, keep: bool = True) -> None:
+        """``keep``: the person asked for it."""
         self.level = max(U.OPEN_LEVEL, min(level, self.top))
         self.biggest = QtCore.QSize(0, 0)
-        self._keep()
+        if keep:
+            self._keep(level=self.level)
         self.rebuild()
         self.level_changed.emit()
+        if keep:
+            self.did.emit(W.SHOW, self.level)
 
     def more(self) -> None:
         self.set_level(self.level + 1)
@@ -422,11 +433,13 @@ class UnfoldingBody(MWidgetCardBody):
         if card is not None:
             card.rest()
 
-    def _keep(self) -> None:
-        place = self.mw.specs[self.id].place
-        U.Unfolded(self.zoom, "" if self.corner == place else self.corner, self.level).keep(
-            self.mw.store, self.id
-        )
+    def _kept_in(self):
+        return self.mw.store, self.id
+
+    def back_to_own(self) -> None:
+        self._stand(self.own.corner or self.mw.specs[self.id].place)
+        self.zoom = self.own.zoom
+        self.set_level(self.own.level, keep=False)  # draws it again, its size worked out anew
 
     # ---- what it shows
     def name_of(self, key: str) -> str:
@@ -868,7 +881,8 @@ class UnfoldingBody(MWidgetCardBody):
         if not g:
             return
         if not g["torn"]:
-            self._keep()
+            self._keep(zoom=self.zoom)
+            self.did.emit(W.ZOOM_TO, self.zoom)
             return
         window = self.parentWidget()
         room = window_room(window)
@@ -888,25 +902,39 @@ class UnfoldingBody(MWidgetCardBody):
         else:
             self.land(where)
 
-    def land(self, corner: str) -> None:
-        """Stand in ``corner``; a card already there goes to rest."""
-        others = {
+    def _others(self) -> dict[str, str]:
+        """The other cards that are open, and the corners they stand in."""
+        return {
             k: b.corner
             for k, b in self.mw.bodies.items()
             if isinstance(b, UnfoldingBody) and k != self.id and b.isVisible()
         }
-        place = self.mw.specs[self.id].place
-        gone = U.send_to(self.mw.store, self.id, corner, others, place)
-        self.corner = corner
-        self.share = SHARES.get(corner, (1.0, 1.0))
-        if gone is not None:
-            body = self.mw.bodies[gone]
-            if isinstance(body, UnfoldingBody):
-                body.put_away()
+
+    def standing_in(self, corner: str) -> QtCore.QObject | None:
+        """The other card that is open in ``corner``."""
+        there = next((k for k, c in self._others().items() if c == corner), None)
+        return self.mw.cards.get(there) if there is not None else None
+
+    def land(self, corner: str, keep: bool = True) -> None:
+        """Stand in ``corner``; a card already there goes to rest. ``keep``: the person's."""
+        there = self.standing_in(corner)
+        if keep:
+            place = self.mw.specs[self.id].place
+            U.send_to(self.mw.store, self.id, corner, self._others(), place)
+            self.own = U.Unfolded.read(self.mw.store, self.id)
+        self._stand(corner)
+        if there is not None:
+            there.give_way(W.HAND if keep else W.RULE)
         card = self.mw.cards.get(self.id)
         if isinstance(card, SpecCard):
             card.place()
         self.place()
+        if keep:
+            self.did.emit(W.PLACE, corner)
+
+    def _stand(self, corner: str) -> None:
+        self.corner = corner
+        self.share = SHARES.get(corner, (1.0, 1.0))
 
     # ---- keys: the row cursor
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
