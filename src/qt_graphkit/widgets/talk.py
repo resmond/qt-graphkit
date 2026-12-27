@@ -147,6 +147,7 @@ def _style(palette: QtGui.QPalette) -> str:
 class TalkPanel(QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
     sent_away = Signal()  # Escape in it: the person is done here
+    level_changed = Signal()  # it shows more or less of itself (``level``)
     how_shown = Signal(bool)  # the person folded or unfolded how it speaks
     closed = Signal()  # its × : hidden, or to rest where its label sits in a bar
     edited = Signal()  # its ⋯ : the person changes its lines
@@ -318,6 +319,7 @@ class TalkPanel(QtWidgets.QFrame):
             self._keep()
         self._lay_out()
         self.refresh()
+        self.level_changed.emit()
 
     def more(self) -> None:
         self.set_level(self.level + 1)

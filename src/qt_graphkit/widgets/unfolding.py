@@ -31,7 +31,7 @@ from graphkit_core.mwidget import Item
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
-from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
@@ -346,6 +346,7 @@ class Row(QtWidgets.QLabel):
 class UnfoldingBody(MWidgetCardBody):
     """An MWidget card's open body, unfolding (see the module's text)."""
 
+    level_changed = Signal()
     cursor_rows = False  # one row unfolded at a time (Tuning)
     kind = "unfolding card"
     type_k = TYPE
@@ -403,6 +404,7 @@ class UnfoldingBody(MWidgetCardBody):
         self.biggest = QtCore.QSize(0, 0)
         self._keep()
         self.rebuild()
+        self.level_changed.emit()
 
     def more(self) -> None:
         self.set_level(self.level + 1)

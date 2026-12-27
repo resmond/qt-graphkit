@@ -231,7 +231,7 @@ def test_the_talk_panel_is_a_card_with_four_states_its_pin_kept(host, tmp_path):
 
     r, panel = host.receding, host.display.talk_panel
     seen = []
-    r.state_changed.connect(seen.append)
+    r.showing_changed.connect(seen.append)
     spec = Spec(
         "talk", "Talk panel", "card", "bottom-right", (Item("speaking", "Speaking", "part"),)
     )
@@ -252,4 +252,7 @@ def test_the_talk_panel_is_a_card_with_four_states_its_pin_kept(host, tmp_path):
     assert r.state == "open"
     panel.pin.setChecked(False)
     assert mw.kept_open("talk") is False
-    assert seen[:3] == ["peek", "label", "open"] and "expanded" in seen
+    # the talk panel has a spec without lines here: open, its level is the usual one
+    told = [(s.level, s.for_a_moment) for s in seen]
+    assert told[:3] == [("open", True), ("strip", False), ("open", False)]
+    assert ("full", False) in told and r.showing == seen[-1]

@@ -2872,3 +2872,8 @@ button to allow it, and pressing that is the person's own act. One glide for all
      asked card does, whatever its spec says, as before.
    - The app's spec files have no blocks yet: that is its own brief's.
    - Which verbs a component takes and which events it tells of stays empty until it does (patterns 3 and 4).
+2. **One set of words for how much shows: telling.** A card (`showing`, `showing_changed`), the desk (`MPanels.showing`), the room maker and
+   the folding lists say it in the sheet's levels, through graphkit-core's one mapping. An open card with levels of its own says which
+   (small, open, full). The signal `state_changed`, which had no listener, is gone. The card's own words stay for the pin kept in the
+   store, whose file does not change. **Taking a level comes with the door (pattern 3):** a card opened for good presses its pin, and that
+   is kept as the person's own choice, so who asked must be known first.

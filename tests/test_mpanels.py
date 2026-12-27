@@ -122,6 +122,20 @@ def test_options_menu_has_text_size_attention_and_extras(desk_view):
     assert any(a.text() == "Tone" for a in m.actions())
 
 
+def test_the_desk_tells_how_much_of_a_panel_or_a_section_shows(desk_view):
+    said = lambda: desk_view.showing("console").level  # noqa: E731 - read again after each op
+    assert said() == "open" and desk_view.showing("b").level == "open"
+    desk_view.op({"op": "shrink", "surface": "console"})
+    assert said() == "small"
+    desk_view.hold("console", True)
+    assert said() == "away"  # out of sight, and due back
+    desk_view.hold("console", False)
+    desk_view.op({"op": "hide", "surface": "console"})
+    assert said() == "hidden"
+    desk_view.op({"op": "fold", "section": "b"})
+    assert desk_view.showing("b").level == "strip"
+
+
 def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
     desk_view.hold("console", True)
     assert not desk_view.panel("console").isVisible()

@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 from graphkit_core.components import Description
 from graphkit_core.components import words as W
+from graphkit_core.components.levels import CARD, UNFOLDING, Shown, level_of
 from graphkit_core.mwidget import card_state
 from graphkit_core.mwidget.kinds import described, traits
 from graphkit_core.presence import BUTTON, KEYBOARD, MENU, Presence, is_near
@@ -57,7 +58,7 @@ LABEL_GAP = 4  # px between the label and the open body beside it
 
 class MWidgetCard(QtCore.QObject):
     pinned = Signal(bool)  # the person pinned the body, or let it go
-    state_changed = Signal(str)  # label, peek, open, expanded; "" while hidden
+    showing_changed = Signal(object)  # ``Shown``: how much of it shows now
     kind = "card"  # what it is described as (``mwidget.kinds``)
 
     def __init__(
@@ -77,7 +78,8 @@ class MWidgetCard(QtCore.QObject):
         self.seated = False  # its label is an item of one of the host's bars (``sit``)
         self.sign = ""  # what its label shows in a bar instead of its title (``MWidgets.seat``)
         self.about = ""  # more than the label says, for its tip
-        self.state = ""
+        self.state: str | None = None  # the card's own word for it (``mwidget.card``)
+        self.showing = Shown(W.HIDDEN)  # the same in the one set of words
         self.clock: Callable[[], float] = time.monotonic
         self.cursor: Callable[[], QtCore.QPoint | None] = self._cursor
         self.aside = panel.aside  # its own place -> one that covers less, for the label
@@ -89,6 +91,8 @@ class MWidgetCard(QtCore.QObject):
         self._timer.timeout.connect(self.look)
         panel.pin.toggled.connect(self._pin)
         panel.sent_away.connect(self.rest)
+        if hasattr(panel, "level_changed"):
+            panel.level_changed.connect(self.tell_showing)
         self.window.installEventFilter(self)
         self._bar_floor = 0  # the least height the host gave the status bar
         self._bar_given = 0  # the one given here, for the label
@@ -239,10 +243,8 @@ class MWidgetCard(QtCore.QObject):
     def _draw(self) -> None:
         if not self.on:
             return
-        state = card_state(self.presence, self.editing) or ""
-        if state != self.state:
-            self.state = state
-            self.state_changed.emit(state)
+        self.state = card_state(self.presence, self.editing)
+        self.tell_showing()
         p = self.presence
         turned = p.open == self.panel.isHidden()
         if self.clicks:
@@ -264,6 +266,17 @@ class MWidgetCard(QtCore.QObject):
             self.panel.setVisible(p.open)
             (self.panel if p.open else self.chip).raise_()
             self.drawn()
+
+    def tell_showing(self) -> None:
+        """How much of it shows, told when it changed. An open body with levels of its own (an
+        unfolding one) says which; its editor open, all of it shows."""
+        shown = level_of(CARD, self.state)
+        level = getattr(self.panel, "level", None)
+        if shown.level == W.OPEN and level is not None:
+            shown = Shown(level_of(UNFOLDING, level).level, shown.for_a_moment)
+        if shown != self.showing:
+            self.showing = shown
+            self.showing_changed.emit(shown)
 
     # ---- where ---------------------------------------------------------------------------------
     def _status_bar(self) -> QtWidgets.QStatusBar | None:

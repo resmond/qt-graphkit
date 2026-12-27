@@ -121,6 +121,19 @@ def test_the_pace_nudges_and_rolls_out_the_fine_tuning(win, qtbot):
     assert b.level == 2
 
 
+def test_the_card_tells_how_much_of_it_shows(win):
+    card, told = win.cards[TUNING], []
+    assert card.showing.level == "strip"
+    card.showing_changed.connect(lambda s: told.append((s.level, s.for_a_moment)))
+    b = body(win)
+    b.buttons["more"].click()
+    b.buttons["less"].click()
+    b.pin.setChecked(False)
+    card.rest()
+    assert told[:3] == [("open", False), ("full", False), ("open", False)]
+    assert told[-1] == ("strip", False)
+
+
 def test_try_a_move_and_back_are_the_hosts_actions(win):
     b = body(win)
     row = field(b, "try")

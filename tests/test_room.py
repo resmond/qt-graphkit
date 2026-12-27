@@ -77,6 +77,8 @@ def test_a_click_in_the_code_gives_it_room_and_its_closing_gives_it_back(host):
     click(host.code.edit)
     assert host.code.width() >= 700 and host.code.height() >= 420
     assert host.room.forms["lenses"] == "strip" and host.lenses.isHidden()
+    assert host.room.showing("lenses").level == "strip"  # in the one set of words
+    assert host.room.showing("code").level in ("open", "full")
     strip = host.room._panels["lenses"].strip
     assert strip.isVisible() and not strip.geometry().intersects(host.code.geometry())
     assert host.folds == [True]

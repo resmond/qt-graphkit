@@ -25,6 +25,8 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from graphkit_core.components import words as W
+from graphkit_core.components.levels import ROOM, Shown, level_of
 from graphkit_core.space import Attention, Plan, Rect, decide, largest_beside, may_move
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
@@ -142,6 +144,14 @@ class MakeRoom(QtCore.QObject):
             for name in self._panels:
                 self.display.remove(f"strip.{name}")
             self._rest()
+
+    def showing(self, name: str) -> Shown:
+        """How much of a panel shows now, in the one set of words; one that is not shared out (the
+        person placed it, or nothing is in focus) is open."""
+        if self._panels[name].card is None:
+            return Shown(W.HIDDEN)
+        form = self.forms.get(name)
+        return level_of(ROOM, form) if form is not None else Shown(W.OPEN)
 
     def card(self, name: str) -> FloatingCard | None:
         """The card that shows the panel now (None: it is closed, or not over the graph)."""

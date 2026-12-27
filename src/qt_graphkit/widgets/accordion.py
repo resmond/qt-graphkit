@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from graphkit_core.components.levels import FOLD, Shown, level_of
 from graphkit_core.fold import Levels, Title
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -170,6 +171,10 @@ class Accordion(QtCore.QObject):
             w.installEventFilter(self)
         self._draw()
         return box
+
+    def showing(self, name: str) -> Shown:
+        """How much of a list shows now, in the one set of words."""
+        return level_of(FOLD, "open" if self.levels.open == name else "folded")
 
     def line(self, name: str) -> TitleLine:
         return self._all[name].line

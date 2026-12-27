@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.components.levels import Shown
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget.desk import (
     ATTENTION,
@@ -789,6 +790,10 @@ class MPanels(QtWidgets.QWidget):
 
     def panel(self, surface: str) -> Panel:
         return self.panels[surface]
+
+    def showing(self, id: str) -> Shown:
+        """How much of a panel or a section shows now, in the one set of words."""
+        return Shown(self.desk.level(id, held=id in self.held))
 
     def add(
         self,
