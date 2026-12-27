@@ -10,7 +10,6 @@ second click on the chip rests it. It opens above the chip, or around its place,
 from __future__ import annotations
 
 from graphkit_core.mwidget import design as D
-from graphkit_core.presence import TALK
 from graphkit_core.talk.controls import LISTENING, OFF, ON, ROWS, SELECTING, SPEAKING, Talk
 
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
@@ -151,8 +150,10 @@ class Switches(QtWidgets.QFrame):
 class Receding(MWidgetCard):
     """The talk panel as a card: its chip says what is on; the guide's ``talk.*`` are in it."""
 
+    kind = "talk card"
+
     def __init__(self, panel: TalkPanel) -> None:
-        super().__init__(panel, Chip(panel.parentWidget()), TALK)
+        super().__init__(panel, Chip(panel.parentWidget()))
         panel.talk.watch(self._say)
         panel.closed.connect(self._away)  # its ×
 

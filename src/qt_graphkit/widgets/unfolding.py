@@ -41,6 +41,7 @@ NAMED = "named"  # an item's look: the host's part with the item's label before 
 _DIRECT = Qt.FindChildOption.FindDirectChildrenOnly
 CARD_PT = 10  # points: a card's text before its zoom, the same on every card
 TYPE = 1.0  # the card's own type size, before its zoom
+CELL = (10, 20)  # px: a wide character and a line of a card's text at 1x, for its least size
 
 
 def strip_style(z: float, scheme: str) -> str:
@@ -346,7 +347,7 @@ class UnfoldingBody(MWidgetCardBody):
     """An MWidget card's open body, unfolding (see the module's text)."""
 
     cursor_rows = False  # one row unfolded at a time (Tuning)
-    min_width = 220  # at 1×
+    kind = "unfolding card"
     type_k = TYPE
 
     def __init__(self, mw: MWidgets, mwidget: str, window: QtWidgets.QWidget) -> None:
@@ -817,9 +818,9 @@ class UnfoldingBody(MWidgetCardBody):
             super().place()
             return
         self.layout().activate()
-        hint = self.sizeHint().expandedTo(
-            QtCore.QSize(round(self.min_width * self.zoom * text_k()), 40)
-        )
+        k = self.zoom * text_k()
+        (wide, _), _ = self.describes.pixels((CELL[0] * k, CELL[1] * k))
+        hint = self.sizeHint().expandedTo(QtCore.QSize(wide, CELL[1] * self.describes.least[1]))
         self.biggest = self.biggest.expandedTo(hint)
         room = window_room(self.parentWidget()).adjusted(12, 12, -12, -12)
         size = self.biggest.boundedTo(room.size())
@@ -936,7 +937,7 @@ class CursorBody(UnfoldingBody):
     the owner's note, "wider, bigger type")."""
 
     cursor_rows = True
-    min_width = 300
+    kind = "cursor card"
     type_k = 1.18
 
 

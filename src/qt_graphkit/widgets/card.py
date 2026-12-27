@@ -1,8 +1,8 @@
 """An MWidget card in Qt (D63): a panel over the window that rests as its **label** (one line
-that says what matters), **peeks** open when something its traits name wakes it (the pointer coming
-near, a click on its label, a key, a guide), stays **open** while pinned, and is **expanded** while
-its editor is open. When it opens and recedes is ``graphkit_core.presence`` (D48); the state's name
-is ``graphkit_core.mwidget.card``.
+that says what matters), **peeks** open when something its description names wakes it (the
+pointer coming near, a click on its label, a key, a guide), stays **open** while pinned,
+and is **expanded** while its editor is open. When it opens and recedes is
+``graphkit_core.presence`` (D48); the state's name is ``graphkit_core.mwidget.card``.
 
 The card is drawn from two widgets the host makes: its **label** (a ``QLabel``, shown at rest) and
 its **body** (the open panel). The body places itself and has:
@@ -15,7 +15,10 @@ covered; without one, where the body would, out of the way. The body opens over 
 same place, and moves nothing. The pointer is looked at a few times a second, and only counts
 while it is in the window. The talk panel is the first card (``receding.Receding``).
 
-A card woken by ``CLICK`` opens by a left click on its label, and a second click rests it. The label
+What it opens on and after how long it goes back is read from its **description** (D88, D89): the
+kind it is of (``kind``, one of ``graphkit_core.mwidget.kinds``) unless the host gives another.
+
+A card that opens on a press opens by a left click on its label; a second click rests it. The label
 therefore stays while the body is open, and the body stands above it (below it, at the top). Only a
 body dragged since it opened stays where the person put it, its label hidden until it rests.
 Such a body also has ``share`` and ``clear`` (as the talk panel).
@@ -34,8 +37,11 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from graphkit_core.mwidget import CARD, card_state
-from graphkit_core.presence import BUTTON, CLICK, KEYBOARD, MENU, Presence, Traits, is_near
+from graphkit_core.components import Description
+from graphkit_core.components import words as W
+from graphkit_core.mwidget import card_state
+from graphkit_core.mwidget.kinds import described, traits
+from graphkit_core.presence import BUTTON, KEYBOARD, MENU, Presence, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.look import follow
@@ -52,18 +58,20 @@ LABEL_GAP = 4  # px between the label and the open body beside it
 class MWidgetCard(QtCore.QObject):
     pinned = Signal(bool)  # the person pinned the body, or let it go
     state_changed = Signal(str)  # label, peek, open, expanded; "" while hidden
+    kind = "card"  # what it is described as (``mwidget.kinds``)
 
     def __init__(
         self,
         panel: QtWidgets.QWidget,
         chip: QtWidgets.QLabel,
-        traits: Traits = CARD,
+        describes: Description | None = None,
         in_status_bar: bool = True,
     ) -> None:
         super().__init__(panel)
         self.in_status_bar = in_status_bar  # its label rests there, else in its own corner
         self.panel, self.chip, self.window = panel, chip, panel.parentWidget()
-        self.presence = Presence(traits)
+        self.describes = describes or described(self.kind)
+        self.presence = Presence(traits(self.describes))
         self.on = False  # whether the body recedes at all (``start``)
         self.editing = False  # its editor is open: expanded
         self.seated = False  # its label is an item of one of the host's bars (``sit``)
@@ -85,7 +93,7 @@ class MWidgetCard(QtCore.QObject):
         self._bar_floor = 0  # the least height the host gave the status bar
         self._bar_given = 0  # the one given here, for the label
         StatusBarWatch(self.window, self).changed.connect(self.place)
-        self.clicks = CLICK in traits.wakes_by  # a click on its label opens and rests it
+        self.clicks = W.ON_PRESS in self.describes.opens_on  # on its label: opens and rests it
         self._pressed = False  # a press on the label that may become a click
         if self.clicks:
             self._opened_at = panel.share  # the body's own place when it opened

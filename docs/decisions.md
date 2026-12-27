@@ -2851,3 +2851,24 @@ tell of events first (4, 13, 17, and 10 for the pointer), sizes have to be given
   host (`Engine.release`) until an event is agreed for each.
 - One least and one wished size per component. If a level needs its own, that is for the qt-graphkit brief.
 - A spec for a panel still has the shape "card"; its `stands` says that it docks.
+
+## D89. Panels and cards follow the patterns (IN PROGRESS) — 2026-12-27
+
+**Context.** D88 gave the description, the values that know who set them, and the engine. This makes the panels and cards of qt-graphkit
+use them, one pattern at a time (`docs/briefs/2026-12-27-panels-and-cards-follow-the-patterns.md`).
+
+**Decided by the owner before it began.** A change refused because the person set it moves nothing; one quiet line says why, with a
+button to allow it, and pressing that is the person's own act. One glide for all, the desk's (220 ms, slowing at the end), none with
+"reduced motion"; a card glides only when something moves it aside.
+
+**Done.**
+1. **A component declares itself, and one built on another says "as X, but"** (graphkit-core `58007ff`). `mwidget.kinds` describes each kind
+   of component once, on the kind it is like: the talk card is an asked card, but; an asked card is a card, but. A spec's `describes`
+   block may name the kind it differs from (`as: asked card`) in place of its shape's. What a card opens on, after how long it goes back
+   and how narrow an unfolding card may be are read from there; `CARD`, `ASKED`, `TALK` and the two `min_width`s are gone, and so is
+   `Traits.always_shows`, which nothing read.
+   - A character of a card's text counts as 10 by 20 px at 1x for its least size, so the cards are as wide as they were.
+   - Where a host puts a card where a passing pointer must not open it (`make_card(asked=True)`, the bottom's order), it opens as an
+     asked card does, whatever its spec says, as before.
+   - The app's spec files have no blocks yet: that is its own brief's.
+   - Which verbs a component takes and which events it tells of stays empty until it does (patterns 3 and 4).

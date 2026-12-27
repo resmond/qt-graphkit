@@ -38,8 +38,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.mwidget import (
-    ASKED,
-    CARD,
     LABEL,
     OPEN,
     Defaults,
@@ -50,6 +48,7 @@ from graphkit_core.mwidget import (
     move_item,
     pinned_by,
 )
+from graphkit_core.mwidget.kinds import described, opening_as
 from graphkit_core.mwidget.layout import HOME, Placed
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -591,11 +590,13 @@ class MWidgetCardBody(QtWidgets.QFrame):
     editor, then a row for each item shown. It stands in its spec's corner of the window."""
 
     sent_away = Signal()  # Escape in it
+    kind = "card"  # what a card with this body is described as (``mwidget.kinds``)
 
     def __init__(self, mw: MWidgets, mwidget: str, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.mw, self.id = mw, mwidget
         spec = mw.specs[mwidget]
+        self.describes = spec.describes or described(self.kind, at=spec.place)
         self.share = CORNERS.get(spec.place, (1.0, 1.0))
         self.by_hand = False
         self.aside: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
@@ -771,7 +772,8 @@ class SpecCard(MWidgetCard):
         chip.customContextMenuRequested.connect(lambda _at: mw.edit(mwidget, chip.window()))
         chip.hide()
         along = mw.bottom is not None and mw.bottom.lists(mwidget)
-        super().__init__(body, chip, ASKED if along or asked else CARD, in_status_bar=False)
+        d = opening_as(body.describes, "asked card") if along or asked else body.describes
+        super().__init__(body, chip, d, in_status_bar=False)
         self.mw, self.id = mw, mwidget
 
     def at_home(self) -> bool:

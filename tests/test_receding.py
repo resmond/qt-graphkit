@@ -48,6 +48,30 @@ def test_it_rests_as_one_line_in_the_status_bar(host):
     assert "Speaking on" in chip.text()
 
 
+def test_the_cards_open_and_go_back_as_they_are_described(host, tmp_path):
+    from graphkit_core.components import read
+    from graphkit_core.mwidget import Defaults, Spec, Store
+    from graphkit_core.mwidget.kinds import described
+
+    from qt_graphkit.widgets import MWidgets
+    from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
+
+    assert host.receding.describes == described("talk card") and host.receding.clicks
+    slow = read({"goes_back_after": 9, "opens_on": ["press"]}, described("card", at="top-left"))
+    specs = {
+        "plain": Spec("plain", "Plain", place="top-left"),
+        "slow": Spec("slow", "Slow", place="top-left", describes=slow),
+        "wide": Spec("wide", "Wide", place="bottom-left"),
+    }
+    mw = MWidgets(specs, Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    plain, asked = mw.make_card("plain", host), mw.make_card("plain", host, asked=True)
+    assert not plain.clicks and asked.clicks  # as an asked card, whatever its spec implies
+    card = mw.make_card("slow", host)
+    assert card.clicks and card.presence.traits.recedes_after == 9  # its own block decides
+    assert mw.make_card("wide", host, UnfoldingBody).describes.least == (22, 2)
+    assert mw.make_card("wide", host, CursorBody).describes.least == (30, 2)
+
+
 def test_the_pointer_passing_by_leaves_it_resting(host):
     chip, panel = host.receding.chip, host.display.talk_panel
     for now, at in enumerate((chip.geometry().topLeft(), chip.geometry().center())):
