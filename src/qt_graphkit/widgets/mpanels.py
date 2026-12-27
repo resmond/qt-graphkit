@@ -42,6 +42,7 @@ from graphkit_core.mwidget.desk import (
     Refused,
     Turning,
 )
+from graphkit_core.mwidget.spec import Spec
 from graphkit_core.mwidget.telling import events, shown
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -825,6 +826,19 @@ class MPanels(QtWidgets.QWidget):
         """One more surface of one section, ``content``, after the desk was made (a host that
         builds its panels one by one); ``register``: the ``Desk.register`` options."""
         self.desk.register(id, title, **register)
+        return self._added(id, content, plain, fixed)
+
+    def add_spec(self, spec: Spec, content: QtWidgets.QWidget, **register) -> Panel:
+        """One more surface from its MWidget spec (``Desk.register_spec``): its description says
+        where it stands, how, and whether it shows at the start; its ``register`` block gives what
+        a description has no word for, and whether it is drawn ``plain`` and is ``fixed``.
+        ``register``: the same options, for what the host decides (a setting)."""
+        plain = bool(register.pop("plain", spec.register.get("plain", False)))
+        fixed = bool(register.pop("fixed", spec.register.get("fixed", False)))
+        self.desk.register_spec(spec, **register)
+        return self._added(spec.id, content, plain, fixed)
+
+    def _added(self, id: str, content: QtWidgets.QWidget, plain: bool, fixed: bool) -> Panel:
         fr = SectionFrame(self, id, content)
         fr.setParent(self)
         fr.hide()

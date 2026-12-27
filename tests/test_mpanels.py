@@ -144,6 +144,28 @@ def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
     assert desk_view.panel("console").isVisible()
 
 
+def test_a_surface_added_from_its_spec(desk_view, tmp_path):
+    from graphkit_core.mwidget.spec import load_spec
+
+    f = tmp_path / "notes.yaml"
+    f.write_text(
+        "id: notes\ntitle: Notes\n"
+        "describes: {as: panel, holds_work: true, starts: hidden, stands: [floating, docked],"
+        " at: right}\n"
+        "register: {family: review, float_at: [top-left, 0.4, 0.5], fixed: true}\n"
+    )
+    panel = desk_view.add_spec(load_spec(f), QtWidgets.QLabel("notes"))
+    s = desk_view.desk.surface("notes")
+    assert (s.area, s.shown, s.placement, s.family) == ("right", False, "floating", "review")
+    assert "notes" in desk_view.fixed and "notes" not in desk_view.plain
+    assert desk_view.desk.described("notes").holds_work and not panel.isVisible()
+    desk_view.op({"op": "show", "surface": "notes"}, animate=False)
+    assert panel.isVisible() and desk_view.showing("notes").level == "open"
+    f.write_text(f.read_text().replace("id: notes", "id: more"))
+    desk_view.add_spec(load_spec(f), QtWidgets.QLabel("more"), shown=True, plain=True)
+    assert desk_view.desk.surface("more").shown and "more" in desk_view.plain  # the host's word
+
+
 def test_a_surface_added_later_and_its_dock_like_handle(desk_view, qtbot):
     desk_view.add("chat", "Chat", QtWidgets.QLabel("chat"), area="bottom", shown=False)
     h = desk_view.handle("chat")
