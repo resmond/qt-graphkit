@@ -259,6 +259,8 @@ class MakeRoom(QtCore.QObject):
     def _told(self, event: Event, widget: QtWidgets.QWidget | None) -> None:
         """What happened in this window, and whether it is an act. A press on a panel's own
         controls is none: it closes, floats or shrinks the panel."""
+        if self.on and event.what == W.KEY and typed_into(widget):
+            self._key = time.monotonic()  # in any window: nothing moves behind a dialog either
         if not self.on or not same_window(widget, self.graph):
             return
         if event.what == W.PRESS:
@@ -266,8 +268,6 @@ class MakeRoom(QtCore.QObject):
         elif event.what == W.RELEASE:
             if name := self.attention.clicked():
                 self.focus(name)
-        elif event.what == W.KEY and typed_into(widget):
-            self._key = time.monotonic()
         elif event.what == W.ENTERS and event.by == W.SCRIPT and (name := self._at(widget)):
             self.focus(name, W.SCRIPT)  # a guide points there: the person runs it, so it leads
 

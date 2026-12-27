@@ -224,3 +224,24 @@ def test_the_line_goes_by_itself(win, qtbot):
     said.stays_ms = 20
     said.say("x", lambda: None)
     qtbot.waitUntil(lambda: not said.isVisible())
+
+
+def test_a_card_tells_what_happened_to_it_and_by_whom(win):
+    from graphkit_core.components import words as W
+
+    from qt_graphkit.widgets.channel import channel
+
+    card, told = win.tuning, []
+
+    def hear(event, widget):
+        if event.where == card.name and event.what in (W.OPENED, W.CLOSED, W.CHANGED):
+            told.append((event.what, event.by, event.term))
+
+    channel().told.connect(hear)
+    asked(card, op="show", by="agent")
+    asked(card, op="show", to="strip", by="agent")
+    QTest.mouseClick(card.chip, LEFT)
+    card._pin(True)
+    channel().told.disconnect(hear)
+    assert told[:3] == [(W.OPENED, "agent", ""), (W.CLOSED, "agent", ""), (W.OPENED, "hand", "")]
+    assert (W.CHANGED, "hand", "pin") in told

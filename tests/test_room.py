@@ -221,3 +221,29 @@ def test_what_the_person_works_in_keeps_the_room_until_they_work_elsewhere(host)
     assert room.attention.focus == "lenses"
     with pytest.raises(LayoutError, match="no panel 'x'"):
         room.op({"op": "show", "panel": "x", "by": "agent"}, strict=True)
+
+
+def test_a_press_on_a_panels_own_button_is_not_work_in_it(host):
+    host.resize(2200, 900)  # room for both
+    settle()
+    host.room.set_on(True)
+    click(host.lenses.edit)
+    assert host.room.attention.focus == "lenses" and host.code.isVisible()
+    button = host.code.close_button
+    button.blockSignals(True)  # the press alone, not what it does
+    click(button)
+    assert host.room.attention.focus == "lenses"
+    button.setProperty("control", "")
+    click(button)
+    assert host.room.attention.focus == "code"  # any other button in it is
+
+
+def test_nothing_moves_while_typing_in_another_window(qtbot, host):
+    dialog = QtWidgets.QDialog(host)
+    qtbot.addWidget(dialog)
+    box = QtWidgets.QLineEdit(dialog)
+    dialog.show()
+    host.room.set_on(True)
+    before = host.room._key
+    QTest.keyClick(box, "a")
+    assert host.room._key > before

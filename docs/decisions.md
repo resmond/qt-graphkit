@@ -2852,7 +2852,7 @@ tell of events first (4, 13, 17, and 10 for the pointer), sizes have to be given
 - One least and one wished size per component. If a level needs its own, that is for the qt-graphkit brief.
 - A spec for a panel still has the shape "card"; its `stands` says that it docks.
 
-## D89. Panels and cards follow the patterns (IN PROGRESS) — 2026-12-27
+## D89. Panels and cards follow the patterns — 2026-12-27
 
 **Context.** D88 gave the description, the values that know who set them, and the engine. This makes the panels and cards of qt-graphkit
 use them, one pattern at a time (`docs/briefs/2026-12-27-panels-and-cards-follow-the-patterns.md`).
@@ -2896,3 +2896,26 @@ button to allow it, and pressing that is the person's own act. One glide for all
    - The dock-like handle was already a view of the desk's surface (it keeps no state of its own), and stays one.
    - **For the app's brief:** its own ops do not say who they are by, so they count as the person's, a guide's steps among them. And no
      tool offers `MWidgets.op` to an agent yet.
+4. **One channel for events** (`widgets.channel`; the events themselves: graphkit-core `mwidget.telling`). A card, the desk, the room
+   maker and a folding list tell what happened, where, by whom and through what. A widget says which component it is (`mark`); a
+   component's own close, float and shrink buttons say so (`control`), so a press there is not work in it. The guide's `pointed` and
+   `folded`, the card's `drawn` and the callable the bottom line asked of each card are gone. `Bottom.add(here=...)` still takes a
+   callable, for the app's note card.
+5. **The hand is reported, not judged.** The door says who set a value and until when; the private flags are gone, `by_hand_before` too.
+   `Panel.by_hand` is a signal, an event. `TalkPanel.by_hand` stays, since that file is not in this cut and the app reads it.
+6. **Nothing arranges itself** (`widgets.arranger`). Waiting until the event at hand is over, looking again, trying again when nothing is
+   pressed or typed, and gliding are asked for there. What waits for the event at hand is posted, not timed: a timer comes after Qt
+   has laid out and painted. A glide stands still under a pressed mouse.
+7. **It draws; the logic is in graphkit-core** (`bc82b2f`): a card's place by its label, the size it keeps, when a pick is done, the title that
+   is cut, the path line's ladder, what counts as an act of focus, and what the wheel does.
+
+**Behaviours the inventory cites for these files (share W1, 83 of them).** Checked by reading the change against each and by the tests, not yet by
+eye in the running app. They hold, except these, changed on purpose:
+- W0054, W0140, W0141: the room maker glides as the desk does (220 ms, slowing at the end; it was 160 ms), and not with reduced motion.
+- W0163: what the bottom line moves aside is seen to go there; when the window has another size it stands there at once.
+- W0133: a press on a panel's own close, float or shrink button gives that panel no focus.
+- What the person set is refused to a script or an agent (item 3).
+
+**Found on the way.** A widget without a parent, kept by a window that is thrown away, is deleted by Python whenever it collects. When that
+fell while Qt went through all widgets for a new style sheet, the program crashed. The talk panel's "Options" label was one, and now
+belongs to the panel. **So a widget gets its parent when it is made.** The tests must also run in one process: file by file they passed.
