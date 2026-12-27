@@ -47,8 +47,10 @@ bottom line's arranger, the room maker, the stage's ground and path line, the fo
    block is `describes`, its keys joined with underscores; sizes are in characters wide by lines high; the engine picks each
    component's level and the desk places; `graphkit_core.components` holds the words, the values, the events and the engine.
    **D88 leaves three things to this brief:** the host tells the engine when an activity ends and when a pin is let go
-   (`Engine.release`), until an event is agreed for each; whether a level needs a least and wished size of its own; and its first
-   "left open" point, on what the person's own act may undo of an agent's, which is the owner's to settle before step 5.
+   (`Engine.release`), until an event is agreed for each; and whether a level needs a least and wished size of its own.
+   **Its first "left open" point is settled by the owner, 2026-12-27:** what follows from the person's own act may change what a
+   script or an agent set, and still carries no hold of its own. So when an agent opened a panel and the person asks for another at
+   its place, the agent's goes. Do this in graphkit-core first, with a test, and add it to D88.
 2. **Go through with the owner what the person will see change.** Everything else is meant to look as it does now.
    - What the person set by hand is no longer changed by an agent or a script on the desk; what is refused is said.
    - Panels, cards and the room maker glide with one length and one curve, and all of them honour "reduced motion".
