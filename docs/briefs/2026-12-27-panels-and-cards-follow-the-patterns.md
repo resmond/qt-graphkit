@@ -43,8 +43,12 @@ zoom buttons, the MWidget keeper, bars, the menu bar, cards (resting, spec-built
 bottom line's arranger, the room maker, the stage's ground and path line, the folding lists, and the unfolding card body.
 
 ## Before writing
-1. **Read what graphkit-core's brief settled:** its decision in `docs/decisions.md`, the final words of the description block, the
-   one unit for sizes, and which engine shares the window. If that brief is not done, stop and say so.
+1. **Read what graphkit-core's brief settled:** D88 in `docs/decisions.md`. It is done (graphkit-core `ce4714e`). In short: the
+   block is `describes`, its keys joined with underscores; sizes are in characters wide by lines high; the engine picks each
+   component's level and the desk places; `graphkit_core.components` holds the words, the values, the events and the engine.
+   **D88 leaves three things to this brief:** the host tells the engine when an activity ends and when a pin is let go
+   (`Engine.release`), until an event is agreed for each; whether a level needs a least and wished size of its own; and its first
+   "left open" point, on what the person's own act may undo of an agent's, which is the owner's to settle before step 5.
 2. **Go through with the owner what the person will see change.** Everything else is meant to look as it does now.
    - What the person set by hand is no longer changed by an agent or a script on the desk; what is refused is said.
    - Panels, cards and the room maker glide with one length and one curve, and all of them honour "reduced motion".
