@@ -2,7 +2,8 @@
 id: brief-2026-12-27-panels-and-cards-follow-the-patterns
 kind: brief
 track: T2
-status: in-progress
+status: done
+closed_by: qt-graphkit@1dbe5b9
 read_first:
   - CLAUDE.md
   - ../graphkit-core/docs/briefs/2026-12-27-component-descriptions-and-arranging-engine.md
