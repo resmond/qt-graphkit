@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.components import words as W
+from graphkit_core.components.events import Event
 from graphkit_core.components.levels import Shown
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget.desk import (
@@ -753,6 +755,7 @@ class MPanels(QtWidgets.QWidget):
         if quiet and op.get("op") == "raise":
             s = self.desk.surface(op["surface"])
             if s.placement == "docked" or self.desk.surfaces[-1] is s:
+                self._tell_asked(op)
                 return True
         was = shown(self.desk)
         try:
@@ -774,14 +777,25 @@ class MPanels(QtWidgets.QWidget):
         self.update()
         self._tell_shown()
         self.changed.emit()
+        self._tell_asked(op)
         for event in events(op, was, shown(self.desk)):
             tell(event, self.panels.get(event.where) or self.frames.get(event.where) or self)
         return True
+
+    def _tell_asked(self, op: dict) -> None:
+        """A panel was asked for (shown, or brought to the front), by whoever the op is by: told
+        on every route, also when it shows already, so that what keeps it folded lets it out
+        (``MakeRoom``). What a rule does follows from something: it is no ask."""
+        by = op.get("by", W.HAND)
+        if op.get("op") in ("show", "raise") and by != W.RULE and op.get("surface") in self.panels:
+            tell(Event(W.ASKED, op["surface"], by), self.panels[op["surface"]])
 
     def _tell_shown(self) -> None:
         now = {s.id: s.shown for s in self.desk.surfaces}
         for sid, on in now.items():
             if self._shown.get(sid) != on:
+                if not on:
+                    self.held.discard(sid)  # hidden: nothing keeps it out of sight any more
                 self.shown_changed.emit(sid, on)
         self._shown = now
 
@@ -1457,6 +1471,8 @@ class SurfaceHandle(QtCore.QObject):
     def setVisible(self, on: bool) -> None:  # noqa: N802 - the QDockWidget name
         if on != (not self.isHidden()):
             self.desk_view.op({"op": "show" if on else "hide", "surface": self.id})
+        elif on and self.id in self.desk_view.held:  # shown, but folded away: asked for again
+            self.desk_view.op({"op": "raise", "surface": self.id}, quiet=True)
 
     def show(self) -> None:
         self.setVisible(True)

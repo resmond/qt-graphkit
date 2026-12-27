@@ -611,7 +611,9 @@ class GuideDisplay(QtCore.QObject):
         self.window = window
         self.glide_ms = GLIDE_MS
         # what a press runs in (a host marks in its trail that an agent made the step)
-        self.pressing: Callable[[], AbstractContextManager] = nullcontext
+        # what a host opens round a press, given who presses (hand, script, agent): the steps the
+        # press makes are theirs in its trail
+        self.pressing: Callable[[str], AbstractContextManager] = lambda by: nullcontext()
         # for what is off stage (D47): its stage's name and what brings that back (None: it is on)
         self.off_stage: Callable[[QtWidgets.QWidget], tuple[str, Callable[[], None]] | None] = (
             lambda widget: None
@@ -1101,10 +1103,12 @@ class GuideDisplay(QtCore.QObject):
         entry = self._entry(name)
         return entry.widget if entry is not None else None
 
-    def press(self, name: str) -> None:
+    def press(self, name: str, by: str = W.HAND) -> None:
+        """Run the target's real action. ``by``: who presses, a script, an agent, or the person's
+        hand (a stand-in for the person, and whoever does not say)."""
         name = self._meant(name)
         self.light.flash()
-        with self.pressing():
+        with self.pressing(by):
             if name.startswith("node:") and self._graph is not None:
                 self._graph.select([name[5:]])
             elif (row := self._row(name)) is not None:

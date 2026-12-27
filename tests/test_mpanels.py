@@ -144,6 +144,40 @@ def test_a_held_panel_is_out_of_sight_but_still_shown(desk_view):
     assert desk_view.panel("console").isVisible()
 
 
+def test_a_panel_asked_for_is_told_on_every_route_and_hiding_ends_a_hold(desk_view):
+    """One route (D90): a show or a raise is an ask, told with who it is by, also when the panel
+    shows already; so what keeps it folded lets it out."""
+    from qt_graphkit.widgets.channel import channel
+
+    seen = []
+
+    def listen(event, _widget):
+        seen.append((event.what, event.where, event.by))
+
+    channel().told.connect(listen)
+    try:
+        desk_view.op({"op": "hide", "surface": "console", "by": "agent"}, animate=False)
+        seen.clear()
+        desk_view.op({"op": "show", "surface": "console", "by": "agent"}, animate=False)
+        assert seen == [("asked", "console", "agent"), ("opened", "console", "agent")]
+        seen.clear()
+        desk_view.op({"op": "show", "surface": "console", "by": "rule"}, animate=False)
+        assert seen == []  # what a rule does follows from something: it is no ask
+        desk_view.op({"op": "show", "surface": "console"}, animate=False)  # the person's now
+        seen.clear()
+        desk_view.hold("console", True)
+        desk_view.handle("console").show()  # shown in the model, but folded away
+        assert seen == [("asked", "console", "hand")]
+        desk_view.op({"op": "raise", "surface": "console", "by": "script"}, quiet=True)
+        assert seen[-1] == ("asked", "console", "script")
+        assert not desk_view.op({"op": "hide", "surface": "console", "by": "script"})  # refused
+        assert "console" in desk_view.held
+        desk_view.op({"op": "hide", "surface": "console"}, animate=False)
+        assert "console" not in desk_view.held  # hidden: nothing keeps it out of sight
+    finally:
+        channel().told.disconnect(listen)
+
+
 def test_a_surface_added_from_its_spec(desk_view, tmp_path):
     from graphkit_core.mwidget.spec import load_spec
 

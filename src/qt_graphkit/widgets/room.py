@@ -263,7 +263,14 @@ class MakeRoom(QtCore.QObject):
             self._key = time.monotonic()  # in any window: nothing moves behind a dialog either
         if not self.on or not same_window(widget, self.graph):
             return
-        if event.what == W.PRESS:
+        if event.what == W.ASKED:  # by any route: a folded panel that is asked for gets the room
+            name = self._at(widget)
+            if name and name != GRAPH and self.forms.get(name) == "strip":
+                if event.by == W.HAND:
+                    self.focus(name)
+                else:
+                    self.op({"op": W.SHOW, "panel": name, "by": event.by})
+        elif event.what == W.PRESS:
             self.attention.pressed("" if event.control else self._at(widget))
         elif event.what == W.RELEASE:
             if name := self.attention.clicked():
