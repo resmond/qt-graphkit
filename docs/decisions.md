@@ -2779,3 +2779,75 @@ asked before it. The desk had also slid up during both walks: a wheel turn at th
    it. A step with `only_if` is left out when that is not there. `view:saved` is there while the perspective in use is a saved one.
 4. **The light and the pointer go behind what the person works in** (an open note, a waiting question), unless that is the target.
 5. **Only the empty desk moves the desk.** What a panel leaves to its parents does not, and a start at 100% shows the whole desk.
+
+## D88. Components described in their spec, and an engine that arranges them — 2026-12-27
+
+**Context.** The components grew piece by piece. A scan found fourteen ways in graphkit-core to declare something about a component, in
+two families that never met (cards in YAML, panels registered in Python); nine sets of words for how much of a component shows; what the
+person set by hand held in five or six unlike ways, with no value saying who set it; and the same arranging rule coded again and again
+inside widgets. A slice in the sketch pad then ran four panels on six operations over what each panel declares, in place of a table that
+named each panel, and gave the table's answer in every run of events. This is graphkit-core's part (its
+`docs/briefs/2026-12-27-component-descriptions-and-arranging-engine.md`), rewritten from the slice's record. No host changed.
+
+**Decision.**
+1. **A component says what the engine reads about it in its MWidget spec,** in the block `describes` (`graphkit_core.components.describe`):
+   its role; whether one works in it (`holds_work`) and whether it wants room (`wants_room`); the levels of showing it can take (`shows`)
+   and the one it starts at (`starts`); how it can stand and where (`stands`, `at`); its least and wished size (`size`) and where its
+   bands end (`bands`); what it opens on and after how long it goes back (`opens_on`, `goes_back_after`); whether what is asked for in
+   it lets go when the work moves on (`lets_go`); what it says more about and what it holds (`details`, `owns`); the verbs it takes and
+   the events it tells of (`takes`, `tells`). The keys are joined with underscores, as the spec's `only_when` is; the values are the term
+   sheet's words as written. A bad block names the file and the word.
+2. **A spec without the block gets what today's code implies for its shape,** and a block says only where the component differs. A card
+   rests as its label, opens as a tool does and stands over the window; a bar and the menu bar are docked and open. Nothing today says
+   which verbs a component takes or which events it tells of, so those are empty until declared.
+3. **Sizes are in characters wide by lines high.** They follow the text size; a host turns them into pixels from its font. Room (none,
+   tight, enough, spare) is worked out from the least and the wished size.
+4. **Cards and panels are one kind.** Every surface on the desk has a spec with a description: built from what `Desk.register` is given,
+   or the spec itself (`Desk.register_spec`). `Desk.components` gives an engine all of them, sections included. The bridge that had no
+   caller (`Desk.layouts`) is not used for this.
+5. **One set of words for how much shows:** hidden, away, strip, small, open, full (`components.words`). One place maps them to and from
+   the words in use (`components.levels`): the card's states, presence, the desk's shown, shrunk and held, the room maker's forms,
+   unfolding's numbered levels, a fold. A peek is the level open taken for a moment. *Away* is what the panels' host calls held and what
+   stages and code windows call aside or resting; *small* is shrunk, part and narrow. The room maker's own "held" (a code window with a
+   draft or a pin) is not a level: it is a value set by hand. The old words stay as what a host is told; no rule reads them.
+6. **A value a rule can change carries who set it** (rule, script, agent, hand) **and, set by hand, what releases it** (the activity ends,
+   the work moves on, asked again, let go): `components.values`. The order: nobody else changes what the person set until it is released;
+   a script ranks as an agent, and either may change what a rule set; what follows from the person's act is set by the rule, with no
+   hold; while the person has paused a script an agent changes nothing; a refused change is said, with its reason.
+7. **A desk op may say who it is by** (the hand unless said), and the layout tools say "agent" whatever the caller says. The desk keeps
+   who set what last in memory only: the kept layout and an op without it are as before. `mwidget.set_by` reads the desk's attention
+   layers and an MWidget's layout layers as such values: the person's choice is set by hand until asked again, a guide's step is a
+   script's, the shared rules and the code are the rule's. An agent's attention op is no longer read as the person's.
+8. **Events have one shape** (`components.events`): what happened, in which component, by whom, through what. A press on a component's own
+   controls (close, float, shrink) is told as that, not as work in it.
+9. **The engine** (`components.engine`) keeps the situation (where and how the person works, who leads, what is picked, the focus window)
+   and answers an event with verbs for the host, the operation that gave each, and what must be said because a change was not made. An
+   operation is Python; it says when it applies, what it needs, what it uses and what it gives, and names no component. The first six are
+   the slice's: the work moves, opens what is needed, keeps a way back, details follow, gives way, one at a time.
+10. **Forms decide, the desk places.** The engine picks each component's level; sizes come from its least and wished size, as in
+    `space`; the desk keeps where docked panels stand, their order and what the person set by hand. Neither `space.decide` nor
+    `Desk.docked` changed here.
+11. **Of what was declared and never read:** the form ladder's least lines are a panel's least size; a pin of the room maker is a value
+    set by hand until asked again; the placements are `stands`, with shrunk as the level small; whether a panel opens over the others or
+    makes room has no word of its own (`stands` says it). Not carried, and left as they are: what a panel always shows, three of the four
+    presence types, `Desk.intent`, `Desk.layouts`, `Desk.prefs`, `card.kept_state`. Nothing was removed: that is for the hosts' briefs.
+
+**Checked.** The slice's four panels and nine events are a fixture, and the engine gives the table's answer in every run of up to five
+events from the start (66,429 runs). Checks on source: no operation names a component or an event, spells a word of its own, or reads
+what it does not say it needs. An import contract keeps `components` from the desk, cards, presence and the room maker.
+
+**Of the 25 recurring rules that are the acceptance list,** these are now possible in logic: 3 opens what is needed, 10 reveals more (for
+what is picked), 16 keeps a way back, 18 lets the person's hand win, 19 gives way, 22 keeps to one at a time, 23 treats person, agent and
+script differently; and in part 2 follows (the work follows where the person acts), 7 starts well (the level a component starts at) and
+25 keeps the last good (a description that cannot be read changes nothing). The other fifteen wait for the hosts: components have to
+tell of events first (4, 13, 17, and 10 for the pointer), sizes have to be given as numbers (11, 12), attention needs an operation
+(8), the trail is not built (9), and the rest need content, time or scripts (1, 5, 6, 14, 15, 20, 21, 24).
+
+**Left open.**
+- A rule cannot change what an agent set (an agent ranks over a rule, as the slice's record says). So a panel an agent opened stays when
+  the person asks for another at its place, and both stand there. Whether what follows from the person's own act should go by the
+  person's rank is for the owner.
+- Of the four releases, the engine itself sees "the work moves on" and "asked again". "The activity ends" and "let go" are told by the
+  host (`Engine.release`) until an event is agreed for each.
+- One least and one wished size per component. If a level needs its own, that is for the qt-graphkit brief.
+- A spec for a panel still has the shape "card"; its `stands` says that it docks.
