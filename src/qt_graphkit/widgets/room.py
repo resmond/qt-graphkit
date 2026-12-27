@@ -27,19 +27,22 @@ from dataclasses import dataclass
 
 from graphkit_core.components import words as W
 from graphkit_core.components.door import Ask, Door
+from graphkit_core.components.events import Event
 from graphkit_core.components.levels import ROOM, Shown, level_of
 from graphkit_core.components.values import left_by
 from graphkit_core.mwidget import LayoutError, Refused, asks
-from graphkit_core.space import Attention, Plan, Rect, decide, largest_beside, may_move
+from graphkit_core.mwidget import design as D
+from graphkit_core.space import Attention, Plan, Rect, decide, largest_beside
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.arranger import cancel, glide, halt, when_free
+from qt_graphkit.widgets.channel import WAY_BACK, channel, same_window, tell, watch_hand
 from qt_graphkit.widgets.guide import typed_into
 from qt_graphkit.widgets.overlays import MARGIN, FloatingCard, _port
 from qt_graphkit.widgets.refused import say_refused
 
 GRAPH = "graph"
-MOVE_MS = 160
-AGAIN_MS = 120  # until it is tried again, when nothing may move now
+MOVE_MS = D.MOTION_MS["on"]  # the desk's (``MakeRoom.move_ms``; none: at once)
 STRIP_LONG = 16  # em, at most
 
 
@@ -90,7 +93,6 @@ class _Panel:
     folded: Callable[[bool], None]
     held: Callable[[FloatingCard], bool]
     card: FloatingCard | None = None  # None: it is closed, or not over the graph
-    by_hand: bool = False
 
 
 class MakeRoom(QtCore.QObject):
@@ -105,18 +107,11 @@ class MakeRoom(QtCore.QObject):
         self.door = Door()  # who gave the panel in focus its room
         self.forms: dict[str, str] = {}  # as they are now
         self._panels: dict[str, _Panel] = {}
-        self._moves: dict[str, QtCore.QVariantAnimation] = {}
-        self._pressed = ""  # the panel the mouse went down in
-        self._press = 0  # when that was
-        self._acts = 0
         self._key = float("-inf")  # when a key last went to a box for typing
-        self._due = QtCore.QTimer(self)
-        self._due.setSingleShot(True)
-        self._due.timeout.connect(self._round)
         self._glide = False  # whether the round that is due shows its movement
         self.view = graph.sync.node_graph.viewer()
-        display.folded = self._folded_name
-        display.pointed.connect(self._pointed)
+        self.view.installEventFilter(self)
+        channel().told.connect(self._told)
 
     # ---- the host ------------------------------------------------------------------------------
     def add(
@@ -138,14 +133,12 @@ class MakeRoom(QtCore.QObject):
         if on == self.on:
             return
         self.on = on
-        app = QtWidgets.QApplication.instance()
+        watch_hand(self, on)
         if on:
-            app.installEventFilter(self)
             for name, p in self._panels.items():
                 title = f"The folded panel {p.title}: shows it again"
                 self.display.add(f"strip.{name}", title, p.strip, safe=True)
         else:
-            app.removeEventFilter(self)
             for name in self._panels:
                 self.display.remove(f"strip.{name}")
             self._rest()
@@ -168,7 +161,7 @@ class MakeRoom(QtCore.QObject):
         panel.title = title or panel.title
         if panel.card is not card:
             self._leave(name)
-            panel.card, panel.by_hand = card, False
+            panel.card = card
             card.by_hand.connect(self._by_hand)
         self.focus(name, W.RULE)
 
@@ -185,11 +178,8 @@ class MakeRoom(QtCore.QObject):
         """The person wants ``card`` to stay where it is (they pinned it)."""
         for name, panel in self._panels.items():
             if self.on and panel.card is card:
-                panel.by_hand = True
-                self._stop(name)
+                self._placed_by_hand(name)
                 card.keep_grant()
-                self.forms.pop(name, None)
-                self.refresh()
 
     def _leave(self, name: str) -> None:
         """The panel's card goes out of the plan, to its own place."""
@@ -198,8 +188,10 @@ class MakeRoom(QtCore.QObject):
         self.forms.pop(name, None)
         if panel.card is not None:
             panel.card.by_hand.disconnect(self._by_hand)
-            self._move(name, panel.card, None)
-        panel.card, panel.by_hand = None, False
+            self._mark_folded(panel.card, "")
+            self._move(panel.card, None)
+        panel.card = None
+        self.door.release(name, W.STAND, W.ASKED_AGAIN)
 
     def strip_size(self, name: str) -> tuple[int, int]:
         panel = self._panels[name]
@@ -209,7 +201,11 @@ class MakeRoom(QtCore.QObject):
         """Something that counts changed: the window's or the text's size, what is open."""
         if self.on and self.attention.focus:
             self._glide = glide
-            self._due.start(0)
+            when_free(self, "round", self._round, self._typing)
+
+    def _typing(self) -> tuple[bool, float]:
+        box = QtWidgets.QApplication.focusWidget()
+        return box is not None and typed_into(box), time.monotonic() - self._key
 
     def op(self, op: dict, strict: bool = False) -> bool:
         """What it is asked, as the desk is: ``{"op": "show", "panel": "code", "by": "agent"}``
@@ -228,7 +224,6 @@ class MakeRoom(QtCore.QObject):
             if said is not None:
                 title = "the graph" if now == GRAPH else self._panels[now].title
                 raise Refused(said, op, title)
-            self._acts += 1
             self._focus(name)
         except LayoutError as err:
             if isinstance(err, Refused):
@@ -240,7 +235,6 @@ class MakeRoom(QtCore.QObject):
 
     def focus(self, name: str, by: str = W.HAND) -> None:
         """An act: ``name`` matters now. ``by`` the person, unless it follows from something."""
-        self._acts += 1
         if not self.on or (name != GRAPH and self._panels[name].card is None):
             return
         until = W.WORK_MOVES_ON if by == W.HAND else ""
@@ -262,47 +256,48 @@ class MakeRoom(QtCore.QObject):
                 return name
         return GRAPH if widget is self.view or widget is self.view.viewport() else ""
 
-    def _pointed(self, widget: QtWidgets.QWidget | None) -> None:
-        """A guide points into a panel: the person runs the guide, so it leads."""
-        if name := self._at(widget):
-            self.focus(name, W.SCRIPT)
-
-    def _folded_name(self, widget: QtWidgets.QWidget) -> str:
-        """For the guide: the target that unfolds the panel ``widget`` is in."""
-        name = self._at(widget)
-        return f"strip.{name}" if self.forms.get(name) == "strip" else ""
+    def _told(self, event: Event, widget: QtWidgets.QWidget | None) -> None:
+        """What happened in this window, and whether it is an act. A press on a panel's own
+        controls is none: it closes, floats or shrinks the panel."""
+        if not self.on or not same_window(widget, self.graph):
+            return
+        if event.what == W.PRESS:
+            self.attention.pressed("" if event.control else self._at(widget))
+        elif event.what == W.RELEASE:
+            if name := self.attention.clicked():
+                self.focus(name)
+        elif event.what == W.KEY and typed_into(widget):
+            self._key = time.monotonic()
+        elif event.what == W.ENTERS and event.by == W.SCRIPT and (name := self._at(widget)):
+            self.focus(name, W.SCRIPT)  # a guide points there: the person runs it, so it leads
 
     def _by_hand(self) -> None:
-        """The person moved or resized a panel: it is theirs until it closes."""
+        """The person moved or resized a panel."""
         for name, panel in self._panels.items():
             if self.on and panel.card is self.sender():
-                panel.by_hand = True
-                self._stop(name)
-                self.forms.pop(name, None)
-                self.refresh()
+                self._placed_by_hand(name)
+
+    def _placed_by_hand(self, name: str) -> None:
+        """It is theirs until it closes; the others share the room beside it."""
+        card = self._panels[name].card
+        self.door.ask(Ask(W.STAND, name, W.FLOATING), "")
+        halt(card)
+        self.forms.pop(name, None)
+        self._mark_folded(card, "")
+        self.refresh()
+
+    def _theirs(self, name: str) -> bool:
+        return self.door.set_by(name, W.STAND) == W.HAND
+
+    @staticmethod
+    def _mark_folded(card: FloatingCard, strip: str) -> None:
+        """What shows the card again, for the guide ("": it is not folded)."""
+        card.setProperty(WAY_BACK, strip)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        kind, types = event.type(), QtCore.QEvent.Type
-        if kind == types.MouseButtonPress and isinstance(obj, QtWidgets.QWidget):
-            if event.timestamp() != self._press or not self._pressed:  # the innermost gets it first
-                self._press, self._pressed = event.timestamp(), self._at(obj)
-            for moving in self._moves.values():
-                moving.pause()
-        elif kind == types.MouseButtonRelease and isinstance(obj, QtWidgets.QWidget):
-            for moving in self._moves.values():
-                moving.resume()
-            name, self._pressed, acts = self._pressed, "", self._acts
-            if name:  # after the click has done its own work, which may open another panel
-                QtCore.QTimer.singleShot(0, self, lambda: self._clicked(name, acts))
-        elif kind == types.KeyPress and isinstance(obj, QtWidgets.QWidget) and typed_into(obj):
-            self._key = time.monotonic()
-        elif kind == types.Resize and obj is self.view:
+        if obj is self.view and event.type() == QtCore.QEvent.Type.Resize:
             self.refresh(glide=False)
         return False
-
-    def _clicked(self, name: str, acts: int) -> None:
-        if acts == self._acts:
-            self.focus(name)
 
     # ---- a round -------------------------------------------------------------------------------
     def _room(self) -> QtCore.QRect:
@@ -318,16 +313,8 @@ class MakeRoom(QtCore.QObject):
     def _round(self) -> None:
         if not self.on or not self.attention.focus:
             return
-        typing = QtWidgets.QApplication.focusWidget()
-        if not may_move(
-            QtWidgets.QApplication.mouseButtons() != Qt.MouseButton.NoButton,
-            typing is not None and typed_into(typing),
-            time.monotonic() - self._key,
-        ):
-            self._due.start(AGAIN_MS)
-            return
         here = {n: p.card for n, p in self._panels.items() if p.card is not None}
-        mine = [n for n in here if not (self._panels[n].by_hand or self._panels[n].held(here[n]))]
+        mine = [n for n in here if not (self._theirs(n) or self._panels[n].held(here[n]))]
         if not mine:
             return
         area = self._room()
@@ -354,16 +341,18 @@ class MakeRoom(QtCore.QObject):
                 panel.strip.setToolTip(f"Show {panel.title} again")
                 panel.strip.setFont(card.font())
                 panel.strip.setGeometry(area.left() + at.x, area.top() + at.y, at.width, at.height)
-                self._move(name, card, None)
+                self._move(card, None)
+                self._mark_folded(card, f"strip.{name}")
                 if not card.isHidden():
                     panel.folded(True)
                     card.hide()
+                    tell(Event(W.CLOSED, name, W.RULE), card)
             elif at is not None:
                 rect = QtCore.QRect(area.left() + at.x, area.top() + at.y, at.width, at.height)
                 parent = card.parentWidget()
                 rect.moveTopLeft(parent.mapFromGlobal(self.graph.mapToGlobal(rect.topLeft())))
-                self._unfold(panel, card)
-                self._move(name, card, rect, self._glide)
+                self._unfold(name, card)
+                self._move(card, rect, self._glide)
             panel.strip.setVisible(folded)
             panel.strip.raise_()
         self.display.raise_parts()
@@ -372,48 +361,35 @@ class MakeRoom(QtCore.QObject):
         at = self.graph.mapFromGlobal(card.mapToGlobal(QtCore.QPoint(0, 0)))
         return QtCore.QRect(at, card.size())
 
-    @staticmethod
-    def _unfold(panel: _Panel, card: FloatingCard) -> None:
+    def _unfold(self, name: str, card: FloatingCard) -> None:
+        self._mark_folded(card, "")
         if card.isHidden():
-            panel.folded(False)
+            self._panels[name].folded(False)
             card.show()
+            tell(Event(W.OPENED, name, W.RULE), card)
 
-    def _move(
-        self, name: str, card: FloatingCard, rect: QtCore.QRect | None, glide: bool = False
-    ) -> None:
+    def _move(self, card: FloatingCard, rect: QtCore.QRect | None, seen: bool = False) -> None:
         """``card`` to ``rect`` (None: to its own place), seen moving if it may."""
-        self._stop(name)
+        halt(card)
         start = card.geometry()
         card.grant(rect)
         end = card.geometry()
-        if not glide or self.move_ms <= 0 or start == end or not card.isVisible():
-            return
-        card.setGeometry(start)
-        moving = self._moves[name] = QtCore.QVariantAnimation(self)
-        moving.setDuration(self.move_ms)
-        moving.setStartValue(start)
-        moving.setEndValue(end)
-        moving.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
-        moving.valueChanged.connect(card.setGeometry)
-        moving.finished.connect(lambda: self._moves.pop(name, None))
-        moving.start()
-
-    def _stop(self, name: str) -> None:
-        if (moving := self._moves.pop(name, None)) is not None:
-            moving.stop()
+        if seen and self.move_ms > 0 and start != end and card.isVisible():
+            card.setGeometry(start)
+            glide(card, end)
 
     def _rest(self) -> None:
         """The focus ended: the person's own arrangement again."""
         self.door.release(ROOM, W.SHOW, W.WORK_MOVES_ON)
-        self._due.stop()
+        cancel(self, "round")
         self.attention.focus = ""
         self.forms = {}
         for name, panel in self._panels.items():
             panel.strip.hide()
             card = panel.card
-            if card is not None and not panel.by_hand:
-                self._unfold(panel, card)
-                self._move(name, card, None, glide=self.on)
+            if card is not None and not self._theirs(name):
+                self._unfold(name, card)
+                self._move(card, None, self.on)
         self.display.raise_parts()
 
 

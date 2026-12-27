@@ -80,7 +80,7 @@ def test_a_click_folds_the_list_and_opens_the_next(qtbot, panel):
     qtbot.waitUntil(lambda: panel.open is None)
     assert panel.folds.showing("inner").level == "strip"  # in the one set of words
     assert panel.folds.line("inner").text() == "inner  inner 2  50"
-    assert panel.page.height() > 500
+    qtbot.waitUntil(lambda: panel.page.height() > 500)  # once it is laid out
 
 
 def test_a_title_opens_its_list_and_escape_folds_it(qtbot, panel):

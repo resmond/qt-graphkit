@@ -24,6 +24,8 @@ def sync(qapp):
     qapp.processEvents()
     yield s
     viewer.close()
+    # NodeGraphQt's moves: Python may collect them before the stack that deletes them too
+    s.node_graph.undo_stack().clear()
 
 
 def mouse(kind, pos, button, buttons):

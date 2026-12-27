@@ -5,7 +5,8 @@ The host makes one ``Bottom`` for its window with an ``Order`` (its own file) an
 that the order lists is added here and asks ``where`` it stands when it places itself; the others
 are then moved to fit, once Qt is done with the event at hand. Nothing here decides a place:
 ``graphkit_core.mwidget.bottom.arrange`` does. A control the order does not list places itself as
-before, and so does one the person dragged elsewhere (its ``here`` says no) until it is home again.
+before, and so does one the person dragged elsewhere (it says so: ``stands``) until it is
+home again.
 """
 
 from __future__ import annotations
@@ -16,11 +17,8 @@ from dataclasses import dataclass
 from graphkit_core.mwidget.bottom import Box, Order, Piece, arrange
 
 from qt_graphkit._qt import QtCore, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import glide, soon
 from qt_graphkit.widgets.overlays import MARGIN, window_room
-
-
-def _always() -> bool:
-    return True
 
 
 @dataclass
@@ -28,7 +26,7 @@ class _Part:
     """One widget of a control: its label (or message) at rest, or its open body."""
 
     widget: QtWidgets.QWidget
-    here: Callable[[], bool] = _always  # whether it stands along the bottom now
+    here: bool | Callable[[], bool] = True  # whether it stands along the bottom now (``stands``)
     room: Callable[[], QtCore.QRect] | None = None  # its own room, in the window's coordinates
     lift: Callable[[], int] | None = None  # px kept free under it
     label: Callable[[], QtCore.QRect | None] | None = None  # a body's label that is not here
@@ -41,10 +39,7 @@ class Bottom(QtCore.QObject):
         super().__init__(window)
         self.window, self.order = window, order
         self._parts: dict[tuple[str, bool], _Part] = {}
-        self._soon = QtCore.QTimer(self)
-        self._soon.setSingleShot(True)
-        self._soon.setInterval(0)
-        self._soon.timeout.connect(self.arrange)
+        self._room = window_room(window)  # when they were last arranged
 
     def lists(self, name: str) -> bool:
         return self.order.zone(name) is not None
@@ -56,17 +51,25 @@ class Bottom(QtCore.QObject):
         self._parts[name, is_open] = _Part(widget, **more)
         widget.installEventFilter(self)
 
+    def stands(self, name: str, is_open: bool, here: bool) -> None:
+        """A control's widget stands along the bottom from now on, or elsewhere: told by the
+        control when that changes."""
+        part = self._parts.get((name, is_open))
+        if part is not None and part.here != here:
+            part.here = here
+            soon(self, "arrange", self.arrange)
+
     def remove(self, name: str, is_open: bool = False) -> None:
         """A control's widget is going: the others take its place."""
         part = self._parts.pop((name, is_open), None)
         if part is not None:
             part.widget.removeEventFilter(self)
-            self._soon.start()
+            soon(self, "arrange", self.arrange)
 
     def where(self, name: str, size: QtCore.QSize, is_open: bool = False) -> QtCore.QPoint:
         """Where a control's widget of that size stands, in the window's coordinates."""
         at = self._arranged((name, is_open), size)[name, is_open]
-        self._soon.start()  # the others, around it
+        soon(self, "arrange", self.arrange)  # the others, around it
         return QtCore.QPoint(at[0], at[1])
 
     def fits(self, name: str, size: QtCore.QSize, is_open: bool = False) -> bool:
@@ -76,11 +79,15 @@ class Bottom(QtCore.QObject):
         return not any(r.intersects(mine) for (_, opened), r in placed.items() if opened)
 
     def arrange(self) -> None:
-        """Every control here at its place."""
+        """Every control here at its place. One that is moved aside is seen to go there; when the
+        window has another size they all just stand where they belong."""
+        room = window_room(self.window)
+        same, self._room = self._room == room, room
         for key, at in self._arranged().items():
             widget = self._parts[key].widget
             parent, to = widget.parentWidget(), QtCore.QPoint(at[0], at[1])
-            widget.move(to if parent is self.window else parent.mapFrom(self.window, to))
+            to = to if parent is self.window else parent.mapFrom(self.window, to)
+            glide(widget, QtCore.QRect(to, widget.size()), same)
 
     def _arranged(
         self, asked: tuple[str, bool] | None = None, size: QtCore.QSize | None = None
@@ -88,7 +95,7 @@ class Bottom(QtCore.QObject):
         pieces = []
         for (name, is_open), part in self._parts.items():
             mine = (name, is_open) == asked
-            if not mine and not part.here():
+            if not mine and not (part.here() if callable(part.here) else part.here):
                 continue
             w = part.widget
             own = size if mine and size is not None else w.size()
@@ -111,9 +118,9 @@ class Bottom(QtCore.QObject):
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         kinds = QtCore.QEvent.Type
         if event.type() in (kinds.Show, kinds.Hide, kinds.Resize):
-            self._soon.start()
+            soon(self, "arrange", self.arrange)
             if event.type() != kinds.Resize:
-                QtCore.QTimer.singleShot(0, self, self.company.emit)
+                soon(self, "company", self.company.emit)
         return False
 
 

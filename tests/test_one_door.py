@@ -221,6 +221,6 @@ def test_the_desk_offers_to_allow_what_it_refused(qtbot):
 
 def test_the_line_goes_by_itself(win, qtbot):
     said = RefusedLine(win)
-    said._gone.setInterval(20)
+    said.stays_ms = 20
     said.say("x", lambda: None)
     qtbot.waitUntil(lambda: not said.isVisible())

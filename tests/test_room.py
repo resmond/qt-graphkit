@@ -6,6 +6,7 @@ from PySide6.QtTest import QTest
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GraphWidget, GuideDisplay, MakeRoom
+from qt_graphkit.widgets.arranger import gliding
 
 CODE = {"part": (500, 300), "full": (700, 420), "wish": (1000, 900)}
 LEFT = Qt.MouseButton.LeftButton
@@ -195,7 +196,7 @@ def test_the_movement_is_seen_and_can_be_turned_off(qtbot, host):
     before = host.code.geometry()
     host.room.focus("code")
     settle()
-    assert host.code.geometry() != host.code._granted and "code" in host.room._moves
+    assert host.code.geometry() != host.code._granted and gliding(host.code)
     assert before != host.code._granted
     qtbot.waitUntil(lambda: host.code.geometry() == host.code._granted, timeout=2000)
 

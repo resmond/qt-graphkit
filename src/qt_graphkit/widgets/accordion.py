@@ -13,15 +13,20 @@ click: more may be picked, so the list waits.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
+from graphkit_core.components import words as W
+from graphkit_core.components.events import Event
 from graphkit_core.components.levels import FOLD, Shown, level_of
-from graphkit_core.fold import Levels, Title
+from graphkit_core.fold import Levels, Picking, Title, laid_out
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import later, pressed, soon
+from qt_graphkit.widgets.channel import mark, tell
 
 OPEN, FOLDED = "▾", "▸"
-GAP = 10
+LEFT_MS = 30  # after the focus went, until it is clear where to
 MAX = 16777215  # QWIDGETSIZE_MAX
 _MOVES = (
     Qt.Key.Key_Up,
@@ -62,28 +67,12 @@ class TitleLine(QtWidgets.QAbstractButton):
         return QtCore.QSize(12 * self.fontMetrics().averageCharWidth(), self.sizeHint().height())
 
     def parts(self, width: int) -> list[tuple[str, int, int, bool]]:
-        """What is drawn in ``width``: text, x, width, bold. The name gives way, at its front."""
+        """What is drawn in ``width``: text, x, width, bold (``fold.laid_out``)."""
         bold = QtGui.QFont(self.font())
         bold.setBold(True)
         plain, strong = self.fontMetrics(), QtGui.QFontMetrics(bold)
-        x, out = 6, []
         mark = OPEN if self.open else FOLDED
-        for text in (mark, self.title.what):
-            wide = plain.horizontalAdvance(text)
-            out.append((text, x, wide, False))
-            x += wide + GAP
-        facts = [(f, plain.horizontalAdvance(f)) for f in self.title.facts]
-        room = width - x - sum(w + GAP for _, w in facts) - 6
-        cut = Qt.TextElideMode.ElideLeft
-        name = strong.elidedText(self.title.name, cut, max(room, 0))
-        wide = strong.horizontalAdvance(name)
-        if name:
-            out.append((name, x, wide, True))
-            x += wide + GAP
-        for text, w in facts:
-            out.append((text, x, w, False))
-            x += w + GAP
-        return out
+        return laid_out(self.title, mark, width, plain.horizontalAdvance, strong.horizontalAdvance)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         p = QtGui.QPainter(self)
@@ -139,12 +128,7 @@ class Accordion(QtCore.QObject):
         super().__init__(parent)
         self.levels = Levels(names)
         self._all: dict[str, _Level] = {}
-        self._hand = ""  # the level the person is picking at: not done yet
-        self._folded_at = QtCore.QElapsedTimer()
-        self._wait = QtCore.QTimer(self)
-        self._wait.setSingleShot(True)
-        self._wait.setInterval(30)
-        self._wait.timeout.connect(self._left)
+        self.picking = Picking()  # when a pick is done
         QtWidgets.QApplication.instance().focusChanged.connect(self._focus)
 
     def add(
@@ -166,6 +150,7 @@ class Accordion(QtCore.QObject):
         column.addLayout(top)
         column.addWidget(body, 1)
         self._all[name] = _Level(name, box, line, body, rows)
+        mark(box, name)
         line.clicked.connect(lambda _=False: self.press(name))
         for w in (rows, rows.viewport(), line):
             w.installEventFilter(self)
@@ -185,24 +170,24 @@ class Accordion(QtCore.QObject):
         was = self.levels.open
         self.levels.put(name, picked)
         self.line(name).show_title(title, self.levels.open == name)
-        self._after(was)
+        self._after(was, W.RULE)
 
     def picked(self, name: str) -> None:
         """Another row is picked: done, unless the person's hand is still at it."""
-        if self._hand != name:
-            self.done(name)
+        if self.picking.at != name:
+            self.done(name, W.RULE)
 
-    def done(self, name: str) -> None:
-        self._hand = ""
+    def done(self, name: str, by: str = W.HAND) -> None:
+        self.picking.over()
         was = self.levels.open
         self.levels.done(name)
-        self._after(was)
+        self._after(was, by)
 
-    def press(self, name: str) -> None:
-        self._hand = ""
+    def press(self, name: str, by: str = W.HAND) -> None:
+        self.picking.over()
         was = self.levels.open
         self.levels.press(name)
-        self._after(was)
+        self._after(was, by)
 
     # ---- for the guided display --------------------------------------------------------------
     def _of(self, widget: QtWidgets.QWidget) -> _Level | None:
@@ -224,12 +209,12 @@ class Accordion(QtCore.QObject):
         if self.folds(widget):
             was = self.levels.open
             self.levels.show(self._of(widget).name)
-            self._after(was)
+            self._after(was, W.SCRIPT)
 
     def finish(self, widget: QtWidgets.QWidget) -> None:
         """A row of ``widget`` was picked for the person."""
         if (level := self._of(widget)) is not None:
-            self.done(level.name)
+            self.done(level.name, W.SCRIPT)
 
     # ---- the person's hand -------------------------------------------------------------------
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
@@ -241,19 +226,19 @@ class Accordion(QtCore.QObject):
             return False
         if obj is level.line:
             if kind == types.FontChange:
-                QtCore.QTimer.singleShot(0, self, self._draw)
+                soon(self, "draw", self._draw)
             elif kind == types.KeyPress and event.key() == Qt.Key.Key_Escape:
                 return self._back()
             return kind == types.MouseButtonDblClick and self._just_folded()
         if kind == types.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-            self._hand = level.name
+            self.picking.reach(level.name)
         elif kind == types.MouseButtonDblClick and self._just_folded():
             return True  # the second half of the click that opened this list
-        elif kind == types.MouseButtonRelease and self._hand == level.name:
+        elif kind == types.MouseButtonRelease and self.picking.at == level.name:
             more = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
             on_row = level.rows.indexAt(event.position().toPoint()).isValid()
             if not event.modifiers() & more and on_row:  # the list hears of it first
-                QtCore.QTimer.singleShot(0, self, lambda: self._clicked(level.name))
+                soon(self, "clicked", lambda: self._clicked(level.name))
         elif kind == types.KeyPress and obj is level.rows:
             if event.key() in _ENTER:
                 self.done(level.name)
@@ -261,47 +246,51 @@ class Accordion(QtCore.QObject):
             if event.key() == Qt.Key.Key_Escape:
                 return self._back()
             if event.key() in _MOVES or event.text().strip():  # a letter goes to a row too
-                self._hand = level.name
+                self.picking.reach(level.name)
         return False
 
     def _clicked(self, name: str) -> None:
-        if self._hand == name:
+        if self.picking.at == name:
             self.done(name)
 
     def _back(self) -> bool:
         was = self.levels.open
-        self._hand = ""
+        self.picking.over()
         gone = self.levels.back()
-        self._after(was)
+        self._after(was, W.HAND)
         return gone
 
     def _just_folded(self) -> bool:
-        wait = QtWidgets.QApplication.doubleClickInterval()
-        return self._folded_at.isValid() and self._folded_at.elapsed() < wait
+        double = QtWidgets.QApplication.doubleClickInterval() / 1000
+        return self.picking.too_soon(time.monotonic(), double)
 
     def _focus(self, _old, new) -> None:
-        if self._hand and new is not None and new is not self._all[self._hand].rows:
-            self._wait.start()
+        at = self.picking.at
+        if at and new is not None and new is not self._all[at].rows:
+            later(self, "left", LEFT_MS, self._left)
 
     def _left(self) -> None:
-        """The focus is somewhere else. What was pressed there comes first: nothing moves under a
-        pressed mouse."""
-        if QtWidgets.QApplication.mouseButtons() != Qt.MouseButton.NoButton:
-            self._wait.start()
+        """The focus is somewhere else, perhaps for good."""
+        at = self.picking.at
+        if not at:
             return
-        if not self._hand:
-            return
-        now, body = QtWidgets.QApplication.focusWidget(), self._all[self._hand].body
-        popup = QtWidgets.QApplication.activePopupWidget()
-        if popup is None and now is not None and not _holds(body, now):
-            self.done(self._hand)
+        now, popup = (
+            QtWidgets.QApplication.focusWidget(),
+            QtWidgets.QApplication.activePopupWidget(),
+        )
+        elsewhere = popup is None and now is not None and not _holds(self._all[at].body, now)
+        said = self.picking.left(pressed(), elsewhere)
+        if said == Picking.WAIT:
+            later(self, "left", LEFT_MS, self._left)
+        elif said == Picking.DONE:
+            self.done(at)
 
     # ---- drawing -----------------------------------------------------------------------------
-    def _after(self, was: str | None) -> None:
+    def _after(self, was: str | None, by: str) -> None:
         now = self.levels.open
         if now == was:
             return
-        self._folded_at.start()
+        self.picking.turned(time.monotonic())
         left = self._all.get(was) if was else None
         focus = QtWidgets.QApplication.focusWidget()
         had = left is not None and _holds(left.body, focus)
@@ -313,6 +302,9 @@ class Accordion(QtCore.QObject):
         if had:  # the keys go on where the eyes go
             (self._all[now].rows if now is not None else left.line).setFocus()
         self.changed.emit()
+        for what, name in ((W.CLOSED, was), (W.OPENED, now)):
+            if name is not None:
+                tell(Event(what, name, by), self._all[name].box)
 
     def _draw(self) -> None:
         for v in self._all.values():

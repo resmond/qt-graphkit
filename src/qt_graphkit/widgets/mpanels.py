@@ -40,14 +40,19 @@ from graphkit_core.mwidget.desk import (
     LayoutError,
     Rect,
     Refused,
+    Turning,
 )
+from graphkit_core.mwidget.telling import events, shown
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.accordion import FOLDED, OPEN
+from qt_graphkit.widgets.arranger import glide, halt, later, set_motion, soon
+from qt_graphkit.widgets.channel import CONTROL, mark, tell
 from qt_graphkit.widgets.look import SIGNS, calm_wheel, wear_icon
 from qt_graphkit.widgets.refused import say_refused
 
 MIME = "application/x-mpanel-section"
+TEXT_MS = 140  # after a zoom, until the text follows (one restyle when the wheel stops)
 GAP = 3  # px between docked panels: also where an area's edge is dragged
 
 
@@ -102,6 +107,7 @@ class SectionFrame(QtWidgets.QFrame):
         super().__init__()
         self.desk_view, self.id, self.content = dv, id, content
         self.setObjectName("mpanel-section")
+        mark(self, id)
         v = QtWidgets.QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(D.space(0))
@@ -285,6 +291,9 @@ class Panel(QtWidgets.QFrame):
         )
         for b in (self.more_b, self.size_b, self.dock_b, self.hide_b):
             h.addWidget(b)
+        for b, control in ((self.size_b, "shrink"), (self.dock_b, "float"), (self.hide_b, "close")):
+            b.setProperty(CONTROL, control)
+        mark(self, id)
         v.addWidget(self.bar)
         self.body = QtWidgets.QWidget()
         self.body.setObjectName("mpanel-inner")
@@ -580,7 +589,7 @@ class Panel(QtWidgets.QFrame):
             "row": row,
             "beside": beside,
         }
-        QtCore.QTimer.singleShot(0, lambda: self.desk_view.op(op))
+        soon(self.desk_view, "drop", lambda: self.desk_view.op(op))
 
 
 def id_closable(dv: MPanels, sid: str) -> bool:
@@ -692,7 +701,7 @@ class MPanels(QtWidgets.QWidget):
         self.desk = desk
         self.full_px = base_px
         self.steps: dict[str, Callable[[int], None]] = {}  # a plain panel's own Ctrl+plus / minus
-        self._turned = 0  # of the wheel, towards the next step of text
+        self._turning = Turning()  # of the wheel, towards the next step of text
         self.plain, self.fixed = set(plain), set(fixed)
         self.extras = dict(extras or {})
         self.context_text = context_text
@@ -711,7 +720,6 @@ class MPanels(QtWidgets.QWidget):
         self.mark.setObjectName("mpanel-drop")
         self.mark.hide()
         self.setAcceptDrops(True)
-        self.anims = QtCore.QParallelAnimationGroup(self)
         self.hovered = ""  # the panel under the pointer: the attention rule spares it
         # surfaces kept out of sight without hiding them in the model (MakeRoom's strips)
         self.held: set[str] = set()
@@ -719,10 +727,6 @@ class MPanels(QtWidgets.QWidget):
         self._shown = {s.id: s.shown for s in desk.surfaces}
         # geometry follows a zoom at once, text a moment later (one restyle when the wheel stops)
         self.text_zoom = desk.view["zoom"]
-        self._text_timer = QtCore.QTimer(self)
-        self._text_timer.setSingleShot(True)
-        self._text_timer.setInterval(140)
-        self._text_timer.timeout.connect(self._catch_up_text)
         self.pan_from: tuple[QtCore.QPointF, dict] | None = None
         QtWidgets.QApplication.instance().installEventFilter(self)
         self.sync(animate=False)
@@ -749,6 +753,7 @@ class MPanels(QtWidgets.QWidget):
             s = self.desk.surface(op["surface"])
             if s.placement == "docked" or self.desk.surfaces[-1] is s:
                 return True
+        was = shown(self.desk)
         try:
             self.desk.apply(op)
         except LayoutError as err:
@@ -764,15 +769,20 @@ class MPanels(QtWidgets.QWidget):
             self.look_changed.emit()
         self.sync(animate)
         if self.text_zoom != self.desk.view["zoom"]:
-            self._text_timer.start()
+            later(self, "text", TEXT_MS, self._catch_up_text)
         self.update()
-        shown = {s.id: s.shown for s in self.desk.surfaces}
-        for sid, on in shown.items():
+        self._tell_shown()
+        self.changed.emit()
+        for event in events(op, was, shown(self.desk)):
+            tell(event, self.panels.get(event.where) or self.frames.get(event.where) or self)
+        return True
+
+    def _tell_shown(self) -> None:
+        now = {s.id: s.shown for s in self.desk.surfaces}
+        for sid, on in now.items():
             if self._shown.get(sid) != on:
                 self.shown_changed.emit(sid, on)
-        self._shown = shown
-        self.changed.emit()
-        return True
+        self._shown = now
 
     def apply_strict(self, op: dict) -> None:
         """For agents and scripts: one op, raising ``LayoutError`` when refused."""
@@ -837,11 +847,7 @@ class MPanels(QtWidgets.QWidget):
         self.text_zoom = self.desk.view["zoom"]
         self.sync(animate=False)
         self.look_changed.emit()
-        shown = {s.id: s.shown for s in self.desk.surfaces}
-        for sid, on in shown.items():
-            if self._shown.get(sid) != on:
-                self.shown_changed.emit(sid, on)
-        self._shown = shown
+        self._tell_shown()
         self.changed.emit()
         return ok
 
@@ -907,24 +913,16 @@ class MPanels(QtWidgets.QWidget):
                 p.setGeometry(self.px(self.desk.rect(sid)))
         for sid in ids:
             self.panels[sid].rebuild()
-        self.anims.stop()
-        self.anims = QtCore.QParallelAnimationGroup(self)
+        set_motion(self, self.desk.look["motion"])
         for sid in ids:
             p, s = self.panels[sid], self.desk.surface(sid)
             p.setVisible(s.shown and sid not in self.held)
-            if not s.shown or sid in self.held or p.granted is not None:
+            if p.granted is not None:
+                continue  # the room maker's to move
+            if not s.shown or sid in self.held:
+                halt(p)
                 continue
-            to = self.px(self.desk.rect(sid))
-            if animate and self.ms and self.isVisible() and p.geometry() != to:
-                a = QtCore.QPropertyAnimation(p, b"geometry")
-                a.setDuration(self.ms)
-                a.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
-                a.setStartValue(p.geometry())
-                a.setEndValue(to)
-                self.anims.addAnimation(a)
-            else:
-                p.setGeometry(to)
-        self.anims.start()
+            glide(p, self.px(self.desk.rect(sid)), animate and self.isVisible())
         # model order, then high attention in front of everything (the model is not changed)
         high = [sid for sid in ids if self.desk.attention(sid, self.hovered) == "high"]
         for sid in [x for x in ids if x not in high] + high:
@@ -1050,15 +1048,12 @@ class MPanels(QtWidgets.QWidget):
                 return False
             if turn:
                 pos = self.mapFromGlobal(e.globalPosition().toPoint())
-                self.zoom_by(ZOOM_STEP if turn > 0 else 1 / ZOOM_STEP, QtCore.QPointF(pos))
+                self._wheel_zooms(turn, QtCore.QPointF(pos))
             return True
         sid = self.panel_of(obj)
         if not sid or sid in self.plain:
             return False
-        self._turned = turn if turn * self._turned < 0 else self._turned + turn
-        steps = int(self._turned / 120)  # a touchpad sends a turn in small parts
-        if steps:
-            self._turned -= steps * 120
+        if steps := self._turning.steps(turn):
             self.step_text(sid, steps)
         return True
 
@@ -1101,13 +1096,14 @@ class MPanels(QtWidgets.QWidget):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:
             step = d.y() or d.x()
             if step:
-                self.zoom_by(ZOOM_STEP if step > 0 else 1 / ZOOM_STEP, e.position())
+                self._wheel_zooms(step, e.position())
             return
-        v, z = self.desk.view, self.desk.view["zoom"]
-        sideways = e.modifiers() & Qt.KeyboardModifier.ShiftModifier
-        dx, dy = (d.y(), 0) if sideways else (d.x(), d.y())
-        x, y = v["x"] - dx / 120 * 0.08 / z, v["y"] - dy / 120 * 0.08 / z
-        self.op({"op": "pan", "x": x, "y": y}, animate=False)
+        sideways = bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        self.op(self.desk.wheel_pans(d.x(), d.y(), sideways), animate=False)
+
+    def _wheel_zooms(self, turn: float, at: QtCore.QPointF) -> None:
+        x, y = at.x() / max(1, self.width()), at.y() / max(1, self.height())
+        self.op(self.desk.wheel(turn, x, y), animate=False)
 
     def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt override
         buttons = (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton)
@@ -1164,13 +1160,8 @@ class MPanels(QtWidgets.QWidget):
     def moved(self, p: Panel) -> None:
         W, H = self.width(), self.height()  # noqa: N806
         g = p.geometry()
-        r = self.desk.rect(p.id)
         x, y = self.desk.to_desk((g.x() - GAP) / max(1, W), (g.y() - GAP) / max(1, H))
-        if self.desk.at_home():  # 1:1: keep it on the screen
-            x, y = min(max(0.0, x), 1 - min(r.w, 1) * 0.3), min(max(0.0, y), 0.95)
-        else:  # zoomed: anywhere near the home area
-            x, y = min(max(-3.0, x), 4.0), min(max(-3.0, y), 4.0)
-        self.op({"op": "move", "surface": p.id, "x": round(x, 4), "y": round(y, 4)}, animate=False)
+        self.op(self.desk.let_go_at(p.id, x, y), animate=False)
         p.by_hand.emit()
 
     def sized(self, p: Panel) -> None:

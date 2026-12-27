@@ -17,6 +17,7 @@ from graphkit_core.mwidget import Refused
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.arranger import later
 from qt_graphkit.widgets.look import follow, wear_icon
 from qt_graphkit.widgets.overlays import MARGIN, room_above
 
@@ -30,6 +31,7 @@ class RefusedLine(QtWidgets.QFrame):
         self.setObjectName(NAME)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.stays_ms = STAYS_MS
         self._allow: Callable[[], object] = lambda: None
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(D.space(2), D.space(1), D.space(1), D.space(1))
@@ -52,10 +54,6 @@ class RefusedLine(QtWidgets.QFrame):
         self.close_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.close_button.clicked.connect(lambda _=False: self.hide())
         row.addWidget(self.close_button)
-        self._gone = QtCore.QTimer(self)
-        self._gone.setSingleShot(True)
-        self._gone.setInterval(STAYS_MS)
-        self._gone.timeout.connect(self._late)
         self._scheme = follow(self, self._dress)
         window.installEventFilter(self)
         self.hide()
@@ -74,7 +72,10 @@ class RefusedLine(QtWidgets.QFrame):
         self._allow = allow
         self.show()
         self.place()
-        self._gone.start()
+        self._wait()
+
+    def _wait(self) -> None:
+        later(self, "gone", self.stays_ms, self._late)
 
     def place(self) -> None:
         self.adjustSize()
@@ -91,7 +92,7 @@ class RefusedLine(QtWidgets.QFrame):
     def _late(self) -> None:
         at = self.mapFromGlobal(QtGui.QCursor.pos())
         if self.underMouse() and self.rect().contains(at):  # being read, or about to be pressed
-            self._gone.start()
+            self._wait()
         else:
             self.hide()
 

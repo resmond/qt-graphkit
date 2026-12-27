@@ -50,11 +50,13 @@ from graphkit_core.mwidget import (
     arranged,
     asks,
     pinned_by,
+    placing,
 )
 from graphkit_core.mwidget.kinds import described, opening_as
 from graphkit_core.mwidget.layout import HOME, Placed
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import soon
 from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.look import wear_icon
@@ -131,7 +133,7 @@ class MWidgets(QtCore.QObject):
         """Draw a card's rows again once the event at hand is over: the host's values changed."""
         body = self.bodies.get(mwidget)
         if body is not None:
-            QtCore.QTimer.singleShot(0, body, body.rebuild)
+            soon(body, "rebuild", body.rebuild)
 
     def offer_fact(self, ref: str, say: Callable[[], str]) -> None:
         """The quiet fact after a section's label ("4 nodes"), ``ref`` ``<card>/<section>``; ""
@@ -647,7 +649,6 @@ class MWidgetCardBody(QtWidgets.QFrame):
         spec = mw.specs[mwidget]
         self.describes = spec.describes or described(self.kind, at=spec.place)
         self.share = CORNERS.get(spec.place, (1.0, 1.0))
-        self.by_hand = False
         self.aside: Callable[[QtCore.QRect], QtCore.QPoint] = QtCore.QRect.topLeft
         self.setObjectName("mwidget-card")
         self.setAutoFillBackground(True)
@@ -696,9 +697,8 @@ class MWidgetCardBody(QtWidgets.QFrame):
 
     def at_share(self, size: QtCore.QSize) -> QtCore.QPoint:
         room = window_room(self.parentWidget()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        width, height = max(room.width() - size.width(), 0), max(room.height() - size.height(), 0)
-        x, y = self.share
-        return room.topLeft() + QtCore.QPoint(round(x * width), round(y * height))
+        at = placing.at_share(self.share, (size.width(), size.height()), room.getRect())
+        return QtCore.QPoint(*at)
 
     def place(self) -> None:
         self.adjustSize()
@@ -826,14 +826,20 @@ class SpecCard(MWidgetCard):
         self.mw, self.id = mw, mwidget
 
     @property
+    def name(self) -> str:
+        return self.panel.id
+
+    @property
     def title(self) -> str:
         return self.mw.specs[self.id].title
 
     def at_home(self) -> bool:
         body = self.panel
         home = self.mw.specs[self.id].place
-        torn = bool((getattr(body, "grab", None) or {}).get("torn"))
-        return not body.by_hand and not torn and getattr(body, "corner", home) == home
+        return not self._dragged() and getattr(body, "corner", home) == home
+
+    def _placed(self) -> bool:
+        return False  # in a corner of the window, whoever chose which
 
     def _say(self) -> None:
         text = self.mw.card_text(self.id)

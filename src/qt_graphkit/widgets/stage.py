@@ -11,6 +11,7 @@ from __future__ import annotations
 from graphkit_core.stage import Crumb, Path
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import soon
 
 
 class Ground(QtWidgets.QWidget):
@@ -41,7 +42,6 @@ class Crumbs(QtWidgets.QWidget):
 
     chosen = Signal(int)
     drawn = Signal()  # there are other buttons now
-    LONGEST = (64, 48, 36, 28, 20, 14)  # characters of a title: the first that fits
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -104,12 +104,13 @@ class Crumbs(QtWidgets.QWidget):
         if self.path is None:
             return
         self.ensurePolished()
-        tools = self.tools.sizeHint().width() + 40
-        for longest in self.LONGEST:
-            line, rest = self.path.crumbs(long=longest)
+        room = self.width() - self.tools.sizeHint().width() - 40
+
+        def fits(line: list[Crumb], rest: list[Crumb]) -> bool:
             self._put(line, rest)
-            if self.line.sizeHint().width() <= self.width() - tools:
-                break
+            return self.line.sizeHint().width() <= room
+
+        self.path.fitted(fits)
 
     def _put(self, line: list[Crumb], rest: list[Crumb]) -> None:
         looks = (tuple(line), tuple(rest))
@@ -160,7 +161,7 @@ class Crumbs(QtWidgets.QWidget):
 
     def _press(self, number: int) -> None:
         # the press may draw the line again, which drops the button that was pressed
-        QtCore.QTimer.singleShot(0, self, lambda: self.chosen.emit(number))
+        soon(self, "chosen", lambda: self.chosen.emit(number))
 
     def set_font(self, font: QtGui.QFont) -> None:
         self.setFont(font)

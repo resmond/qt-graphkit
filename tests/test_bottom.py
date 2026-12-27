@@ -8,6 +8,7 @@ from graphkit_core.mwidget.bottom import Order
 
 from qt_graphkit._qt import QtCore, QtWidgets
 from qt_graphkit.widgets import Bottom, GuideDisplay, MWidgets
+from qt_graphkit.widgets.arranger import gliding, set_motion
 from qt_graphkit.widgets.overlays import MESSAGE_MS, MessageBubble, window_room
 from qt_graphkit.widgets.receding import switches_sheet
 from qt_graphkit.widgets.unfolding import UnfoldingBody
@@ -44,6 +45,7 @@ def win(qtbot, tmp_path):
         "talk-panel": spec("talk-panel", "bottom-right"),
     }
     w.mw = MWidgets(specs, Store(tmp_path / "own.json"), Defaults(tmp_path / "rules.json"))
+    set_motion(w, "reduced")  # places are read at once
     w.bottom = Bottom(w, ORDER)
     w.mw.stand_along(w.bottom)
     w.bubble.stand_along(w.bottom)
@@ -117,6 +119,22 @@ def test_an_open_body_goes_down_again_when_a_tall_message_leaves(win):
     win.bubble.dismiss()
     settle()
     assert box(win, win.view.panel).bottom() == low
+
+
+def test_what_is_moved_aside_is_seen_to_go_there_but_not_with_another_window(win, qtbot):
+    win.view.click()
+    settle()
+    set_motion(win, "on")
+    low = box(win, win.view.panel).bottom()
+    win.bubble.setText("one line\nand another\nand a third")
+    settle()
+    assert gliding(win.view.panel) and not gliding(win.bubble)
+    qtbot.waitUntil(lambda: not gliding(win.view.panel))
+    assert box(win, win.view.panel).bottom() < low
+    win.resize(1000, 600)
+    settle()
+    assert not gliding(win.view.panel)
+    assert window_room(win).contains(box(win, win.view.panel))
 
 
 def test_all_follow_the_window(win):

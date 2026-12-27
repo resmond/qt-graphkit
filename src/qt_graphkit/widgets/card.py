@@ -48,14 +48,17 @@ from graphkit_core.components import Description
 from graphkit_core.components import words as W
 from graphkit_core.components.door import Ask, Door
 from graphkit_core.components.engine import Said
+from graphkit_core.components.events import Event
 from graphkit_core.components.levels import CARD, UNFOLDING, Shown, level_of
 from graphkit_core.components.values import Value
-from graphkit_core.mwidget import LayoutError, Refused, asks, card_state
+from graphkit_core.mwidget import LayoutError, Refused, asks, card_state, placing
 from graphkit_core.mwidget import unfolding as U
 from graphkit_core.mwidget.kinds import described, traits
 from graphkit_core.presence import BUTTON, KEYBOARD, MENU, Presence, is_near
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import every, halt, pressed, soon
+from qt_graphkit.widgets.channel import mark, tell
 from qt_graphkit.widgets.look import follow
 from qt_graphkit.widgets.overlays import MARGIN, StatusBarWatch, seat_sheet, status_bar_of
 from qt_graphkit.widgets.refused import say_refused
@@ -66,7 +69,6 @@ if TYPE_CHECKING:
 LOOK_MS = 80
 OPEN_TIP, REST_TIP, PINNED_TIP = "Click to open", "Click to close", "Pinned open"
 SELF = "self"  # the card, in its own door
-LABEL_GAP = 4  # px between the label and the open body beside it
 
 
 class OwnUnfolding:
@@ -118,12 +120,11 @@ class MWidgetCard(QtCore.QObject):
         self.clock: Callable[[], float] = time.monotonic
         self.cursor: Callable[[], QtCore.QPoint | None] = self._cursor
         self.aside = panel.aside  # its own place -> one that covers less, for the label
-        self.drawn: Callable[[], None] = lambda: None  # something opened or closed
         self._bottom: Bottom | None = None  # the window's controls it stands among (D72)
         self._before: QtWidgets.QWidget | None = None  # who had the keyboard
-        self._timer = QtCore.QTimer(self)
-        self._timer.setInterval(LOOK_MS)
-        self._timer.timeout.connect(self.look)
+        self._timer = every(self, "look", LOOK_MS, self.look)
+        for part in (panel, chip):
+            mark(part, self.name)
         panel.pin.toggled.connect(self._pin)
         panel.sent_away.connect(self.rest)
         if hasattr(panel, "level_changed"):
@@ -137,7 +138,6 @@ class MWidgetCard(QtCore.QObject):
         self.clicks = W.ON_PRESS in self.describes.opens_on  # on its label: opens and rests it
         self._pressed = False  # a press on the label that may become a click
         if self.clicks:
-            self._opened_at = panel.share  # the body's own place when it opened
             chip.setToolTip(OPEN_TIP)
             chip.installEventFilter(self)
             panel.clear = self._beside_label
@@ -161,19 +161,17 @@ class MWidgetCard(QtCore.QObject):
         if not bottom.lists(name):
             return
         self._bottom, self._name = bottom, name
-        bottom.add(name, self.chip, here=self._rests_here)
-        bottom.add(
-            name,
-            self.panel,
-            True,
-            here=self.at_home,
-            label=self._label_elsewhere,
-        )
+        bottom.add(name, self.chip)
+        bottom.add(name, self.panel, True, label=self._label_elsewhere)
         self.place()
 
-    def _rests_here(self) -> bool:
-        """Whether its label is one of those on the line, not in a bar."""
-        return self.at_home() and not self.seated and self._bar() is None
+    def _say_stands(self) -> None:
+        """Whether its label and its body are on the line now: not in a bar, nor where the person
+        put them."""
+        if self._bottom is not None:
+            home = self.at_home()
+            self._bottom.stands(self._name, False, home and not self.seated and self._bar() is None)
+            self._bottom.stands(self._name, True, home)
 
     def _label_elsewhere(self) -> QtCore.QRect | None:
         rect = self.label_rect() if self.seated or self._bar() is not None else QtCore.QRect()
@@ -207,14 +205,23 @@ class MWidgetCard(QtCore.QObject):
 
     def at_home(self) -> bool:
         """Whether it stands where its order or its spec puts it, not where the person did."""
-        return not self.panel.by_hand
+        return not self._placed()
 
-    def show(self, on: bool) -> None:
+    def _placed(self) -> bool:
+        """Whether its place is the person's, also while it rests."""
+        return self.door.set_by(SELF, W.PLACE) == W.HAND
+
+    def show(self, on: bool, by: str = W.RULE) -> None:
         self.presence.show(on)
         self._timer.start() if on else self._timer.stop()
-        self._draw()
+        self._draw(by)
 
     # ---- the one door --------------------------------------------------------------------------
+    @property
+    def name(self) -> str:
+        """Its name as a component."""
+        return self.kind
+
     @property
     def title(self) -> str:
         """What the person calls it."""
@@ -273,7 +280,7 @@ class MWidgetCard(QtCore.QObject):
         if not self._may(Ask(W.SHOW, SELF, to, by), self.showing.level, op):
             return
         if to == W.HIDDEN:
-            self.show(False)
+            self.show(False, by)
             return
         opened = W.above(to, W.STRIP)
         self.presence.ask(opened, kept)
@@ -286,7 +293,7 @@ class MWidgetCard(QtCore.QObject):
             self._timer.start()
         else:
             self._keyboard_back()
-        self._draw()
+        self._draw(by)
         if by == W.HAND:
             self._now_by_hand()
 
@@ -319,11 +326,21 @@ class MWidgetCard(QtCore.QObject):
         self.door.ask(Ask(W.SHOW, SELF, self.showing.level, W.HAND, until), self.showing.level)
 
     def _did(self, verb: str, to: object) -> None:
-        """The person changed the body itself (its level, its zoom, its corner)."""
+        """The person changed the body itself: its level, its zoom or its place. ``stand``: they
+        pulled it free of its place, and have it there until it rests ("": it is back)."""
         if verb == W.SHOW:
             self._now_by_hand()
-        else:
+            return
+        if verb != W.STAND:
             self.door.ask(Ask(verb, SELF, to), to)
+        away = to if verb == W.STAND else verb == W.PLACE and to != self.panel.home()
+        if verb in (W.STAND, W.PLACE):
+            self.door.release(SELF, W.STAND, W.WORK_MOVES_ON)
+            if away and self.presence.open:
+                self.door.ask(Ask(W.STAND, SELF, W.FLOATING, W.HAND, W.WORK_MOVES_ON), "")
+        self._say_stands()
+        told = W.RESIZED if verb == W.ZOOM_TO else W.MOVED
+        tell(Event(told, self.name, W.HAND, "pointer"), self.panel)
 
     def open(self) -> None:
         """The card's key: open, with the keyboard in it."""
@@ -345,7 +362,7 @@ class MWidgetCard(QtCore.QObject):
         """Escape in it: to rest, and the keyboard back to where it was."""
         self.presence.rest()
         self._keyboard_back()
-        self._draw()
+        self._draw(W.HAND)
         self._now_by_hand()
 
     def give_way(self, by: str = W.HAND) -> None:
@@ -354,7 +371,7 @@ class MWidgetCard(QtCore.QObject):
         self.presence.ask(False, False)
         self._show_pin(False, by)
         self._keyboard_back()
-        self._draw()
+        self._draw()  # by the rule: it follows from what was done elsewhere
         self.door.values.put(SELF, W.SHOWING, Value(self.showing.level))
 
     def _keyboard_back(self) -> None:
@@ -368,7 +385,7 @@ class MWidgetCard(QtCore.QObject):
     def present(self, here: bool) -> None:
         """A guide goes to something in it now, or moved on."""
         self.presence.present(here, self.clock())
-        self._draw()
+        self._draw(W.SCRIPT)
 
     def set_editing(self, on: bool) -> None:
         """Its editor opened or closed: expanded, or back."""
@@ -393,26 +410,27 @@ class MWidgetCard(QtCore.QObject):
     def _pin(self, on: bool) -> None:
         """The person pressed the pin."""
         self.presence.pin(on, self.clock())
-        self._draw()
+        self._draw(W.HAND)
         if on:
             self._now_by_hand()
         else:
             self.door.release(SELF, W.SHOW, W.LET_GO)
         self.pinned.emit(on)
+        tell(Event(W.CHANGED, self.name, W.HAND, term="pin"), self.panel)
 
-    def _draw(self) -> None:
+    def _draw(self, by: str = W.RULE) -> None:
+        """``by``: whose act it follows from."""
         if not self.on:
             return
-        self.state = card_state(self.presence, self.editing)
+        self.state, was = card_state(self.presence, self.editing), self.showing
         self.tell_showing()
         p = self.presence
         turned = p.open == self.panel.isHidden()
         if self.clicks:
             tip = OPEN_TIP if not p.open else PINNED_TIP if p.pinned else REST_TIP
             self.chip.setToolTip(f"{self.about}\n{tip}" if self.about else tip)
-            if turned and p.open:
-                self._opened_at = self.panel.share
         if turned:
+            halt(self.panel)  # it opens and closes at once
             self.place()
         label = p.shown and (not p.open or self._label_stays())
         if self.seated and self.chip.property("open") != p.open:
@@ -427,11 +445,18 @@ class MWidgetCard(QtCore.QObject):
             if turned and not p.open:
                 self._went_back()
             (self.panel if p.open else self.chip).raise_()
-            self.drawn()
+            what = W.CHANGED
+            if was.level != self.showing.level:
+                what = W.OPENED if W.above(self.showing.level, was.level) else W.CLOSED
+            tell(
+                Event(what, self.name, by, term="showing" if what == W.CHANGED else ""), self.panel
+            )
 
     def _went_back(self) -> None:
         """It is at rest: what held while it was open lets go, and what was lent to its body."""
-        self.door.release(SELF, W.SHOW, W.WORK_MOVES_ON)
+        for verb in (W.SHOW, W.STAND):
+            self.door.release(SELF, verb, W.WORK_MOVES_ON)
+        self._say_stands()
         if self.door.set_by(SELF, W.SHOW) in (W.SCRIPT, W.AGENT):
             self.door.values.put(SELF, W.SHOWING, Value(self.showing.level))
         if self._lent:
@@ -456,7 +481,7 @@ class MWidgetCard(QtCore.QObject):
 
     def _bar(self) -> QtWidgets.QStatusBar | None:
         """The status bar, if its label stands in it now."""
-        return self._status_bar() if self.in_status_bar and not self.panel.by_hand else None
+        return self._status_bar() if self.in_status_bar and not self._placed() else None
 
     def _make_room(self, bar: QtWidgets.QStatusBar) -> None:
         """The status bar at least as high as the label needs, and never lower than the host's
@@ -478,27 +503,25 @@ class MWidgetCard(QtCore.QObject):
         return not self.panel.geometry().intersects(self.chip.geometry())
 
     def _dragged(self) -> bool:
-        """Whether the person moved the body since it opened."""
-        return self.panel.share != self._opened_at
+        """Whether the person moved the body away from its place since it opened."""
+        return self.door.set_by(SELF, W.STAND) == W.HAND
 
     def _beside_label(self, home: QtCore.QRect) -> QtCore.QPoint:
         """``home``, moved up or down off the label (where there is room for neither: over it)."""
-        chip = self.label_rect()
-        if not self.on or self._dragged() or not home.intersects(chip):
+        if not self.on or self._dragged():
             return home.topLeft()
-        room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        above, below = chip.top() - LABEL_GAP - home.height(), chip.bottom() + 1 + LABEL_GAP
-        if above >= room.top():
-            return QtCore.QPoint(home.left(), above)
-        if below + home.height() <= room.bottom() + 1:
-            return QtCore.QPoint(home.left(), below)
-        return home.topLeft()
+        at = placing.off_label(home.getRect(), self.label_rect().getRect(), self._room())
+        return QtCore.QPoint(*at)
+
+    def _room(self) -> placing.Box:
+        return self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN).getRect()
 
     def place(self) -> None:
         """The chip at its place; an open panel stays around that."""
         chip, panel = self.chip, self.panel
         if not self.on:
             return
+        self._say_stands()
         if self.seated:
             if panel.isVisible() or self.presence.open:
                 panel.place()
@@ -506,7 +529,7 @@ class MWidgetCard(QtCore.QObject):
         bar = self._status_bar() if self.in_status_bar else None
         if bar is not None:
             self._make_room(bar)  # so that it fits, whatever the text's size
-        if panel.by_hand:
+        if self._placed():
             chip.move(panel.at_share(chip.size()))
         elif bar is not None:
             at = QtCore.QRect(bar.mapTo(self.window, QtCore.QPoint(0, 0)), bar.size())
@@ -527,13 +550,10 @@ class MWidgetCard(QtCore.QObject):
         window's (a chip at the left grows rightwards, one at the top downwards), inside it."""
         if self._bottom is not None and self.at_home():
             return self._bottom.where(self._name, home.size(), True)
-        room = self.window.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        chip, middle = self.label_rect(), self.window.rect().center()
-        x = chip.left() if chip.center().x() < middle.x() else chip.right() + 1 - home.width()
-        y = chip.top() if chip.center().y() < middle.y() else chip.bottom() + 1 - home.height()
-        x = min(x, room.right() + 1 - home.width())
-        y = min(y, room.bottom() + 1 - home.height())
-        at = QtCore.QPoint(max(x, room.left()), max(y, room.top()))
+        label, middle = self.label_rect().getRect(), self.window.rect().center()
+        size = (home.width(), home.height())
+        at = placing.over_label(label, size, self._room(), (middle.x(), middle.y()))
+        at = QtCore.QPoint(*at)
         return self._beside_label(QtCore.QRect(at, home.size())) if self.clicks else at
 
     # ---- the person ----------------------------------------------------------------------------
@@ -548,7 +568,7 @@ class MWidgetCard(QtCore.QObject):
 
     def _held(self) -> list[str]:
         app, held = QtWidgets.QApplication, []
-        if app.mouseButtons() != Qt.MouseButton.NoButton:
+        if pressed():
             held.append(BUTTON)
         menu = app.activePopupWidget()
         if menu is not None and self._within(menu.parentWidget()):
@@ -571,7 +591,7 @@ class MWidgetCard(QtCore.QObject):
             QtCore.QEvent.Type.Resize,
             QtCore.QEvent.Type.Show,
         ):
-            QtCore.QTimer.singleShot(0, self, self.place)  # the status bar has moved then
+            soon(self, "place", self.place)  # the status bar has moved then
         if obj is self.chip and self.clicks:
             return self._on_label(event)
         return False

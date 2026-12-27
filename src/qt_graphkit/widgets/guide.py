@@ -37,6 +37,8 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from graphkit_core.components import words as W
+from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
 from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.mwidget import design as D
@@ -44,8 +46,9 @@ from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
 
-from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.channel import WINDOW, channel, component_of, tell, way_back
 from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
@@ -603,16 +606,12 @@ class Found:
 class GuideDisplay(QtCore.QObject):
     """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
 
-    pointed = Signal(object)  # the pointer arrived at something in this widget
-
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.window = window
         self.glide_ms = GLIDE_MS
         # what a press runs in (a host marks in its trail that an agent made the step)
         self.pressing: Callable[[], AbstractContextManager] = nullcontext
-        # the target that shows a folded panel again ("": ``widget`` is in none; ``widgets.room``)
-        self.folded: Callable[[QtWidgets.QWidget], str] = lambda widget: ""
         # for what is off stage (D47): its stage's name and what brings that back (None: it is on)
         self.off_stage: Callable[[QtWidgets.QWidget], tuple[str, Callable[[], None]] | None] = (
             lambda widget: None
@@ -654,7 +653,7 @@ class GuideDisplay(QtCore.QObject):
         self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
         self.talk_panel.aside = self._talk_aside
         self.receding = Receding(self.talk_panel)  # once a host starts it, it rests as a chip
-        self.receding.drawn = self.raise_parts
+        channel().told.connect(self._told)
         self._aside = QtCore.QTimer(self)
         self._aside.setSingleShot(True)
         self._aside.setInterval(SETTLE_MS)
@@ -734,6 +733,10 @@ class GuideDisplay(QtCore.QObject):
         """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it."""
         self._graph = graph
         self.cue_layer = CueLayer(graph)
+
+    def _told(self, event: Event, widget: QtWidgets.QWidget | None) -> None:
+        if widget is self.talk_panel and event.what in (W.OPENED, W.CLOSED, W.CHANGED):
+            self.raise_parts()  # it came in front of what is drawn over the window
 
     def add_places(self, places: Places) -> None:
         """The places of a host's pages: every name that begins with their ``prefix``."""
@@ -953,7 +956,7 @@ class GuideDisplay(QtCore.QObject):
             return False, "in a window of its own"
         if (away := self.off_stage(w)) is not None:
             return True, f"off stage ({away[0]}), and comes back when you go there"
-        if not w.isVisible() and (strip := self.folded(w)):
+        if not w.isVisible() and (strip := way_back(w)):
             return False, f"its panel is folded: press {strip} first"
         if self.receding.resting(w):
             return True, "the talk panel rests, and opens when you go there"
@@ -1073,7 +1076,8 @@ class GuideDisplay(QtCore.QObject):
         self._keep_up()
         arrived()
         if self._at is not None and (widget := self._widget(self._at)) is not None:
-            self.pointed.emit(widget)
+            where = component_of(widget) or WINDOW
+            tell(Event(W.ENTERS, where, W.SCRIPT, "pointer"), widget)
 
     def reveal(self, name: str) -> bool:
         """Bring up what holds ``name`` when it is not on the screen: the host's ``revealer``

@@ -9,11 +9,13 @@ second click on the chip rests it. It opens above the chip, or around its place,
 
 from __future__ import annotations
 
+from graphkit_core.components import words as W
 from graphkit_core.mwidget import design as D
 from graphkit_core.talk.controls import LISTENING, OFF, ON, ROWS, SELECTING, SPEAKING, Talk
 
 from qt_graphkit._qt import Qt, QtGui, QtWidgets
-from qt_graphkit.widgets.card import MWidgetCard
+from qt_graphkit.widgets.card import SELF, MWidgetCard
+from qt_graphkit.widgets.channel import mark
 from qt_graphkit.widgets.overlays import box_sheet, label_sheet
 from qt_graphkit.widgets.talk import TalkPanel, activity_colour
 
@@ -158,6 +160,10 @@ class Receding(MWidgetCard):
         panel.closed.connect(self._away)  # its ×
 
     @property
+    def name(self) -> str:
+        return NAME
+
+    @property
     def title(self) -> str:
         return self.panel.spec.title if self.panel.spec is not None else "the talk panel"
 
@@ -167,29 +173,31 @@ class Receding(MWidgetCard):
             self.panel.pin.setChecked(False)
             self.rest()
         else:
-            self.show(False)
+            self.show(False, W.HAND)
 
     def sit(self) -> None:
         """In a bar its label is a switch for each line, and ⋯ for all of the panel (D74)."""
         old, self.chip = self.chip, Switches(self.window, self.panel.talk)
         old.removeEventFilter(self)
+        mark(self.chip, self.name)
         old.deleteLater()
         self.chip.installEventFilter(self)
         super().sit()
         self.chip.setStyleSheet("")  # the bar's: ``switches_sheet``
 
-    def _draw(self) -> None:
+    def _draw(self, by: str = W.RULE) -> None:
         """From a bar it always opens over its label: where the person dragged it lasts until it
         rests."""
         if self.seated:
             if self.presence.open and self.panel.isHidden():
                 self.panel.by_hand = False
+                self.door.release(SELF, W.PLACE, W.ASKED_AGAIN)
             opener = self.chip.opener
             if opener.property("open") != self.presence.open:
                 opener.setProperty("open", self.presence.open)
                 opener.style().unpolish(opener)
                 opener.style().polish(opener)
-        super()._draw()
+        super()._draw(by)
 
     def shorten(self, on: bool) -> None:
         """Its words in the bar shorter from now on, or in full again: the bar's room decides."""

@@ -150,7 +150,7 @@ class TalkPanel(OwnUnfolding, QtWidgets.QFrame):
     placed = Signal(float, float)  # the person moved it: its ``share``
     sent_away = Signal()  # Escape in it: the person is done here
     level_changed = Signal()  # it shows more or less of itself (``level``)
-    did = Signal(str, object)  # the person changed its level or its zoom: the verb, to what
+    did = Signal(str, object)  # the person changed its level, zoom or place: the verb, to what
     how_shown = Signal(bool)  # the person folded or unfolded how it speaks
     closed = Signal()  # its × : hidden, or to rest where its label sits in a bar
     edited = Signal()  # its ⋯ : the person changes its lines
@@ -272,6 +272,9 @@ class TalkPanel(OwnUnfolding, QtWidgets.QFrame):
         self.edit_button.clicked.connect(lambda _=False: self.edited.emit())
         row.addWidget(self.edit_button)
         self.strip = UnfoldingBody.strip("Options")  # as on the other cards
+        # The panel's from the start: a label of its own outlives a discarded window, and Python
+        # deletes it whenever it collects, even while Qt goes through all widgets for a new sheet.
+        self.strip.setParent(self)
         self.strip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # it drags
         self.strip.hide()
         self.level_buttons: dict[str, QtWidgets.QToolButton] = {}
@@ -350,6 +353,9 @@ class TalkPanel(OwnUnfolding, QtWidgets.QFrame):
         need = self.spec.item(key).level
         if need > self.level:
             self.set_level(need, keep=False)
+
+    def home(self) -> None:
+        """No place it is dragged to is its own."""
 
     def _kept_in(self):
         return (None, "") if self.spec is None else (self.store, self.spec.id)
@@ -775,6 +781,7 @@ class TalkPanel(OwnUnfolding, QtWidgets.QFrame):
         right."""
         self.by_hand = True
         self.share = (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
+        self.did.emit(W.PLACE, self.share)
         self.place()
 
     def move_to(self, pos: QtCore.QPoint) -> None:

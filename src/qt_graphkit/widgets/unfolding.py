@@ -28,12 +28,14 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from graphkit_core.components import words as W
-from graphkit_core.mwidget import Item
+from graphkit_core.mwidget import Item, placing
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget import unfolding as U
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.arranger import soon
 from qt_graphkit.widgets.card import OwnUnfolding
+from qt_graphkit.widgets.channel import CONTROL
 from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.mwidget import CORNERS, MWidgetCardBody, MWidgets, SpecCard, _quietly
 from qt_graphkit.widgets.overlays import window_room
@@ -364,7 +366,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         self.zoom, self.level, self.corner = u.zoom, u.level, u.corner or spec.place
         self.share = SHARES.get(self.corner, (1.0, 1.0))
         self.grab: dict | None = None
-        self.biggest = QtCore.QSize(0, 0)  # the largest it has been at this zoom: no jumps
+        self.biggest = placing.Largest()  # it has been at this zoom: no jumps
         self._text_k = text_k()
         outer = self.layout()
         head = outer.itemAt(0).layout()
@@ -387,6 +389,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
             b.setAutoRaise(True)
             b.clicked.connect(lambda _=False, do=do: do())
             head.addWidget(b)
+            b.setProperty(CONTROL, {"less": "shrink", "away": "close"}.get(key, ""))
             self.buttons[key] = b
         self.scroll = Scroll()  # taller than the window: the rows keep their size and scroll
         self.body = QtWidgets.QVBoxLayout(self.scroll.widget())
@@ -409,7 +412,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
     def set_level(self, level: int, keep: bool = True) -> None:
         """``keep``: the person asked for it."""
         self.level = max(U.OPEN_LEVEL, min(level, self.top))
-        self.biggest = QtCore.QSize(0, 0)
+        self.biggest.again()
         if keep:
             self._keep(level=self.level)
         self.rebuild()
@@ -603,7 +606,8 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         """The application changed its scheme or its text size: the sheet and the labels' own
         colours; another size needs its rows laid out again."""
         if self._text_k != text_k():
-            self._text_k, self.biggest = text_k(), QtCore.QSize(0, 0)
+            self._text_k = text_k()
+            self.biggest.again()
             self.rebuild()
             return
         self._dress(scheme)
@@ -818,7 +822,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         if needed or spec.item(key).kind == "choice":
             # the rows that depend on it, the road not taken, the folded rows' words: drawn
             # again after the click is over (a slider being dragged is left alone)
-            QtCore.QTimer.singleShot(0, self, self.rebuild)
+            soon(self, "rebuild", self.rebuild)
 
     def _mark(self) -> None:
         """Outline what a quick note has picked (``picked`` is set by whoever picks)."""
@@ -835,11 +839,10 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         self.layout().activate()
         k = self.zoom * text_k()
         (wide, _), _ = self.describes.pixels((CELL[0] * k, CELL[1] * k))
-        hint = self.sizeHint().expandedTo(QtCore.QSize(wide, CELL[1] * self.describes.least[1]))
-        self.biggest = self.biggest.expandedTo(hint)
+        hint, least = self.sizeHint(), (wide, CELL[1] * self.describes.least[1])
         room = window_room(self.parentWidget()).adjusted(12, 12, -12, -12)
-        size = self.biggest.boundedTo(room.size())
-        self.resize(size)
+        wanted = (hint.width(), hint.height())
+        self.resize(*self.biggest.fit(wanted, least, (room.width(), room.height())))
         if self.grab and self.grab.get("torn"):
             return
         at = self.at_share(self.size())
@@ -847,7 +850,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
 
     def apply_zoom(self, z: float) -> None:
         self.zoom = z
-        self.biggest = QtCore.QSize(0, 0)
+        self.biggest.again()
         self.rebuild()
 
     # ---- the title is a grip
@@ -858,7 +861,6 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
             "torn": False,
             "off": gp - QtCore.QPointF(self.mapToGlobal(QtCore.QPoint(0, 0))),
         }
-        self.by_hand_before = self.by_hand
 
     def grab_move(self, gp: QtCore.QPointF) -> None:
         g = self.grab
@@ -872,6 +874,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
                     self.apply_zoom(pl.zoom)
                 return
             g["torn"] = True
+            self.did.emit(W.STAND, W.FLOATING)
             self.apply_zoom(g["z0"])  # torn free: back to its own size as it comes away
             self.raise_()
         self.move(self.parentWidget().mapFromGlobal((gp - g["off"]).toPoint()))
@@ -894,6 +897,8 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
             and bar.rect().contains(bar.mapFromGlobal(gp.toPoint()))
         )
         where = U.landing(c.x(), c.y(), room.width(), room.height(), over_bar, U.CORNERS)
+        if where is None or where == U.HOME:
+            self.did.emit(W.STAND, "")
         if where == U.HOME:
             self.place()
             self.put_away()
@@ -931,6 +936,9 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         self.place()
         if keep:
             self.did.emit(W.PLACE, corner)
+
+    def home(self) -> str:
+        return self.mw.specs[self.id].place
 
     def _stand(self, corner: str) -> None:
         self.corner = corner

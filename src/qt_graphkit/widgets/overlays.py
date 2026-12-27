@@ -508,6 +508,8 @@ class FloatingCard(Aside, QtWidgets.QFrame):
         self.close_button.setToolTip("Close it (its button brings it back)")
         self.close_button.clicked.connect(self.closed)
         self.close_button.setVisible(closable)
+        self.dock_button.setProperty("control", "float")
+        self.close_button.setProperty("control", "close")
         self.title_row = row = QtWidgets.QHBoxLayout(self.title_bar)
         half = D.space(0) // 2
         row.setContentsMargins(D.space(1), half, half, half)
