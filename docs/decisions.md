@@ -2844,9 +2844,9 @@ tell of events first (4, 13, 17, and 10 for the pointer), sizes have to be given
 (8), the trail is not built (9), and the rest need content, time or scripts (1, 5, 6, 14, 15, 20, 21, 24).
 
 **Left open.**
-- A rule cannot change what an agent set (an agent ranks over a rule, as the slice's record says). So a panel an agent opened stays when
-  the person asks for another at its place, and both stand there. Whether what follows from the person's own act should go by the
-  person's rank is for the owner.
+- Settled 2026-12-27 by the owner: what follows from the person's own act may change what a script or an agent set, and still carries no
+  hold of its own (graphkit-core `2a01bf3`). So a panel an agent opened goes when the person asks for another at its place. What follows
+  from an agent's or a script's act is a rule's, as before.
 - Of the four releases, the engine itself sees "the work moves on" and "asked again". "The activity ends" and "let go" are told by the
   host (`Engine.release`) until an event is agreed for each.
 - One least and one wished size per component. If a level needs its own, that is for the qt-graphkit brief.

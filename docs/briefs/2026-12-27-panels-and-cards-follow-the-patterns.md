@@ -2,7 +2,7 @@
 id: brief-2026-12-27-panels-and-cards-follow-the-patterns
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - CLAUDE.md
   - ../graphkit-core/docs/briefs/2026-12-27-component-descriptions-and-arranging-engine.md
@@ -56,6 +56,17 @@ bottom line's arranger, the room maker, the stage's ground and path line, the fo
    - Panels, cards and the room maker glide with one length and one curve, and all of them honour "reduced motion".
    - A script and an agent can reach a card's level, pin and place.
 3. **Ask which pattern goes first.** The order below is a proposal; each step leaves every test passing.
+
+## Settled with the owner, 2026-12-27
+- **graphkit-core first:** done, `2a01bf3` (what follows from the person's own act may put away what an agent set).
+- **A change refused because the person set it** moves nothing. One quiet line says why and offers a button to allow it; pressing it is
+  the person's own act, so the change is then made.
+- **One glide:** the desk's (`design.MOTION_MS`, 220 ms, slowing at the end), none with "reduced motion". A card glides only when
+  something moves it aside; it opens and closes at once, as now.
+- **The order:** pattern 1 with pattern 8, then 2, 3, 4, 5, 6 and 7.
+- Told to the owner, with no objection: who set what is kept in memory only, as today (keeping it changes the saved layout's
+  format); and the widgets supply what today's code says as defaults here, while the app's spec files get their `describes` blocks in
+  the app's own brief.
 
 ## The task
 One pattern at a time, for all the components above. Logic that leaves a widget goes to graphkit-core without a copy, with its
