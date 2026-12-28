@@ -3002,3 +3002,29 @@ control in the tools' words. "Later cut", "its own" and "wiring" count as outcom
 
 **Checked.** By tests in the three repositories, and the sketch pad's own hidden start check (`drafts/sketch/check_begin.py`); not yet by
 eye in the running app. The guide's targets were compared before and after: the same 175 names, titles and "may press", in the same order.
+
+## D91. Layout segments, and layered flow with clear links (experimental) — 2026-12-28
+
+graphkit-core's `segments` holds placing methods that all answer in one form (`Shape`: each item's rectangle, the room taken, the
+item that stands for the whole, where something else may attach, and each link's course), so that one can later stand inside another.
+Layered flow is the first. From a trial of five in the drafts, rewritten; brief `2026-12-28-layout-segments` in graphkit-core.
+
+**Decided by the owner.**
+- **Layered flow first,** for the graph view's layered layout. Labelled columns, boxes in boxes, the tree and the spine wait in the
+  drafts until something needs them.
+- **A package of its own,** which knows the model and nothing else of the core (an import contract).
+- **Clear links are on request.** Without it the places are `layered_layout`'s, exactly.
+- **Long links run through the gaps between items,** not through lanes kept free for them. Lanes gave each link a course of its own,
+  but made the trial's layout 307 high instead of 192, and were no promise where a layer wraps into several columns.
+
+**How.** Items of a part that share an x are a column; a layer that wraps is several. For each column it passes, a link takes the gap
+nearest to its straight way and runs level through it; between columns it may slant. Links in one gap are spread over it. Links always
+leave on the right and enter on the left, so one that goes back turns round beside its source.
+
+**What it does not do.** Many links in one gap lie close together and may be hard to tell apart. Crossings between links are not
+counted. The gap is chosen for each link by itself.
+
+**Not used yet.** No host calls it: qt-graphkit draws links through these points in a brief of its own.
+
+**Checked.** On 300 random graphs with loops, links to oneself, several parts, wrapped layers and mixed sizes, no link runs behind an
+item. The tests of qt-graphkit and qt-graphkit-app pass unchanged against this core. Not seen in the app.
