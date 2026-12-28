@@ -42,8 +42,9 @@ def desk_view(qtbot, tmp_path):
     corner = "{float_at: [top-left, 0.4, 0.8]}"
     for id in ("lenses", "review"):
         dv.add_spec(spec(id, corner, more=lets_go, **REVIEWS), QtWidgets.QLineEdit(id))
-    for id in ("chat", "console"):
-        dv.add_spec(spec(id, **ROW), QtWidgets.QLineEdit(id))
+    dv.add_spec(spec("chat", **ROW), QtWidgets.QLineEdit("chat"))
+    arrival = {**ROW, "more": "opens_on: [press, arrival]"}  # it opens for what arrives in it
+    dv.add_spec(spec("console", **arrival), QtWidgets.QLineEdit("console"))
     dv.add_spec(spec("page", **{**ROW, "works": "false"}), QtWidgets.QLabel("page"))
     qtbot.addWidget(dv)
     dv.resize(1200, 800)
@@ -135,3 +136,18 @@ def test_the_host_tells_what_the_channel_does_not(desk_view, arranging):
     assert [str(v) for v in answer.verbs] == ["opens_what_is_needed: show console open"]
     assert "console" in shown(desk_view) and desk_view.desk.set_by("console", W.SHOWING) == W.RULE
     assert not arranging.tell(Event(W.ARRIVED, "nowhere", W.AGENT))
+
+
+def test_what_arrives_in_a_panel_that_does_not_open_for_it_waits_until_it_is_opened(
+    desk_view, arranging
+):
+    """Says what waits (D90): the chat here does not name arrival in what it opens on."""
+    waits = []
+    arranging.waits.connect(lambda name, on: waits.append((name, on)))
+    desk_view.op({"op": "hide", "surface": "chat"}, animate=False)
+    arranging.tell(Event(W.ARRIVED, "chat", W.AGENT))
+    assert waits == [("chat", True)] and "chat" not in shown(desk_view)  # it stays closed
+    desk_view.op({"op": "show", "surface": "chat"}, animate=False)
+    assert waits == [("chat", True), ("chat", False)]  # opened: nothing waits any more
+    arranging.tell(Event(W.ARRIVED, "chat", W.AGENT))  # open: it is seen at once
+    assert len(waits) == 2

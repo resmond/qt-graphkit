@@ -2933,6 +2933,13 @@ on purpose: the docked property panel balances against whatever stands docked on
 waits for the first picture, with a longest wait, not a fixed 2.5 s. "Safe to press" is declared by the component, as the effect of each
 control in the tools' words. "Later cut", "its own" and "wiring" count as outcomes of a rule.
 
+**Decided by the owner on the way (2026-12-27).**
+- **A guide script's press through the desk's door counts as the person's,** who runs the script: a walkthrough does not stall on
+  something they closed. The trail still records the step as the script's.
+- **The engine's other three operations run on the app's panels after the room maker's cut,** not now.
+- **A component says in what it opens on whether what arrives opens it:** `arrival`, beside pointer, key, press and script. One that
+  leaves it out stays as it is, and a sign says that something waits there.
+
 **Done.**
 1. **A panel is a kind, and its spec says how it is registered** (graphkit-core `mwidget.kinds`: `panel`; `Desk.register_spec`). A spec
    says `as: panel`: it stays until closed, stands docked or floating and takes the desk's ops, so no panel inherits a card's going back.
@@ -2954,8 +2961,8 @@ control in the tools' words. "Later cut", "its own" and "wiring" count as outcom
 5. **The engine goes by where components stand now** (graphkit-core `Engine.put`, `operations._place`). What is docked shares its side;
    a place for one is where something floats. So `one_at_a_time` gives the app's "one review at a time" (Lenses and Review float at one
    corner), on every route, and leaves the bottom row alone. Of a component whose standing no host has said, the declared place counts,
-   as in D88. `Desk.release` lets go of what the person set when the engine saw what releases it. `ON_A_DESK` names the three operations
-   a host of desk panels runs today.
+   as in D88. `Desk.release` lets go of what the person set when the engine saw what releases it. `ON_A_DESK` names the operations a host
+   of desk panels runs today.
 6. **The window's sizing arithmetic is logic** (graphkit-core `mwidget.sharing`): the balance of what is docked on either side of the
    centre, the share a side takes at the start, when a bar's words shorten, a card in the middle and one that narrows beside another.
    **Waiting for events with a longest wait** is `components.waiting` (the harvest's rule 21).
@@ -2965,6 +2972,12 @@ control in the tools' words. "Later cut", "its own" and "wiring" count as outcom
    (a review's orders, steps and verdicts, rows, nodes, lines) and the panels themselves.
 8. **A panel's placement is remembered once,** in the desk's kept layout. **The script check asks through the door:** its stand-in for
    the person answers by `GuideDisplay.choose` and presses by `press`, and reaches into no widget.
+9. **Says what waits** (graphkit-core `operations.says_what_waits`, the harvest's rule 1; `words.ON_ARRIVAL`). What arrives in a
+   component that does not open on arrival and is not open waits there, and that is said until it is opened; `opens_what_is_needed`
+   opens only what names `arrival`. `Arranging.waits` tells the host, which puts the sign on the control that shows the panel. In the
+   app the Console's and the Chat's buttons go by it (neither names arrival; the Cypher viewer does), so the Console's sign now also
+   goes when the console is opened. **Found on the way:** `words.WAITING` was overwritten by the last of the words for who leads
+   ("script: waiting"), so the sign was spelt wrong; that word is `SCRIPT_WAITING` now.
 
 **Changed on purpose.**
 - The two the owner decided (above).
@@ -2974,17 +2987,14 @@ control in the tools' words. "Later cut", "its own" and "wiring" count as outcom
 - An agent's published view does not open a viewer the person closed: nothing moves, and a line offers to allow it (D89, 3).
 
 **Not done, and why.**
-- **The other three operations do not run on the app's panels** (`keeps_a_way_back`, `gives_way`, `details_follow`). Run as they are,
-  every panel would shrink when the person clicks in the graph, and a closed panel would come back small. The room maker shares out the
-  room over the graph by its own plan (D43); joining the two is the room maker's cut.
-- **Four new operations wait for a word each:** *says what waits* (the Console and Chat buttons, the taskbar: a component must be able
-  to say that what arrives in it does not open it), *stays fresh* (the Preview: "says more about, while it shows"), *the person takes the
-  lead by working* and *acts only where it shows* (Delete: the graph set aside is not a level the desk knows).
+- **The other three operations do not run on the app's panels** (`keeps_a_way_back`, `gives_way`, `details_follow`), by the owner's
+  word above. Run as they are, every panel would shrink when the person clicks in the graph, and a closed panel would come back small.
+  The room maker shares out the room over the graph by its own plan (D43); joining the two is the room maker's cut.
+- **Three new operations wait:** *stays fresh* (the Preview: "says more about, while it shows" has no word), *the person takes the
+  lead by working* and *acts only where it shows* (Delete: the graph set aside is not a level the desk knows). The taskbar's alert for a
+  question is still the window's: whether the window is the active one is not in the situation.
 - **The graph view's trail still learns who made a step from a value the host sets round each call** (`Graphkit.driver`): a tool's
   handler does not carry its caller. With the graph view's cut.
-- **A guide's press through the desk's door still counts as the person's** (D89's note for this brief), though the trail says "script".
-  By the agreed order it would be refused where the person set something; whether a walkthrough the person runs is to be refused there
-  is the owner's to say.
 - **The window still guards against the order it is built in** in two places (the centring timer in `resizeEvent`, the console's menu
   action), and the engine is made after the layout is restored.
 - Sections are described to the engine and not moved by it. The desk's `by` and the engine's values are two records of who set what:

@@ -15,8 +15,8 @@ door. The rules are the engine's operations; this only listens and does.
   what the person set there (``Desk.release``) and the level is taken by the desk's own op.
   A level the desk does not have (a strip, away) is the room maker's, and left to it.
 - **What must be said** (something waits; a change was refused to a script or an agent) is
-  given to the host with the answer (``answered``). That a rule left what the person set is not
-  said.
+  given to the host with the answer (``answered``); that something waits in a panel, and that it
+  no longer does, also by ``waits``. That a rule left what the person set is not said.
 
 Sections are described to the engine, but only panels are moved by it in this cut.
 """
@@ -38,6 +38,9 @@ OPS = {W.HIDDEN: "hide", W.SMALL: "shrink", W.OPEN: "show", W.FULL: "show"}
 
 class Arranging(QtCore.QObject):
     answered = Signal(object, object)  # the ``Event``, the engine's ``Answer`` to it
+    # a panel that does not open for what arrives has something waiting (True), or no longer:
+    # the host puts the sign on what shows the panel (its button)
+    waits = Signal(str, bool)
 
     def __init__(
         self, desk_view: MPanels, operations: Iterable[Operation], start_in: str = ""
@@ -62,6 +65,12 @@ class Arranging(QtCore.QObject):
         was picked): the engine's answer, carried out."""
         answer = self.engine.tell(event)
         self._carry_out(answer)
+        for said in answer.said:
+            if said.sign == W.WAITING:
+                self.waits.emit(said.target, True)
+        for verb in answer.verbs:
+            if verb.verb == W.CLEAR:
+                self.waits.emit(verb.target, False)
         self.answered.emit(event, answer)
         return answer
 
