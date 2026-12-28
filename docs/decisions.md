@@ -2919,3 +2919,76 @@ eye in the running app. They hold, except these, changed on purpose:
 **Found on the way.** A widget without a parent, kept by a window that is thrown away, is deleted by Python whenever it collects. When that
 fell while Qt went through all widgets for a new style sheet, the program crashed. The talk panel's "Options" label was one, and now
 belongs to the panel. **So a widget gets its parent when it is made.** The tests must also run in one process: file by file they passed.
+
+## D90. The app's rules between panels become operations — 2026-12-27
+
+**Context.** D88 gave the description and the engine, D89 made panels and cards take what they are asked through one door. The app's
+main window still held the rules between its panels: three routes showed a panel and did not do the same, sizes and first places were
+constants in code, who drives was one global, and where the person works was worked out in one place only. This is the app's part
+(qt-graphkit-app `docs/briefs/2026-12-27-the-windows-rules-become-operations.md`), with what it needed in graphkit-core and here. **It is
+not finished:** what is done is listed first, what waits and why after it.
+
+**Decided by the owner before it began (2026-12-27).** All 73 of the window's rules are still wanted unless a reason is found. Two change
+on purpose: the docked property panel balances against whatever stands docked on the left, not Work items by name; and a guide at start
+waits for the first picture, with a longest wait, not a fixed 2.5 s. "Safe to press" is declared by the component, as the effect of each
+control in the tools' words. "Later cut", "its own" and "wiring" count as outcomes of a rule.
+
+**Done.**
+1. **A panel is a kind, and its spec says how it is registered** (graphkit-core `mwidget.kinds`: `panel`; `Desk.register_spec`). A spec
+   says `as: panel`: it stays until closed, stands docked or floating and takes the desk's ops, so no panel inherits a card's going back.
+   The way of standing named first in `stands` is how it starts, and what "Standard layout" goes back to. A spec's `register` block
+   carries what a description has no word for: the desk reads `family`, `float_at`, `shrink` and `anchor`, a host the rest.
+   `MPanels.add_spec` puts a panel on the desk from its spec. The app's thirteen files are `mwidgets/panels/`; the constants for sizes,
+   first places, families and floating places are gone from its code.
+2. **One route to show a panel.** `show` and `raise` through the desk's door tell `asked`, with who it is by, also when the panel shows
+   already (`MPanels._tell_asked`); what a rule does is no ask. The room maker gives a folded panel its room back on that, by its own
+   door, so a fold is known on every route; hiding a panel ends a hold on it. In the app the switch, the dock-like handle, the Panels
+   menu and a bare op are the same op (`panels.show_panel`), and the switch keeps nothing of its own.
+3. **Who it is by is said with each ask.** A tool's outcome that opens a panel asks as an agent, or as the person when they called from
+   their editor; so what the person closed stays closed, and D89's line offers to allow it. The guide tells its display who presses: the
+   script when one leads, else an agent; a stand-in for the person presses as the hand. The trail knows a script as a maker of steps
+   (graphkit-core `perspective.trail`: `SCRIPT`, `asks_as`, `step_by`), so **a script's press is no longer recorded as an agent's.**
+4. **Where the person works is the engine's situation** (`widgets.arranging.Arranging.work`). `Arranging` keeps graphkit-core's engine
+   over the desk's panels as they describe themselves, hears what happens through the one channel and carries out what the operations
+   give through the desk's door, as the rule's. The app's quick notes ask it, and keep no focus listener of their own.
+5. **The engine goes by where components stand now** (graphkit-core `Engine.put`, `operations._place`). What is docked shares its side;
+   a place for one is where something floats. So `one_at_a_time` gives the app's "one review at a time" (Lenses and Review float at one
+   corner), on every route, and leaves the bottom row alone. Of a component whose standing no host has said, the declared place counts,
+   as in D88. `Desk.release` lets go of what the person set when the engine saw what releases it. `ON_A_DESK` names the three operations
+   a host of desk panels runs today.
+6. **The window's sizing arithmetic is logic** (graphkit-core `mwidget.sharing`): the balance of what is docked on either side of the
+   centre, the share a side takes at the start, when a bar's words shorten, a card in the middle and one that narrows beside another.
+   **Waiting for events with a longest wait** is `components.waiting` (the harvest's rule 21).
+7. **What a script or an agent may press is declared** (graphkit-core `Item.effect`, `others_may_press`): an item of a spec says what
+   pressing it does, in the tools' words (read, view, write, run); only "view" may be pressed by others, and what does not say is the
+   person's. The app's Lenses and Review panels declare their controls so; its hand-written list keeps what is made from what is shown
+   (a review's orders, steps and verdicts, rows, nodes, lines) and the panels themselves.
+8. **A panel's placement is remembered once,** in the desk's kept layout. **The script check asks through the door:** its stand-in for
+   the person answers by `GuideDisplay.choose` and presses by `press`, and reaches into no widget.
+
+**Changed on purpose.**
+- The two the owner decided (above).
+- "Standard layout" puts each panel back as its spec says it starts, so the Cypher viewer, the console, Lenses and Review float. Before,
+  it docked every panel, which no first start ever showed.
+- The side that grows for the Explorer at the first show is set by the rule, not as if by the person's hand.
+- An agent's published view does not open a viewer the person closed: nothing moves, and a line offers to allow it (D89, 3).
+
+**Not done, and why.**
+- **The other three operations do not run on the app's panels** (`keeps_a_way_back`, `gives_way`, `details_follow`). Run as they are,
+  every panel would shrink when the person clicks in the graph, and a closed panel would come back small. The room maker shares out the
+  room over the graph by its own plan (D43); joining the two is the room maker's cut.
+- **Four new operations wait for a word each:** *says what waits* (the Console and Chat buttons, the taskbar: a component must be able
+  to say that what arrives in it does not open it), *stays fresh* (the Preview: "says more about, while it shows"), *the person takes the
+  lead by working* and *acts only where it shows* (Delete: the graph set aside is not a level the desk knows).
+- **The graph view's trail still learns who made a step from a value the host sets round each call** (`Graphkit.driver`): a tool's
+  handler does not carry its caller. With the graph view's cut.
+- **A guide's press through the desk's door still counts as the person's** (D89's note for this brief), though the trail says "script".
+  By the agreed order it would be refused where the person set something; whether a walkthrough the person runs is to be refused there
+  is the owner's to say.
+- **The window still guards against the order it is built in** in two places (the centring timer in `resizeEvent`, the console's menu
+  action), and the engine is made after the layout is restored.
+- Sections are described to the engine and not moved by it. The desk's `by` and the engine's values are two records of who set what:
+  the host carries one to the other, and the desk is the stricter (it does not know "until the work moves on").
+
+**Checked.** By tests in the three repositories, and the sketch pad's own hidden start check (`drafts/sketch/check_begin.py`); not yet by
+eye in the running app. The guide's targets were compared before and after: the same 175 names, titles and "may press", in the same order.

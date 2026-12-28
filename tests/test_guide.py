@@ -1,5 +1,7 @@
 """Guided display, drawn: the pointer, the light, the callout, the marker, the person's clicks."""
 
+from contextlib import nullcontext
+
 import pytest
 from graphkit_core.guide import DRIVING, IDLE, PAUSED, STOPPED, GuideError
 from graphkit_core.model import Node
@@ -183,6 +185,26 @@ def test_picture_is_the_whole_window(window, display):
 def test_the_agent_ends_it(window, display):
     assert display.guide.finish()["state"] == IDLE
     assert not display.marker_bar.isVisible()
+
+
+def test_a_stand_in_answers_the_callout_through_the_displays_door(window, qtbot):
+    """What a script's test asks for the person (D90): no button of the callout is reached for."""
+    d = window.guide_display
+    d.guide.start("A test", "to see it work")
+    with pytest.raises(ValueError, match="does not offer 'Next' now .it offers: .*Start"):
+        d.choose("Next")
+    d.choose("Start")  # at once: it is no second half of a double click
+    assert d.guide.state == DRIVING
+    seen = []
+    later = d.guide.ask("Which one?", "show", choices=["This", "That"])
+    later.then(lambda result, _error: seen.append(result))
+    d.choose("That")
+    assert seen and "That" in seen[0].values()
+    by = []
+    d.pressing = lambda who: by.append(who) or nullcontext()
+    d.press("show", "script")  # and a press says who it is by, to the host
+    d.press("show")  # the person's hand, unless said
+    assert by == ["script", "hand"]
 
 
 def test_the_callout_is_as_tall_as_what_it_says(window, display, qtbot):

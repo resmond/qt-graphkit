@@ -1166,6 +1166,15 @@ class GuideDisplay(QtCore.QObject):
         if self.expects_words():
             self.callout_box.answer("reply", text)
 
+    def choose(self, choice: str) -> None:
+        """One of the choices the callout offers now, as the person's answer: what a stand-in for
+        the person asks (a script's test), in place of pressing the callout's own button."""
+        box = self.callout_box
+        if box.answer is None or choice not in box.buttons:
+            offered = ", ".join(box.buttons) or "none"
+            raise ValueError(f"the callout does not offer {choice!r} now (it offers: {offered})")
+        box.answer("choice", choice)
+
     def _offer_more(self) -> None:
         more = self.callout_box.offer_more(self.guide.talk.more_now())
         if self.callout_box.offer_aloud(self.answers.hint) or more:
