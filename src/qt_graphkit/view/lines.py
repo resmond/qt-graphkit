@@ -59,6 +59,7 @@ _PipeItem = NodeGraphQt.qgraphics.pipe.PipeItem
 _NodeViewer = NodeGraphQt.widgets.viewer.NodeViewer
 _HORIZONTAL = NodeGraphQt.constants.LayoutDirectionEnum.HORIZONTAL.value
 _UndoStack = getattr(QtGui, "QUndoStack", None) or QtWidgets.QUndoStack  # Qt 6, Qt 5
+ARROW_OFF = 8.0  # how far the middle of an arrow at a line's end is from what it points at
 PICK_WIDTH = 6.0  # how wide a line with a route is to the pointer
 
 
@@ -242,14 +243,17 @@ class GraphkitLine(_PipeItem):
         path = through([(p.x(), p.y()), *via, (q.x(), q.y())])
         self.setPath(path)
         self.on_route = True
-        # the arrow in the middle, as NodeGraphQt puts it: asked of Qt twice, where NodeGraphQt
-        # asks six times, which on long ways took as long as all the rest
         self._middle, arrow = path.pointAtPercent(0.5), self._dir_pointer
+        # the arrow at the end, on the line, clear of the port: in the middle it is often in a gap
+        # beside other lines' arrows
+        long, r = path.length(), b.boundingRect()
+        off = ARROW_OFF if getattr(end, "drawn_own", False) else r.width() / 2 + ARROW_OFF
+        at = path.percentAtLength(max(long - off, long / 2))
         arrow.setScale(1.0)
         arrow.setVisible(True)
         # this path runs the way the edge does; NodeGraphQt's run from the input back
-        arrow.setRotation(-path.angleAtPercent(0.5) + 90)
-        arrow.setPos(self._middle)
+        arrow.setRotation(-path.angleAtPercent(at) + 90)
+        arrow.setPos(path.pointAtPercent(at))
         return True
 
     def _leaves(self, port) -> QtCore.QPointF | None:

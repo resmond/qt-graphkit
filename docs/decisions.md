@@ -3040,6 +3040,10 @@ takes its places from graphkit-core's `flow(..., clear=True)` (D91) and draws ea
 - **A view setting for now,** off by default: `gk.tune("view.layout.clear_links", True)`, or the tick in the backstage window's settings.
   No switch on the app's View card yet. Off, places and paths are what they were.
 
+- **The arrow stands at the end of such a line,** just short of the port, not in the middle: there, in a busy graph, the arrows of all the
+  lines in a gap lay on each other. Said on seeing it in the app on a real graph. Lines drawn as before keep theirs in the middle.
+- **Half a second for a layout at 1,000 nodes is fine** for something one turns on.
+
 **How.**
 - `ViewSync` turns each course into a `Route`: the points, and the places of the two nodes that they hold for. A line follows its route
   only while both nodes stand there at that size, so moving one lets go of it, and putting it back takes it up again. While nodes
@@ -3054,9 +3058,9 @@ takes its places from graphkit-core's `flow(..., clear=True)` (D91) and draws ea
 - Arrangements, poses, nests, a host's own places and the authoring view are as before.
 - An edge that arrives between two nodes already shown brings no new layout (as before), so it is drawn as before until the next one.
 - Another node dragged onto a line's way does not move the line.
-- In a busy graph many lines share a gap and lie close together, and their arrows, in the middle of each line, with them.
+- In a busy graph many lines share a gap and lie close together and can be hard to tell apart.
 
 **Checked.** On the drawn path, corners included, no line runs behind a node: chains with skips, one that goes back and one to itself, a
 layer that wraps, and 25 random graphs. On the imports between this package's own 48 modules, 56 of 109 lines ran behind a node before
-and none do now (`docs/pictures/clear-links-*.png`). At 1,000 nodes and 2,000 links, offscreen, a layout takes 0.4 to 0.5 s with it, and
-under 0.02 s without when nothing moves; turning it on takes 0.5 to 0.8 s and off 0.15 to 0.4 s.
+and none do now (`docs/pictures/clear-links-*.png`). At 1,000 nodes and 2,000 links, offscreen, a layout takes 0.45 to 0.6 s with it, and
+under 0.02 s without when nothing moves; turning it on takes 0.6 to 0.9 s and off 0.15 to 0.4 s.

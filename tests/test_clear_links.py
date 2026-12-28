@@ -218,7 +218,6 @@ def test_hover_selection_label_and_picking_on_a_way(sync):
     assert not p.shape().contains(b.mapToScene(b.boundingRect().center()))
     p.set_label("x", True)
     assert (p.graphkit_label.pos() - middle).manhattanLength() < 1e-6
-    assert (p._dir_pointer.pos() - middle).manhattanLength() < 1e-6
     before = p.path()
     p.activate()
     p.reset()
@@ -236,8 +235,12 @@ def test_the_arrow_points_where_the_edge_leads(sync):
     today = turned(ahead)
     clear(sync)
     assert ahead.on_route and turned(ahead) == pytest.approx(today)
-    back = line(sync, "d", "a")  # its middle runs nearly level, the other way
-    assert abs((turned(back) - today) % 360 - 180) < 20
+    for link in SKIPS:  # each at the end of its line, on it, short of the port
+        p = line(sync, *link)
+        path, at = p.path(), p._dir_pointer.pos()
+        assert 8 <= (path.pointAtPercent(1) - at).manhattanLength() <= 40
+        assert p.shape().contains(at)
+        assert abs((turned(p) - today + 180) % 360 - 180) < 91  # into the left side
 
 
 def test_a_click_picks_the_line_and_not_what_it_goes_round(sync):
