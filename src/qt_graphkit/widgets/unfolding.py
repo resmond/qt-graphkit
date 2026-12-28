@@ -564,7 +564,23 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         name = Name(item.label.rstrip(":"), value.findChild(QtWidgets.QCheckBox))
         name.setToolTip(item.tip)
         name.setEnabled(self.applies(item))
+        action = self.mw.actions.get(f"{self.id}/{item.key}")
+        if toggle and action is not None:
+            self._greyed_with(name, item, action)
         return name
+
+    def _greyed_with(self, w: QtWidgets.QWidget, item: Item, action: QtGui.QAction) -> None:
+        """Grey ``w`` while the host's action is; its tip then is the action's, which can say
+        why."""
+
+        def follow() -> None:
+            on = action.isEnabled()
+            w.setEnabled(on and self.applies(item))
+            w.setToolTip(item.tip if on else action.toolTip() or item.tip)
+
+        action.changed.connect(follow)
+        w.destroyed.connect(lambda *_: _quietly(action.changed.disconnect, follow))
+        follow()
 
     def _fact(self, section: str) -> str:
         """What the host says about a section now ("4 nodes"), "" for nothing."""
@@ -661,6 +677,7 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         action = self.mw.actions.get(ref)
         if isinstance(ed, QtWidgets.QCheckBox) and action is not None:
             self._follow(ed, action)
+            self._greyed_with(ed, item, action)
         return box
 
     def _follow(self, box: QtWidgets.QCheckBox, action: QtGui.QAction) -> None:
@@ -669,7 +686,6 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         def follow() -> None:
             with QtCore.QSignalBlocker(box):
                 box.setChecked(action.isChecked())
-            box.setEnabled(action.isEnabled())
             card = self.mw.cards.get(self.id)
             if isinstance(card, SpecCard):
                 card._say()
@@ -678,7 +694,6 @@ class UnfoldingBody(OwnUnfolding, MWidgetCardBody):
         box.destroyed.connect(lambda *_: _quietly(action.changed.disconnect, follow))
         with QtCore.QSignalBlocker(box):
             box.setChecked(action.isChecked())
-        box.setEnabled(action.isEnabled() and box.isEnabled())
 
     def _named(self, item: Item, part: QtWidgets.QWidget) -> QtWidgets.QWidget:
         """The host's part, or a choice's buttons, with the item's label before it. The labels of

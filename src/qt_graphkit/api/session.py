@@ -265,6 +265,23 @@ class Graphkit:
             self._record("follow_changes", on=on)
         return sync.live.situation.follow
 
+    def clear_links(self, on: bool | None = None) -> bool:
+        """Whether lines run through the gaps between nodes, not behind them (D92; the view
+        setting ``view.layout.clear_links``); ``on`` sets it. Returns the setting. For a switch:
+        no step of the trail and no tuning, unlike ``tune``. It shows in the layered layout only
+        (``layered``)."""
+        sync = self.widget.sync
+        if on is not None and bool(on) != sync.clear_links:
+            sync.set_settings(replace(sync.settings, clear_links=bool(on)))
+            self._backstage_changed()
+        return sync.clear_links
+
+    @property
+    def layered(self) -> bool:
+        """Whether the layered layout places the nodes now, not a perspective or the host; the
+        widget's ``layered_changed`` tells when that turns."""
+        return self.widget.sync.layered
+
     def follow(self, cursor: str, *phantoms: str, rich: Iterable[str] = (), whole: bool = False):
         """Glide to what matters now around the cursor (D62's framing): the cursor, the nodes
         standing for its phantoms, the other rich cards; the frame chosen, or None."""
@@ -567,7 +584,8 @@ class Graphkit:
 
     def on_backstage(self, callback: Callable[[], None]) -> Callable[[], None]:
         """Call ``callback()`` when the backstage changes without a step of the trail: a walk's
-        results arrived, the schema loaded, another query replaced a walk."""
+        results arrived, the schema loaded, another query replaced a walk, clear links were
+        switched."""
         self._backstage_listeners.append(callback)
         return lambda: self._backstage_listeners.remove(callback)
 

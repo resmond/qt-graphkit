@@ -217,6 +217,25 @@ def test_a_hosts_toggle_and_part_work_in_an_unfolding_card(qtbot, tmp_path):
     assert "Show" in names  # on the left, without its colon; the part is its value
 
 
+def test_a_toggle_greyed_by_the_host_says_why(qtbot, tmp_path):
+    spec = Spec("view", "View", "card", items=(Item("inside", "Inside", "toggle", tip="What"),))
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    mw = MWidgets({"view": spec}, Store(tmp_path / "s.json"), Defaults(tmp_path / "rules.json"))
+    action = QtGui.QAction("Inside", window)
+    action.setCheckable(True)
+    mw.offer("view/inside", action)
+    mw.make_card("view", window, UnfoldingBody)
+    b = mw.bodies["view"]
+    row = [b.findChild(QtWidgets.QLabel, "name"), b.findChild(QtWidgets.QCheckBox)]
+    assert all(x.isEnabled() and x.toolTip() == "What" for x in row)
+    action.setToolTip("Not here")
+    action.setEnabled(False)
+    assert all(not x.isEnabled() and x.toolTip() == "Not here" for x in row)
+    action.setEnabled(True)
+    assert all(x.isEnabled() and x.toolTip() == "What" for x in row)
+
+
 def test_what_belongs_to_a_label_is_stepped_in_and_its_values_stand_in_one_column(qtbot, tmp_path):
     """The style guide's labels (D79): strong and soft, names left, values in one column."""
     graph = "Graph <1>"

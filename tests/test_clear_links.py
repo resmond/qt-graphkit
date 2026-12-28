@@ -16,8 +16,10 @@ from graphkit_core.model import (
 )
 from graphkit_core.model.layout import layered_layout
 from graphkit_core.perspective import ViewSettings
+from graphkit_core.sources import InMemorySource
 
 from qt_graphkit._qt import QtCore, QtWidgets
+from qt_graphkit.api import Graphkit
 from qt_graphkit.view import ViewSync
 from qt_graphkit.view.lines import GraphkitLine
 from qt_graphkit.view.shapes import through
@@ -302,3 +304,31 @@ def test_a_corner_never_cuts_into_what_a_level_piece_runs_beside():
             assert all(abs(p.y() - 50) < 1e-6 for p in dots if 100 <= p.x() <= 200)
             assert all(dots[i].x() <= dots[i + 1].x() + 1e-9 for i in range(2000))
             assert (dots[0].x(), dots[-1].x()) == (a, d)
+
+
+def test_the_switch_leaves_no_step_and_no_tuning(qapp):
+    gk = Graphkit(source=InMemorySource(graph(SKIPS)))
+    gk.widget.sync.animate_ms = 0
+    gk.show(*"abcd")
+    steps, told = len(gk.trail), []
+    gk.on_backstage(lambda: told.append(gk.backstage.settings.clear_links))
+    assert gk.clear_links() is False
+    assert gk.clear_links(True) is True and gk.clear_links(True) is True
+    assert told == [True]  # told once, and what the backstage shows is the new value
+    assert len(gk.trail) == steps and not gk.tunings
+    assert line(gk.widget.sync, "a", "d").on_route
+
+
+def test_it_is_told_when_the_layered_layout_places_the_nodes_no_more(qapp):
+    gk, told = Graphkit(source=InMemorySource(graph(SKIPS))), []
+    gk.widget.sync.animate_ms = 0
+    gk.show(*"abcd")
+    gk.widget.layered_changed.connect(told.append)
+    gk.use(
+        {"name": "p", "rules": [], "pose": {"focus": "b", "face": "top", "gap": 200}}, fetch=False
+    )
+    assert told == [False] and not gk.layered
+    gk.use(None)
+    gk.widget.place_centres({m: (i * 300.0, 0.0) for i, m in enumerate("abcd")})
+    gk.widget.place_centres(None)
+    assert told == [False, True, False, True] and gk.layered

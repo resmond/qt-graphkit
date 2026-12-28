@@ -106,6 +106,7 @@ class GraphWidget(QtWidgets.QWidget):
     properties_mode_changed = Signal(str)  # "docked" or "floating", after the person switches
     action_chosen = Signal(str, str)  # node id, action name: a button around a node (D30)
 
+    layered_changed = Signal(bool)  # the layered layout places the nodes from now on, or no more
     needed = Signal()  # something is about to be shown in the graph: it must be on stage (D47)
 
     def __init__(
@@ -140,6 +141,7 @@ class GraphWidget(QtWidgets.QWidget):
         self.choices = ButtonRow(view, host=self)
         # after each change the view moves to fit what is shown, clear of the button row
         self.sync.auto_fit = True
+        self.sync.layered_changed = self.layered_changed.emit
         self.sync.fit_bottom = self.choices.reserved
         self.sync.fit_sides = self.card_sides  # and clear of a tall panel over a side
         # actions around the selected node, from a host's provider (D30)

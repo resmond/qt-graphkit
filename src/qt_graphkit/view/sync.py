@@ -286,6 +286,8 @@ class ViewSync:
         self.clear_links = False  # links run between nodes, not behind them (D92)
         self._routes: dict[tuple[str, str], Route] = {}  # (from, to) -> its way, as last laid out
         self._routed = False  # whether lines have been given routes
+        self.layered_changed: Callable[[bool], None] | None = None  # told when ``layered`` turns
+        self._told_layered = True
         self._look: QtCore.QVariantAnimation | None = None  # look_at's move
         self.follow_ms = FOLLOW_MS  # follow's glide to the next frame (D62)
         # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
@@ -544,6 +546,7 @@ class ViewSync:
         types' styles alone with None. Returns what was drawn. (``fresh`` is no longer used:
         new nodes fade in once the others have moved.)"""
         self.perspective = perspective
+        self._tell_layered()
         self._rolled_out = False
         self._find_lenses()
         arranged = self._arranged
@@ -1518,6 +1521,7 @@ class ViewSync:
         NodeGraphQt's auto_layout_nodes is not used: it grows roughly quadratically and
         writes its undo stack."""
         glide = glide and self.animate_ms > 0
+        self._tell_layered()
         if self._arranged and self.camera is not None:
             if self._pivot is not None:
                 self._pivot.stop()
@@ -1597,6 +1601,17 @@ class ViewSync:
         """Nothing says how the nodes look but their types (no perspective, or one that only
         says which nodes are shown)."""
         return self.perspective is None or self.perspective.plain
+
+    @property
+    def layered(self) -> bool:
+        """Whether the layered layout places the nodes: not a perspective, nor the host."""
+        return not self._arranged and not (self.placer is not None and self.plain)
+
+    def _tell_layered(self) -> None:
+        if self.layered != self._told_layered:
+            self._told_layered = self.layered
+            if self.layered_changed is not None:
+                self.layered_changed(self._told_layered)
 
     def _layered(self) -> tuple[dict, dict, dict]:
         """(items, scene nodes, positions) of the layered layout, text viewers included, or

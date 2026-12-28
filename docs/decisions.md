@@ -3038,8 +3038,10 @@ takes its places from graphkit-core's `flow(..., clear=True)` (D91) and draws ea
 **Decided by the owner.**
 - **Straight pieces with slightly rounded corners,** not today's long curve, which would leave the gaps again.
 - **A view setting for now,** off by default: `gk.tune("view.layout.clear_links", True)`, or the tick in the backstage window's settings.
-  No switch on the app's View card yet. Off, places and paths are what they were.
-
+  Off, places and paths are what they were.
+- **Then a tick on the app's View card,** once seen in use: `gk.clear_links(on)`, which leaves no step in the trail and no tuning, so
+  that Step back does not stop at it. It is not remembered between starts. Where the layered layout does not place the nodes
+  (`gk.layered`) it is greyed, and its tip says why.
 - **The arrow stands at the end of such a line,** just short of the port, not in the middle: there, in a busy graph, the arrows of all the
   lines in a gap lay on each other. Said on seeing it in the app on a real graph. Lines drawn as before keep theirs in the middle.
 - **Half a second for a layout at 1,000 nodes is fine** for something one turns on.

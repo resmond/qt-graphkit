@@ -5,7 +5,7 @@ from graphkit_core.backstage import TuningStore
 from graphkit_core.model import Edge, Graph, Node
 from graphkit_core.sources import InMemorySource
 
-from qt_graphkit._qt import QtCore
+from qt_graphkit._qt import QtCore, QtWidgets
 from qt_graphkit.api import Graphkit
 from qt_graphkit.widgets import BackstageWindow
 from qt_graphkit.widgets.backstage import APPLY_AFTER_MS
@@ -198,3 +198,13 @@ def test_closing_stops_following(window, gk):
     window.close()
     gk.select("a")  # no error: the window no longer listens
     assert "why" not in window.view.graph
+
+
+def test_an_open_card_shows_clear_links_switched_elsewhere(gk, window):
+    gk.use(None)
+    ed = card(window, "stage:shape")
+    tick = ed.findChild(QtWidgets.QCheckBox)
+    assert tick is not None and not tick.isChecked()
+    gk.clear_links(True)
+    assert window.editor.findChild(QtWidgets.QCheckBox).isChecked()
+    assert gk.clear_links()
