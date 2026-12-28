@@ -2,7 +2,7 @@
 id: brief-2026-12-28-clear-links-in-the-graph-view
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - CLAUDE.md
   - docs/decisions.md
@@ -28,6 +28,10 @@ layers and links going back included. Nothing draws it yet.
 - **Clear links are on request.** Without it a graph looks as it does today.
 - **Links run through the gaps between nodes,** not through lanes kept free for them. Many links in one gap lie close together; that
   is known and accepted for now.
+
+## Settled by the owner, 2026-12-28 (the two questions below)
+- **Straight pieces with slightly rounded corners.**
+- **A view setting for now,** off by default. No switch on the app's View card yet.
 
 ## Settle with the owner before writing
 1. **How a link looks at the points it passes.** Straight pieces with the corners slightly rounded (suggested), or plain straight

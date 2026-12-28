@@ -6,11 +6,15 @@ drawn as that outline around its name, sized to the name. A line between two suc
 the side of one that faces the other and ends where it meets the other's outline: on the side
 facing it, or on the node's fixed ``entry`` side (a decision's top, as flowcharts draw it). A line
 that comes from behind a fixed side swings round the node to come in at it.
+
+A line with a course (D92) runs ``through`` its points instead, in straight pieces with slightly
+rounded corners.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 from qt_graphkit._qt import QtCore, QtGui
 
@@ -24,6 +28,7 @@ SIDE_GAP = 20.0  # nodes further apart than this across face each other sideways
 # a node's entry (the perspective channel) as the side it names here
 ENTRY_SIDE = {"top": "up", "bottom": "down", "left": "left", "right": "right"}
 LEAD = 36.0  # how far out from a fixed entry a line lines up before coming in
+CORNER = 10.0  # how much of a straight piece a rounded corner takes, at most
 CLEAR = 28.0  # how far beside the node a line passes when it swings round to its entry
 
 
@@ -112,6 +117,48 @@ def curve(p: QtCore.QPointF, out: str, q: QtCore.QPointF, into: str) -> QtGui.QP
         P(q.x() + v[0] * reach, q.y() + v[1] * reach),
         q,
     )
+    return path
+
+
+def through(points: Sequence[tuple[float, float]]) -> QtGui.QPainterPath:
+    """A path along ``points`` in straight pieces, its corners rounded.
+
+    The first piece leaves level and the last comes in level. A level piece between two points
+    runs beside nodes, and the room at its ends is free: it is drawn on a little past each end, so
+    that a corner lies wholly in the free room and never cuts into what the piece runs beside."""
+    last = len(points) - 1
+    level = [a[1] == b[1] for a, b in zip(points, points[1:], strict=False)]
+    way: list[tuple[float, float, float]] = []  # x, y, how much its corner may take
+    for i, (x, y) in enumerate(points):
+        before, after = i > 0 and level[i - 1], i < last and level[i]
+        if before and after:
+            continue  # no corner here
+        start, end = i == 0, i == last
+        if start or end:
+            way.append((x, y, 0.0))
+        lead = None  # the next point, when a level piece ends here
+        if (before or start) and not after and not end:
+            lead = points[i + 1]
+            ahead = 1.0 if start else math.copysign(1.0, x - points[i - 1][0])
+        elif (after or end) and not before and not start:
+            lead = points[i - 1]
+            ahead = -1.0 if end else math.copysign(1.0, x - points[i + 1][0])
+        if lead is not None:
+            on = max(0.0, min(CORNER, (lead[0] - x) * ahead / 3))
+            corner = (x + ahead * on, y, on)
+            way.insert(len(way) - 1, corner) if end else way.append(corner)
+        elif not (start or end):
+            way.append((x, y, CORNER))
+    path = QtGui.QPainterPath(P(way[0][0], way[0][1]))
+    for (ax, ay, _), (x, y, most), (bx, by, _) in zip(way, way[1:], way[2:], strict=False):
+        back, on = math.hypot(ax - x, ay - y), math.hypot(bx - x, by - y)
+        cut = min(most, back / 2, on / 2)
+        if cut <= 0:
+            path.lineTo(x, y)
+            continue
+        path.lineTo(x + (ax - x) * cut / back, y + (ay - y) * cut / back)
+        path.quadTo(x, y, x + (bx - x) * cut / on, y + (by - y) * cut / on)
+    path.lineTo(way[-1][0], way[-1][1])
     return path
 
 

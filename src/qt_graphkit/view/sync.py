@@ -33,8 +33,10 @@ its bare key (a codegraph ``uid``, where the id is ``<type>:<key>``).
 from __future__ import annotations
 
 import time
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
+from itertools import pairwise
 from typing import Any
 
 from graphkit_core.live import LiveChange, LiveGraph
@@ -66,6 +68,7 @@ from graphkit_core.perspective import (
     project,
     rolled_out,
 )
+from graphkit_core.segments import Shape, flow
 
 from qt_graphkit._qt import QtCore, QtGui, QtWidgets
 from qt_graphkit.view._engine import NodeGraphQt
@@ -73,7 +76,7 @@ from qt_graphkit.view.items import (
     PORT_SIDES,
     GraphkitNodeItem,
 )
-from qt_graphkit.view.lines import new_node_graph
+from qt_graphkit.view.lines import Route, new_node_graph
 from qt_graphkit.view.pan import DragPan
 from qt_graphkit.view.pick import EdgePick
 from qt_graphkit.view.text_viewer import VIEWER_TYPE, TextPanel, TextViewerNode, WheelScroll
@@ -101,6 +104,7 @@ PHASE_MS = (1000, 1000, 1000)  # out, move, in: each step's length (ViewSync.pha
 # each step starts this far (a fraction of the step before) before the one before it ends, so
 # the change flows on rather than pausing while the last of a fade or a glide plays out
 PHASE_OVERLAP = 0.35
+ASIDE = 5.0  # lines that share a course run at most this far beside it (D92)
 RANK_GAP, NODE_GAP = 170.0, 44.0  # the layered layout: between ranks, between nodes
 _DIRECTION = NodeGraphQt.constants.LayoutDirectionEnum
 
@@ -161,6 +165,45 @@ class NodeMenu(QtCore.QObject):
         menu.exec(event.globalPos())
         menu.deleteLater()
         return True
+
+
+def _text_key(owner: str) -> str:
+    """A text viewer's name in the layout: it is no node of the model."""
+    return f"\0text:{owner}"
+
+
+def _routes(
+    shape: Shape, node_gap: float, shared: Iterable[tuple[str, str]]
+) -> dict[tuple[str, str], Route]:
+    """Each link's way in ``shape`` (D92). ``shared``: the links that several lines draw. They may
+    run ``aside`` to either side of it: less than half way to the next link in the same gap, or to
+    a node beside it (never nearer than the next link would be)."""
+    out = {
+        (c.source, c.target): Route(c.via, shape.items[c.source], shape.items[c.target])
+        for c in shape.courses
+    }
+    shared = [link for link in shared if link in out]
+    if not shared:
+        return out
+
+    def levels(points):
+        """(a column's left, the height it is passed at) for each level piece."""
+        return [(min(x, x2), y) for (x, y), (x2, y2) in pairwise(points) if y == y2]
+
+    heights: dict[float, list[float]] = {}
+    for route in out.values():
+        for x, y in levels(route.points):
+            heights.setdefault(x, []).append(y)
+    for ys in heights.values():
+        ys.sort()
+    for link in shared:
+        room = [2.5 * ASIDE, node_gap / 2]
+        for x, y in levels(out[link].points):
+            ys = heights[x]
+            i, j = bisect_left(ys, y), bisect_right(ys, y)
+            room += [y - o for o in ys[max(i - 1, 0) : i]] + [o - y for o in ys[j : j + 1]]
+        out[link] = out[link]._replace(aside=0.4 * min(room))
+    return out
 
 
 class ViewSync:
@@ -240,6 +283,9 @@ class ViewSync:
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
         self.rank_gap, self.node_gap = RANK_GAP, NODE_GAP
+        self.clear_links = False  # links run between nodes, not behind them (D92)
+        self._routes: dict[tuple[str, str], Route] = {}  # (from, to) -> its way, as last laid out
+        self._routed = False  # whether lines have been given routes
         self._look: QtCore.QVariantAnimation | None = None  # look_at's move
         self.follow_ms = FOLLOW_MS  # follow's glide to the next frame (D62)
         # a node narrower than this on screen (px) drops its text (NodeGraphQt's proxy mode)
@@ -581,10 +627,11 @@ class ViewSync:
                 else:
                     viewer.view.setPos(x, y)
 
-    def _slide_to(self, moves: list[tuple], ms: int, view=None) -> None:
+    def _slide_to(self, moves: list[tuple], ms: int, view=None, routes=None) -> None:
         """Glide nodes from where they are to new places, then write the places; ``view``
         (t -> scale, centre) moves the view with them. It starts when the nodes leaving have
-        faded out, and the new nodes fade in as it ends (the steps overlap: PHASE_OVERLAP)."""
+        faded out, and the new nodes fade in as it ends (the steps overlap: PHASE_OVERLAP).
+        ``routes``: the ways the lines take once the nodes are there (D92)."""
         for old in (self._slide, self._slide_wait, self._reveal_wait):
             if old is not None:
                 old.stop()
@@ -602,14 +649,19 @@ class ViewSync:
                     if self._slide is not None:
                         self._slide.stop()
                     return
-            if view is not None:
+            if view is not None or routes:
                 try:
-                    self._view_at(*view(t))
+                    if t >= 1.0 and routes:
+                        self._run_lines(routes)
+                    if view is not None:
+                        self._view_at(*view(t))
                 except RuntimeError:  # the view is gone
                     if self._slide is not None:
                         self._slide.stop()
 
         if ms <= 0 and not moves:
+            if routes:
+                self._run_lines(routes)
             if view is not None:
                 self._view_at(*view(1.0))
             self._after_out(self._reveal)
@@ -729,7 +781,8 @@ class ViewSync:
     @property
     def settings(self) -> ViewSettings:
         """The view's own settings (D31, D32): change steps, layered gaps, roll-out policy."""
-        return ViewSettings(self.phase_ms, self.rank_gap, self.node_gap, self.detail or Detail())
+        detail = self.detail or Detail()
+        return ViewSettings(self.phase_ms, self.rank_gap, self.node_gap, detail, self.clear_links)
 
     def set_settings(self, settings: ViewSettings) -> None:
         """Use ``settings`` from now on; the layout and the roll-out follow at once."""
@@ -737,6 +790,7 @@ class ViewSync:
             return
         self.phase_ms = tuple(settings.phase_ms)
         self.rank_gap, self.node_gap = settings.rank_gap, settings.node_gap
+        self.clear_links = settings.clear_links
         if self.detail is not None:
             self.detail = settings.detail
         self._all_news = True
@@ -1469,6 +1523,8 @@ class ViewSync:
                 self._pivot.stop()
             if self._sized:
                 self._looks = None  # placed from the sizes drawn now
+            self._routes = {}
+            self._run_lines({})
             self._project(self.camera, commit=True, glide_ms=self.phase_ms[1] if glide else 0)
             if not glide and self.follows:
                 self._fit_now()
@@ -1499,9 +1555,42 @@ class ViewSync:
         self._draw_boxes(self._placed_boxes, lambda x, y: (x, y))
         rects += [item.path().boundingRect() for item, _ in self._boxes]
         if glide:
-            self._slide_to(moves, self.phase_ms[1], self._fit_glide(rects))
-        elif self.follows:
+            self._run_lines({})  # as ever on the way; their own way once the nodes are there
+            self._slide_to(moves, self.phase_ms[1], self._fit_glide(rects), self._routes)
+            return
+        self._run_lines(self._routes)
+        if self.follows:
             self._fit_now()
+
+    def _run_lines(self, routes: Mapping[tuple[str, str], Route]) -> None:
+        """Every line along its route (D92), those without one as ever. Lines between the same
+        two nodes (from other ports) share a course: they run a little apart."""
+        if not routes and not self._routed:
+            return
+        self._routed = bool(routes)
+        lines = {(p.output_port, p.input_port): p for p in self.node_graph.viewer().all_pipes()}
+        beside: dict[tuple[str, str], list] = {}
+        for (out_port, in_port), ids in self._pair_edges.items():
+            line = lines.pop((out_port.view, in_port.view), None)
+            edge = self.graph.edges.get(ids[0]) if ids else None
+            if line is not None and edge is not None:
+                beside.setdefault((edge.source, edge.target), []).append(line)
+            elif line is not None:
+                line.take_route(None)
+        for owner, (out_port, in_port) in self._viewer_pipe.items():
+            line = lines.pop((out_port.view, in_port.view), None)
+            if line is not None:
+                beside[owner, _text_key(owner)] = [line]
+        for line in lines.values():  # fading out with the nodes that leave
+            line.take_route(None)
+        for link, group in beside.items():
+            route = routes.get(link)
+            for k, line in enumerate(group):
+                if route is None:
+                    line.take_route(None)
+                    continue
+                aside = route.aside * (2 * k / (len(group) - 1) - 1) if len(group) > 1 else 0.0
+                line.take_route(route._replace(aside=aside))
 
     @property
     def plain(self) -> bool:
@@ -1515,13 +1604,14 @@ class ViewSync:
         items = {mid: scene.view for mid, scene in self._scene.items()}
         nodes = {mid: scene for mid, scene in self._scene.items()}
         self._placed_boxes: tuple = ()
+        self._routes = {}
         if self.placer is not None and self.plain:
             positions, boxes = self.placer(lambda mid: (items[mid].width, items[mid].height))
             positions = {m: xy for m, xy in positions.items() if m in items}
             for m in items.keys() - positions.keys():  # the placer did not know it
                 positions[m] = (0.0, max((y for _, y in positions.values()), default=0.0))
             for owner, viewer in self._viewers.items():  # a viewer to the right of its owner
-                key = f"\0text:{owner}"
+                key = _text_key(owner)
                 items[key], nodes[key] = viewer.view, viewer
                 x, y = positions.get(owner, (0.0, 0.0))
                 positions[key] = (x + items[owner].width + self.node_gap, y)
@@ -1529,17 +1619,41 @@ class ViewSync:
             return items, nodes, positions
         edges = [(e.source, e.target) for e in self.graph.edges.values()]
         for owner, viewer in self._viewers.items():  # a viewer sits in the rank after its owner
-            key = f"\0text:{owner}"
+            key = _text_key(owner)
             items[key], nodes[key] = viewer.view, viewer
             edges.append((owner, key))
         room_w, room_h = self._room()
+        aspect = room_w / room_h if self.node_graph.viewer().isVisible() else None
+
+        def size(mid: str) -> tuple[float, float]:
+            return items[mid].width, items[mid].height
+
+        if self.clear_links:
+            links = [(a, b) for a, b in edges if a in items and b in items]
+            shape = flow(
+                items,
+                links,
+                size,
+                clear=True,
+                layer_gap=self.rank_gap,
+                item_gap=self.node_gap,
+                aspect=aspect,
+            )
+            ends = Counter(
+                (e.source, e.target)
+                for ids in self._pair_edges.values()
+                if ids and (e := self.graph.edges.get(ids[0])) is not None
+            )  # the lines between two nodes: one for each pair of ports
+            shared = [link for link, lines in ends.items() if lines > 1]
+            self._routes = _routes(shape, self.node_gap, shared)
+            return items, nodes, {mid: (r.x, r.y) for mid, r in shape.items.items()}
         positions = layered_layout(
             items,
             edges,
-            size=lambda mid: (items[mid].width, items[mid].height),
+            size=size,
             rank_gap=self.rank_gap,
             node_gap=self.node_gap,
-            aspect=room_w / room_h if self.node_graph.viewer().isVisible() else None,
+            aspect=aspect,
         )
         return items, nodes, positions
 
