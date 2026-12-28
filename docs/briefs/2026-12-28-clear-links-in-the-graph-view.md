@@ -2,7 +2,8 @@
 id: brief-2026-12-28-clear-links-in-the-graph-view
 kind: brief
 track: T2
-status: in-progress
+status: done
+closed_by: qt-graphkit@250053d
 read_first:
   - CLAUDE.md
   - docs/decisions.md
@@ -83,3 +84,12 @@ layers and links going back included. Nothing draws it yet.
 - Links in arrangements, poses, nests and the authoring view.
 - A setting for the look of corners, and stepped links with right angles.
 - Routing a link anew while a person drags a node.
+
+## Closing note, 2026-12-28
+Done: graphkit-core 7c3fbc0 (the setting), qt-graphkit 848f383 and 250053d. Decision D92. Pictures: `docs/pictures/clear-links-*.png`.
+- **Seen by the owner** in the app on the imports between this package's modules, on and off. Asked for: the arrow at the end of the line.
+- **Speed.** A layout at 1,000 nodes and 2,000 links takes 0.45 to 0.6 s with it on. A person can notice that; the owner accepts it.
+- **Lines that share a course** run up to 5 to either side of it, less where the gap is full.
+- **Other than asked:** a node put back exactly where it was takes its lines' ways up again at once, without a new layout.
+- **Still weak:** in a busy graph many lines fill one gap and are hard to tell apart.
+- **A switch on the View card** is worth a small brief if clear links are turned on and off often; the owner has not said yet.
