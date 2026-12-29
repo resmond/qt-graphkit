@@ -16,12 +16,11 @@ from __future__ import annotations
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 
-from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.look import follow, scheme_at
 from qt_graphkit.widgets.sequence import SequenceStrip, blend, ink_on
 
 MOVES = 1.4  # the moves, against the text of the path
-LOOK = "middle"
 HEAD = 1.5  # all of the title bar, the time included
 
 
@@ -55,7 +54,7 @@ class Title(QtWidgets.QLabel):
 class ScriptpathControl(QtWidgets.QFrame):
     """``look``: how much colour it has, by its name in ``design.PATH_LOOKS``."""
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None, look: str = LOOK) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None, look: str = D.PATH_LOOK) -> None:
         super().__init__(parent)
         self.look = look
         self.setObjectName("scriptpath-control")
@@ -171,4 +170,37 @@ class ScriptpathControl(QtWidgets.QFrame):
         return f"QPushButton:enabled {{ background: {fill.name()}; color: {ink_on(fill)}; }}"
 
 
-__all__ = ["ScriptpathControl"]
+class LookChoice(QtWidgets.QWidget):
+    """How much colour the card has, one of ``design.PATH_CHOICES``. ``chosen``: by the person."""
+
+    chosen = Signal(str)
+
+    def __init__(self, path: ScriptpathControl) -> None:
+        super().__init__()
+        self.path = path
+        self.buttons: dict[str, QtWidgets.QRadioButton] = {}
+        row = QtWidgets.QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(D.SPACE[2])
+        row.addStretch(1)
+        row.addWidget(QtWidgets.QLabel("Colours of the card:"))
+        for name, says in D.PATH_CHOICES:
+            b = self.buttons[name] = QtWidgets.QRadioButton(says)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click leaves the space bar as it was
+            b.clicked.connect(lambda _on, name=name: self._pick(name))
+            row.addWidget(b)
+        self.show_look(path.look)
+
+    def show_look(self, name: str) -> None:
+        """This one now, if there is one of that name; the host has it from last time."""
+        name = D.path_look(name)
+        self.buttons[name].setChecked(True)
+        if name != self.path.look:
+            self.path.set_look(name)
+
+    def _pick(self, name: str) -> None:
+        self.show_look(name)
+        self.chosen.emit(name)
+
+
+__all__ = ["LookChoice", "ScriptpathControl"]

@@ -3210,7 +3210,8 @@ liked, and for more than one colour: the window looked "overly antiseptic".
 **Decided by the owner.**
 - **Up to four words stand out, and this window glides with the voice:** the next word rises, the heard one is full, the last two sink.
 - **The two lanes are back** (this takes back the "one path" of D97): the voice under its own name, and "You".
-- **More colour,** with amber still only for where to look. Three versions are drawn; which one stays is open.
+- **More colour,** with amber still only for where to look. There are three versions, and the person chooses with radio buttons under the
+  card. They are likely to become a setting later.
 
 **How.**
 1. **graphkit-core says how strongly each word stands out** (`talk.emphasis`; `Speaker.lit` and `Aloud.lit` take the place of `heard` and
@@ -3220,5 +3221,6 @@ liked, and for more than one colour: the window looked "overly antiseptic".
 3. **Thickness and colour go together** by that number. The line still does not move (D98).
 4. **The versions** are rows of one table (`mwidget.design.PATH_LOOKS`): `restrained` colours edges and names, `middle` also tints the steps
    and the title bar, `rich` fills the steps, the lanes and the Next button. Teal is the voice, violet the person, green what is done, blue
-   the present step. `ScriptpathControl.set_look` changes it.
+   the present step. `ScriptpathControl.set_look` changes it, `LookChoice` is the radio buttons, and the host keeps the
+   choice. A click on one leaves the space bar with the window.
 5. **A step tells its lane by its place too,** and a done one by its tick, never by colour alone.

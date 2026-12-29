@@ -49,7 +49,7 @@ from graphkit_core.talk.controls import SAYING, SILENT
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
-from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground
+from qt_graphkit.widgets.scriptpath import LookChoice, ScriptpathControl, ground
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import SpokenWords
 
@@ -156,6 +156,7 @@ class PresenterWindow(QtWidgets.QWidget):
 
         self.path = ScriptpathControl()
         self.strip, self.menu = self.path.strip, self.path.menu
+        self.looks = LookChoice(self.path)  # until the settings have it (D99)
         self.title, self.time, self.again = self.path.title, self.path.time, self.path.again
         self.step = QtWidgets.QLabel()
         self.step.setTextFormat(Qt.TextFormat.PlainText)
@@ -213,6 +214,7 @@ class PresenterWindow(QtWidgets.QWidget):
         layout.setContentsMargins(22, 14, 22, 12)
         layout.setSpacing(14)
         layout.addWidget(self.path)
+        layout.addWidget(self.looks)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.pressed)
 
