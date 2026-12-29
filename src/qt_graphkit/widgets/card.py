@@ -180,6 +180,7 @@ class MWidgetCard(QtCore.QObject):
     def sit(self) -> None:
         """Its label is an item of a bar from now on: the bar places it, it looks like a button."""
         self.seated = True
+        self._give_back_room()
         name = self.chip.objectName()
         alone = bool(self.sign)
         self._seat = follow(
@@ -493,6 +494,14 @@ class MWidgetCard(QtCore.QObject):
         need = max(self._bar_floor, self.chip.height() + 4 + sides.top() + sides.bottom())
         self._bar_given = need if need > bar.minimumSizeHint().height() else 0
         bar.setMinimumHeight(self._bar_given)
+
+    def _give_back_room(self) -> None:
+        """The least height given for a label over the status bar goes: as an item of a bar the
+        label counts in the bar's own size, which an explicit minimum would overrule."""
+        bar = status_bar_of(self.window)
+        if bar is not None and self._bar_given and bar.minimumHeight() == self._bar_given:
+            bar.setMinimumHeight(self._bar_floor)
+        self._bar_given = 0
 
     def _label_stays(self) -> bool:
         """Whether the label is there beside the open body, for the click that rests it."""

@@ -134,3 +134,24 @@ def test_the_bars_buttons_take_the_hosts_font_also_when_made_again(host, tmp_pat
         host.statusBar().setStyleSheet("")
         settle()
         assert row.shown["c"].font() == own
+
+
+def test_a_label_that_moves_into_the_bar_gives_back_the_room_it_took_over_it(host):
+    """Else the bar stays as low as the label alone needed, whatever is put in it later."""
+    bar, card = host.statusBar(), host.display.receding
+    host.strut.set_height(0)
+    settle()
+    assert bar.minimumHeight() > 0  # taken while the label stood over the empty bar
+    card.sit()
+    assert bar.minimumHeight() == 0
+    host.strut.set_height(TALL)
+    settle()
+    assert bar.height() >= TALL
+
+
+def test_a_label_that_moves_into_the_bar_keeps_the_hosts_minimum(host):
+    bar = host.statusBar()
+    bar.setMinimumHeight(TALL)
+    settle()
+    host.display.receding.sit()
+    assert bar.minimumHeight() == TALL
