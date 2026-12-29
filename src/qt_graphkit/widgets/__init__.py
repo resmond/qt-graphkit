@@ -37,6 +37,7 @@ from qt_graphkit.widgets.hinted_list import HintedList
 from qt_graphkit.widgets.look_inside import LookInside
 from qt_graphkit.widgets.mpanels import MPanels, TextControls, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
+from qt_graphkit.widgets.path_panel import PathPanel
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
 from qt_graphkit.widgets.quicknote import Bubbles, NoteCard, OfferToast
@@ -68,6 +69,7 @@ __all__ = [
     "FocusSteps",
     "Overview",
     "GraphWidget",
+    "PathPanel",
     "PresenterWindow",
     "PropertyPanel",
     "RevelationView",

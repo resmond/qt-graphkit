@@ -16,7 +16,7 @@ from __future__ import annotations
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 
-from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import follow, scheme_at
 from qt_graphkit.widgets.sequence import SequenceStrip, blend, ink_on
 
@@ -56,7 +56,7 @@ class ScriptpathControl(QtWidgets.QFrame):
 
     def __init__(self, parent: QtWidgets.QWidget | None = None, look: str = D.PATH_LOOK) -> None:
         super().__init__(parent)
-        self.look, self.strip_look = look, D.STRIP_LOOK
+        self.look = look
         self.setObjectName("scriptpath-control")
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum
@@ -91,7 +91,7 @@ class ScriptpathControl(QtWidgets.QFrame):
         head.addWidget(self.time)
         self.strip = SequenceStrip(in_card=True)
         layout = QtWidgets.QVBoxLayout(self)
-        edge = D.BORDER["thin"]  # the rules reach the border and do not cross it
+        edge = D.BORDER["thick"]  # the rules reach the border and do not cross it
         layout.setContentsMargins(edge, edge, edge, edge)
         layout.setSpacing(0)
         layout.addWidget(self.bar)
@@ -126,10 +126,10 @@ class ScriptpathControl(QtWidgets.QFrame):
         self.look = look
         self._draw(scheme_at())
 
-    def set_strip_look(self, name: str) -> None:
-        """The control strip and what it lies on, by its name in ``design.STRIP_LOOKS``."""
-        self.strip_look = name
-        self._draw(scheme_at())
+    def compact(self) -> None:
+        """Only the title, the path and its moves: no menu and no time (D105)."""
+        for part in (self.menu_button, self.again, self.time):
+            part.hide()
 
     def _draw(self, scheme: str) -> None:
         look = self.strip.line.look = D.PATH_LOOKS[self.look]
@@ -137,7 +137,8 @@ class ScriptpathControl(QtWidgets.QFrame):
         own = QtGui.QPalette()  # what is drawn by hand inside blends with the card's shade
         own.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(shade(scheme)))
         self.setPalette(own)
-        line = f"border: {D.BORDER['thin']}px solid {D.colour(scheme, 'border-strong')}"
+        blue = D.swatch_colour(D.STRIP.swatch, scheme)  # around all of it, as of its strip (D105)
+        line = f"border: {D.BORDER['thick']}px solid {blue}"
         self.setStyleSheet(
             f"#scriptpath-control {{ background: {shade(scheme)}; {line}; "
             f"border-radius: {D.RADII['xlarge']}px; }}"
@@ -159,7 +160,7 @@ class ScriptpathControl(QtWidgets.QFrame):
         if not look.bar:
             return ""
         tint = blend(QtGui.QColor(shade(scheme)), QtGui.QColor(D.family("talk")), look.bar).name()
-        round_ = D.RADII["xlarge"] - D.BORDER["thin"]
+        round_ = D.RADII["xlarge"] - D.BORDER["thick"]
         return (
             f"#scriptpath-bar {{ background: {tint}; border-top-left-radius: {round_}px; "
             f"border-top-right-radius: {round_}px; }}"
@@ -167,25 +168,21 @@ class ScriptpathControl(QtWidgets.QFrame):
 
     def _strip_sheet(self, scheme: str) -> str:
         """The band at the card's foot, the strip on it, and the strip's buttons."""
-        s = D.STRIP_LOOKS[self.strip_look]
-        own = QtGui.QColor(D.swatch_colour(s.swatch, scheme) if s.swatch else shade(scheme))
+        s = D.STRIP
+        own = QtGui.QColor(D.swatch_colour(s.swatch, scheme))
         card, under = QtGui.QColor(shade(scheme)), QtGui.QColor(ground(scheme))
         band = blend(card, own, s.band)
-        box = band if s.flat else blend(under, own, s.box)
+        box = blend(under, own, s.box)
         edge = blend(QtGui.QColor(D.colour(scheme, "border-strong")), own, s.line)
-        thin, foot = D.BORDER["thin"], D.RADII["xlarge"] - D.BORDER["thin"]
-        sheet = (
+        thin, foot = D.BORDER["thin"], D.RADII["xlarge"] - D.BORDER["thick"]
+        face = blend(under, own, s.button)
+        off = blend(box, QtGui.QColor(ink_on(box)), 0.4)
+        return (
             f"#sequence-band {{ background: {band.name()}; border-bottom-left-radius: {foot}px; "
             f"border-bottom-right-radius: {foot}px; }}"
             f"#sequence-moves {{ background: {box.name()}; border: {thin}px solid {edge.name()}; "
             f"border-radius: {D.RADII['large']}px; }}"
             f"#sequence-moves QLabel {{ color: {ink_on(box)}; background: transparent; }}"
-        )
-        if not s.swatch:
-            return sheet
-        face = box if s.flat else blend(under, own, s.button)
-        off = blend(box, QtGui.QColor(ink_on(box)), 0.4)
-        return sheet + (
             f"#sequence-moves QPushButton {{ background: {face.name()}; color: {ink_on(face)}; "
             f"border: {thin}px solid {edge.name()}; border-radius: {D.RADII['small']}px; }}"
             f"#sequence-moves QPushButton:hover {{ background: {blend(face, own, 0.4).name()}; }}"
@@ -193,49 +190,12 @@ class ScriptpathControl(QtWidgets.QFrame):
         )
 
     def _next_sheet(self, scheme: str, look: D.PathLook) -> str:
-        """The move that goes on, in blue."""
+        """The move that goes on, in the strip's own colour at full strength."""
         if not look.moves:
             return ""
-        accent = QtGui.QColor(D.colour(scheme, "accent"))
-        strip = D.STRIP_LOOKS[self.strip_look]
-        if strip.swatch:  # the strip's own colour at full strength: the strongest thing in it
-            accent = QtGui.QColor(D.swatch_colour(strip.swatch, scheme))
-        fill = blend(QtGui.QColor(shade(scheme)), accent, look.moves)
+        own = QtGui.QColor(D.swatch_colour(D.STRIP.swatch, scheme))
+        fill = blend(QtGui.QColor(shade(scheme)), own, look.moves)
         return f"QPushButton:enabled {{ background: {fill.name()}; color: {ink_on(fill)}; }}"
 
 
-class LookChoice(QtWidgets.QWidget):
-    """The colours of the control strip and what it lies on: one of ``design.STRIP_CHOICES`` (D104).
-    ``chosen``: by the person."""
-
-    chosen = Signal(str)
-
-    def __init__(self, path: ScriptpathControl) -> None:
-        super().__init__()
-        self.path = path
-        self.buttons: dict[str, QtWidgets.QRadioButton] = {}
-        row = QtWidgets.QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(D.SPACE[2])
-        row.addStretch(1)
-        row.addWidget(QtWidgets.QLabel("Strip:"))
-        for name, says in D.STRIP_CHOICES:
-            b = self.buttons[name] = QtWidgets.QRadioButton(says)
-            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click leaves the space bar as it was
-            b.clicked.connect(lambda _on, name=name: self._pick(name))
-            row.addWidget(b)
-        self.show_look(path.strip_look)
-
-    def show_look(self, name: str) -> None:
-        """This one now, if there is one of that name; the host has it from last time."""
-        name = D.strip_look(name)
-        self.buttons[name].setChecked(True)
-        if name != self.path.strip_look:
-            self.path.set_strip_look(name)
-
-    def _pick(self, name: str) -> None:
-        self.show_look(name)
-        self.chosen.emit(name)
-
-
-__all__ = ["LookChoice", "ScriptpathControl"]
+__all__ = ["ScriptpathControl"]

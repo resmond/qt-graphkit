@@ -13,6 +13,7 @@ import math
 from typing import TYPE_CHECKING
 
 from graphkit_core import avatar as rules
+from graphkit_core import moving
 from graphkit_core import screen_map as M
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
@@ -28,9 +29,10 @@ if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
 
 PANELS = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
-LEISURE = 3.2  # times the pointer's glide; slow for now, so that one sees how it moves
+LEISURE = 3.2  # times the pointer's glide: what the paces are measured against (``moving``)
 JUMPS = 24  # px: a correction this small is not worth a glide
 MOST_NODES = 1500  # looked at: of more, each is too small to matter
+RUNS = QtCore.QAbstractAnimation.State.Running
 LOOKS_MS = 1000  # between two looks at the window while the zones are shown
 
 
@@ -45,13 +47,21 @@ class Avatar(QtCore.QObject):
         self._from = self._to = QtCore.QPointF()
         self.travels = False
         self._mends = QtCore.QVariantAnimation(self)  # to a better place while a step is on
-        self._mends.setEasingCurve(QtCore.QEasingCurve.Type.InOutCubic)
+        self.before: Rect | None = None  # where it stood at the last step
+        self._left = False  # it was put away, and goes on from there to what comes next
+        self._way = moving.GLIDE  # how it goes now
+        self._leg = 0  # of what ``show_me`` shows
+        self._tour = QtCore.QVariantAnimation(self)
+        self._tour.setStartValue(0.0)
+        self._tour.setEndValue(1.0)
+        self._tour.valueChanged.connect(self.moved)
+        self._tour.finished.connect(self._next_leg)
         self._mends.valueChanged.connect(self.moved)
         self._mends.finished.connect(self._mended)
         self._looks = QtCore.QTimer(self)
         self._looks.setInterval(LOOKS_MS)
         self._looks.timeout.connect(self._look_again)
-        self.referred = Referred(self)  # the labels, and the veil over the rest (D104)
+        self.referred = Referred(self)  # the labels, the veil over the rest, the options (D104)
         self.set_look(D.PATH_LOOK)
 
     def leads(self, name: str | None) -> bool:
@@ -68,7 +78,13 @@ class Avatar(QtCore.QObject):
 
     @property
     def moving(self) -> bool:
-        return self.travels or self._mends.state() == QtCore.QAbstractAnimation.State.Running
+        return self.travels or self._leg > 0 or self._mends.state() == RUNS
+
+    def _chosen(self, spread: moving.Spread) -> str:
+        """What the person picked, where the host lets them pick."""
+        choices = self.display.options
+        known = choices is not None and spread.name in choices.spreads
+        return choices.now(spread.name) if known else spread.first
 
     # ---- the map of the window -----------------------------------------------------------------
     def panels(self) -> list[QtWidgets.QWidget]:
@@ -88,7 +104,7 @@ class Avatar(QtCore.QObject):
         add(M.PANEL, [*cards, d._talk_rect()])
         entries = [e for e in d._entries.values() if e.kind == "button"]
         add(M.BUTTON, [r for e in entries if (r := d._rect(e.name)) is not None])
-        in_use = [r for where in d.in_use if (r := where()) is not None]
+        in_use = [r for where in (*d.in_use, *d.keep_off) if (r := where()) is not None]
         if d.marker_bar.isVisible():
             in_use.append(d.marker_bar.geometry())
         add(M.IN_USE, in_use)
@@ -102,7 +118,9 @@ class Avatar(QtCore.QObject):
         margin = D.SPACE[1]
         room = room_above(window).adjusted(margin, margin, -margin, -margin)
         inch = M.inch_of(window.screen().physicalDotsPerInch())
-        return M.picture(plain(room), parts, focus, scope, inch)
+        equal = [a.target for a in self.referred.around.also if a.kind == rules.INSTEAD]
+        toward = M.around_all([plain(r) for r in map(d._rect, equal) if r is not None])
+        return M.picture(plain(room), parts, focus, scope, inch, toward)
 
     def _nodes(self) -> list[QtCore.QRect]:
         graph = self.display._graph
@@ -121,13 +139,23 @@ class Avatar(QtCore.QObject):
         return out
 
     # ---- from step to step ---------------------------------------------------------------------
+    def leaves(self) -> None:
+        """What it spoke of is done, or the person moved the script: the box goes on from here."""
+        self._stop()
+        self._left = self.box.isVisible()
+        self.tether.hide()
+        self.referred.done()
+
     def set_out(self, name: str) -> int:
         """To ``name``, with what it holds there; or small, if it only goes to press something.
         The time that takes, in ms."""
         d, box = self.display, self.box
-        self._mends.stop()
-        self.travels = True
+        self._stop()
+        self.travels, self._way = True, self._chosen(moving.WAY)
         self.tether.hide()
+        seen, self._left = box.isVisible() or self._left, False
+        was, corner = plain(box.geometry()), self.start
+        self.before = was if seen else None
         coming, self.next = self.next, None
         if coming is not None:
             text, choices, question, d._keep, around = coming
@@ -140,8 +168,13 @@ class Avatar(QtCore.QObject):
             self.referred.refer(rules.ALONE)
             box.travel(True)
         self.referred.follow()
-        seen = box.isVisible()
-        self._decide(name, reads=False)
+        self._decide(name, reads=False, last=was if seen else None)
+        if self._way == moving.SMALL and coming is not None and seen:
+            box.travel(True)  # it opens where it arrives, from the corner that its line has
+            size = box.width(), box.height()
+            here, there = rules.kept_at(was, size, corner), rules.kept_at(self.at, size, self.start)
+            box.move(here.x, here.y)
+            self._to = QtCore.QPointF(there.x, there.y)
         self._from = QtCore.QPointF(box.pos()) if seen else self._to
         box.show()
         box.raise_()
@@ -151,13 +184,16 @@ class Avatar(QtCore.QObject):
     def _time(self) -> int:
         d, way = self.display, self._to - self._from
         across = math.hypot(d.window.width(), d.window.height())
-        short = LEISURE * d.glide_ms / 1000
-        return round(1000 * rules.glide_seconds(math.hypot(way.x(), way.y()), across, short))
+        short, pace = LEISURE * d.glide_ms / 1000, moving.PACES[self._chosen(moving.PACE)]
+        inch = M.inch_of(d.window.screen().physicalDotsPerInch())
+        far = math.hypot(way.x(), way.y())
+        if not far:  # it is there: only its words change
+            return round(300 * short)
+        return round(1000 * moving.seconds(far, across, short, inch, pace, self._way))
 
-    def _decide(self, name: str | None, reads: bool) -> bool:
+    def _decide(self, name: str | None, reads: bool, last: Rect | None) -> bool:
         """Where it goes now; whether that is where it is."""
         size = self.box.width(), self.box.height()
-        last = plain(self.box.geometry()) if self.box.isVisible() else None
         if self.at is not None and last is not None:
             last = rules.kept_at(self.at, size, self.start)
         screen = self.measure(name)
@@ -168,12 +204,94 @@ class Avatar(QtCore.QObject):
         return self.at == last
 
     def moved(self, share) -> None:
-        """So much of the way is behind it."""
-        self.box.move((self._from + (self._to - self._from) * float(share)).toPoint())
+        """After so much of the time."""
+        now = moving.course(self._way, float(share))
+        self.box.move((self._from + (self._to - self._from) * now.moved).toPoint())
+        self._see(now.seen)
+        if now.reach is not None:
+            self._reach(now.reach)
+
+    def _see(self, much: float) -> None:
+        """How clearly the box is seen."""
+        effect = self.box.graphicsEffect()
+        if much >= 1:
+            if effect is not None:
+                self.box.setGraphicsEffect(None)
+            return
+        if effect is None:
+            effect = QtWidgets.QGraphicsOpacityEffect(self.box)
+            self.box.setGraphicsEffect(effect)
+        effect.setOpacity(max(much, 0.0))
+
+    def _reach(self, much: float) -> None:
+        """The line goes ahead of the box."""
+        rect = self.display._rect(self.display._at) if self.display._at is not None else None
+        if rect is None or self.start is None:
+            return
+        (x, y), (x2, y2) = rules.line(plain(self.box.geometry()), plain(rect))
+        self.tether.go((x, y), (round(x + (x2 - x) * much), round(y + (y2 - y) * much)))
+        if not self.tether.isVisible():
+            self.tether.show()
+            self.tether.raise_()
+            self.box.raise_()
+
+    # ---- the person wants to see how it goes ---------------------------------------------------
+    def show_me(self) -> None:
+        """Away to where it was at the last step, or to the other side, and back again."""
+        d, box = self.display, self.box
+        if self.moving or not box.isVisible() or self.at is None or d.glide_ms <= 0:
+            return
+        room = plain(room_above(d.window))
+        size = box.width(), box.height()
+        away = self.before
+        if away is None or math.dist((away.x, away.y), (box.x(), box.y())) < room.width / 4:
+            left = box.geometry().center().x() > room.x + room.width / 2
+            x = room.x + D.SPACE[3] if left else room.x + room.width - size[0] - D.SPACE[3]
+            away = Rect(x, box.y(), *size)
+        x = min(max(away.x, room.x), room.x + room.width - size[0])
+        y = min(max(away.y, room.y), room.y + room.height - size[1])
+        self._leg, self._home = 1, QtCore.QPointF(box.pos())
+        self.tether.hide()
+        self._out = QtCore.QPointF(x, y)
+        way = self._chosen(moving.WAY)
+        self._small = way == moving.SMALL
+        if self._small:
+            box.travel(True)
+        self._start_leg(moving.GLIDE if way == moving.AHEAD else way, self._home, self._out)
+        self.referred.point()
+
+    def _start_leg(self, way: str, a: QtCore.QPointF, b: QtCore.QPointF) -> None:
+        self._way, self._from, self._to = way, a, b
+        self._tour.setDuration(self._time())
+        self._tour.start()
+
+    def _next_leg(self) -> None:
+        if self._leg == 1:
+            self._leg = 2
+            self._start_leg(self._chosen(moving.WAY), self._out, self._home)
+        elif self._leg == 2:
+            self._end_tour()
+            self.point()
+
+    def _end_tour(self) -> None:
+        if not self._leg:
+            return
+        self._leg = 0
+        self._tour.stop()
+        self._to = self._from = self._home
+        if self._small:
+            self.box.travel(False)
+        self._way = moving.GLIDE
+        self.moved(1.0)
+
+    def _stop(self) -> None:
+        self._mends.stop()
+        self._end_tour()
 
     def arrived(self) -> None:
         self.travels = False
         self.moved(1.0)
+        self._way = moving.GLIDE
 
     def place(self) -> None:
         """The step goes on, but something changed: the box's size, the target, the window. It stays
@@ -181,8 +299,9 @@ class Avatar(QtCore.QObject):
         d, box = self.display, self.box
         if self.travels:
             return
-        self._mends.stop()
-        stays = self._decide(d._beside, reads=True)
+        self._stop()
+        last = plain(box.geometry()) if box.isVisible() else None
+        stays = self._decide(d._beside, reads=True, last=last)
         way = self._to - QtCore.QPointF(box.pos())
         far = math.hypot(way.x(), way.y()) > JUMPS
         if box.isVisible() and d.glide_ms > 0 and far and not stays:
@@ -200,9 +319,10 @@ class Avatar(QtCore.QObject):
 
     def settle(self) -> None:
         """At once where it is going (a picture is wanted)."""
-        if self._mends.state() == QtCore.QAbstractAnimation.State.Running:
+        if self._mends.state() == RUNS:
             self._mends.stop()
             self._mended()
+        self.referred.bubble.settle()
         self.referred.veil.settle()
 
     def _mended(self) -> None:
@@ -236,10 +356,13 @@ class Avatar(QtCore.QObject):
 
     def away(self) -> None:
         """The script is over, or what the box said is done with."""
-        self._mends.stop()
+        self._stop()
+        self._see(1.0)
         self.tether.hide()
         self.referred.off()
         self.travels, self.next, self.at, self.start = False, None, None, None
+        self._left = False
+        self.before = None
         self.box.travel(False)
 
     # ---- the layer that shows the map ----------------------------------------------------------

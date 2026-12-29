@@ -3344,3 +3344,32 @@ framed by its window, and the small form still held too much.
    where there is room.
 5. **Five schemes for the strip** (`design.STRIP_LOOKS`): as now, teal, blue, violet, lines only. None is amber, which says where to look.
 6. **A rehearsal checks the labels:** each has a place of its own, a tick takes away that one only, and the rest is dimmed as the step says.
+
+## D105. How the box goes is picked in the box, and the scriptpath is in the main window too (provisional) — 2026-12-29
+
+**Context.** In the live review of D104 the box still went far too fast to follow. One kind of label had three uses. The strip's colours were
+settled (blue), so there was room for the next thing to choose.
+
+**Decided by the owner.**
+- **The control strip is blue,** its radio buttons are gone, and a line in that colour runs around the whole control.
+- **What is still being found out is picked in an options bubble** that folds out of the speaking box. Each round has one or more spreads,
+  with a range of options in each.
+- **There are three kinds of label.** *Together*: goes with the main target. *Instead*: several equal ones, numbered, with strong lines and no
+  main one. *Standing*: nothing to do with the step, a little apart, calm and dotted; it stays from step to step until it is ticked.
+- **The scriptpath control is in the main window too,** at the bottom right. Where it covers something it lets that show through, and what
+  lies behind is blurred, so its own buttons stay readable. The mouse resting on it brings it back. That is an exception to the rule that
+  no panel opens because the pointer passes by, and only for a panel that shows what is behind it.
+- **The small form:** the face a third smaller, equal gaps beside the bars, and a plus that looks like a button.
+- **The frame around a whole graph has a bit more room,** and the box stands off from it and points at it.
+
+**How.**
+1. **The rules are graphkit-core's:** `moving` (pace and way), `options` (spreads and what is picked), `see_through` (when a panel lets
+   things show through), `avatar` (kinds of label, where the bubble folds out).
+2. **A pace is a factor and a top speed.** The time still depends on the way, but a long way is never faster than the top speed. The speed is
+   steady but for a short start and end.
+3. **Four ways to go:** glide; small on the way and open where it arrives; the line first and then the box; fade out and in.
+4. **The bubble has "Show me":** the box goes away and comes back as it was just picked. It holds up nothing.
+5. **The host gives the spreads** (`GuideDisplay.options`) and keeps the picks. A script that names one the host does not have is stopped
+   with that problem, and does not run without it.
+6. **Moved by the person, the box goes on from where it was.** Before this, a click on the strip put it away and it appeared at the next step.
+7. **`PathPanel` leaves the question in the box.** Only the presenter's window takes the question over.

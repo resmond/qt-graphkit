@@ -426,7 +426,7 @@ def test_the_scriptpath_control_is_a_card_and_stays_as_high(asked):
         assert len({p.y() for p in path.strip.line._at.values()}) == 2  # a lane for each
     assert len(highs) == 1
     bar = [w.geometry().left() for w in (path.menu_button, path.title, path.again, path.time)]
-    assert bar == sorted(bar) and bar[0] < 40 and path.width() - path.time.geometry().right() < 20
+    assert bar == sorted(bar) and bar[0] < 40 and path.width() - path.time.geometry().right() < 24
     heads = {w.font().pointSizeF() for w in (path.menu_button, path.title, path.again, path.time)}
     assert len(heads) == 1  # one line of one size
     card, around = path.palette().window().color(), asked.palette().window().color()

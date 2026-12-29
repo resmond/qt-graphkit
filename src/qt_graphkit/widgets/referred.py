@@ -1,11 +1,17 @@
-"""What a guide script's step refers to beside its target (D104): the secondary targets, each with a
-label close against the speaking box, and the veil over all that is not referred to.
+"""What a guide script's step refers to beside its target (D104): the secondary targets, each with
+a label close against the speaking box, the veil over all that is not referred to, and the
+options that fold out of the box (D105).
 
 A label says what its target is and has a check box: ticked it means "got it". Label, line and light
 then go, and the target is dimmed with the rest. It is no gate: what is left goes with the step, and
 is there again when the person comes back to it. Where the labels stand is graphkit-core's
 (``avatar.snuggle``). The veil lifts while the guide is not driving, so that the person sees all of
 the window whenever it is theirs.
+
+**Three kinds of label** (D105): one that goes with the main target; several equal ones in its
+place, numbered, with lines as strong as the main one's; and one that has nothing to do with the
+step, a little apart, in a calm colour with a dotted line. That one stays from step to step until it
+is ticked, and its target is dimmed like the rest.
 """
 
 from __future__ import annotations
@@ -14,13 +20,15 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from graphkit_core import avatar as rules
+from graphkit_core import moving as MOVES
 from graphkit_core import screen_map as M
 from graphkit_core.guide import DRIVING
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, plain
+from qt_graphkit.widgets.options_bubble import FOLDS_MS, OptionsBubble
+from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colour, drawn, plain
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.avatar import Avatar
@@ -31,25 +39,37 @@ TICKED_MS = 300  # the tick is seen before its label goes
 class GotIt(QtWidgets.QFrame):
     """One secondary target: its label, its line and its light."""
 
-    def __init__(self, window: QtWidgets.QWidget, also: rules.Also, got: Callable[[], None]):
+    def __init__(
+        self,
+        window: QtWidgets.QWidget,
+        also: rules.Also,
+        got: Callable[[], None],
+        number: int = 0,
+    ) -> None:
         super().__init__(window)
-        self.also = also
+        self.also, self.number = also, number
+        calm, equal = also.kind == rules.STANDING, also.kind == rules.INSTEAD
+        self.apart = rules.APART if calm else rules.GAP
         self.setObjectName("guide-got-it")
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.setAutoFillBackground(True)
-        amber = D.colour("dark", "agent")
+        colour = drawing_colour(calm).name()
+        edge = f"{D.BORDER['thick' if equal else 'thin']}px {'dotted' if calm else 'solid'}"
         self.setStyleSheet(
             f"#guide-got-it {{ background: palette(window); border-radius: {D.RADII['medium']}px; "
-            f"border: {D.BORDER['thin']}px solid {amber}; }}"
+            f"border: {edge} {colour}; }}"
         )
-        self.tick = QtWidgets.QCheckBox(also.says.replace("&", "&&"))
+        says = f"{number}  {also.says}" if equal else also.says
+        self.tick = QtWidgets.QCheckBox(says.replace("&", "&&"))
         self.tick.setToolTip("Got it: tick, and it is dimmed with the rest")
         self.tick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.tick.toggled.connect(lambda on: got() if on else None)
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(D.SPACE[1], D.SPACE[0], D.SPACE[1], D.SPACE[0])
         row.addWidget(self.tick)
-        self.line, self.light = Tether(window, rules.SECOND), Light(window, rules.SECOND)
+        share = 1.0 if equal else rules.SECOND
+        self.line, self.light = Tether(window, share), Light(window, share)
+        self.line.calm = self.light.calm = calm
         self.hide()
 
     def fit(self, font: QtGui.QFont) -> None:
@@ -76,6 +96,10 @@ class Referred(QtCore.QObject):
         self.veil = Veil(avatar.display.window)
         self.around = rules.ALONE
         self.labels: list[GotIt] = []
+        self.bubble = OptionsBubble(avatar.display.window)
+        self.bubble.shows.connect(avatar.show_me)
+        avatar.box.options.clicked.connect(self._fold)
+        self.known: set[str] = set()  # ticked, of those that stand from step to step
         self.got: set[str] = set()  # ticked in this step
         self._last: tuple[rules.Around, set[str]] | None = None  # as it was before a pause
         self._beside: Rect | None = None  # where the box was when the labels got their places
@@ -90,25 +114,37 @@ class Referred(QtCore.QObject):
             self.got = set()
         self.around = around
         self._drop()
-        for also in around.also:
-            if also.target not in self.got:
-                self.labels.append(self._label(also))
+        for n, also in enumerate(around.also, 1):
+            if also.target not in self.got | self.known:
+                self.labels.append(self._label(also, n))
+        box, choices = self.avatar.box, self.display.options
+        box.has_options = bool(around.options) and choices is not None
+        box.options.setChecked(box.has_options)
+        if box.has_options:
+            moves = bool({MOVES.PACE.name, MOVES.WAY.name} & set(around.options))
+            self.bubble.fill(around.options, choices, moves, box.font())
 
-    def _label(self, also: rules.Also) -> GotIt:
+    def _fold(self) -> None:
+        """The person folds the options away, or out again."""
+        self._beside = None
+        self.point()
+
+    def _label(self, also: rules.Also, number: int) -> GotIt:
         def got() -> None:
             if self.display.glide_ms > 0:
                 QtCore.QTimer.singleShot(TICKED_MS, label, lambda: self._relax(label))
             else:
                 self._relax(label)
 
-        label = GotIt(self.display.window, also, got)
+        label = GotIt(self.display.window, also, got, number)
         return label
 
     def _relax(self, label: GotIt) -> None:
         """They have got it: its target goes back to how it is when nobody speaks of it."""
         if label in self.labels:
             self.labels.remove(label)
-            self.got.add(label.also.target)
+            standing = label.also.kind == rules.STANDING
+            (self.known if standing else self.got).add(label.also.target)
             label.away()
             self.follow()
 
@@ -116,6 +152,8 @@ class Referred(QtCore.QObject):
         for label in self.labels:
             label.away()
         self.labels, self._beside = [], None
+        self.bubble.hide()
+        self.avatar.box.has_options = False
 
     def done(self) -> None:
         """Nothing is referred to any more: the veil fades."""
@@ -144,8 +182,13 @@ class Referred(QtCore.QObject):
     def point(self) -> None:
         d, box = self.display, self.display.callout_box
         stands = self._leads and box.isVisible() and not self.avatar.moving
-        if stands and self.labels and self._beside != plain(box.geometry()):
-            self._place()
+        folded_out = box.has_options and box.options.isChecked()
+        placed = self._beside == plain(box.geometry())
+        folds = folded_out and not self.bubble.isVisible()
+        if stands and (folds or not placed and (self.labels or folded_out)):
+            self._place(folded_out)
+        if not stands or not folded_out:
+            self.bubble.hide()
         for label in self.labels:
             rect = d._rect(label.also.target)
             shown = stands and rect is not None
@@ -154,7 +197,8 @@ class Referred(QtCore.QObject):
                 start, tip = rules.line(plain(label.geometry()), plain(rect))
                 label.line.go(start, tip)
                 ring, open_at = d._ring(label.also.target, rect)
-                label.light.around(ring, open_at)
+                calm = label.also.kind == rules.STANDING
+                label.light.around(ring, frozenset() if calm and open_at is None else open_at)
             for part in label.parts:
                 part.setVisible(shown)
                 if new:
@@ -162,10 +206,26 @@ class Referred(QtCore.QObject):
         if stands and self.labels:
             box.raise_()
 
-    def _place(self) -> None:
+    @property
+    def parts(self) -> tuple[QtWidgets.QWidget, ...]:
+        """What the person can click."""
+        return (*self.labels, self.bubble)
+
+    def _place(self, folded_out: bool) -> None:
         """All of them; those that stay when one goes keep their places."""
         d, box = self.display, plain(self.display.callout_box.geometry())
         self._beside = box
+        screen, taken = self.avatar.measure(d._at), []
+        if folded_out:
+            size = self.bubble.inside.width(), self.bubble.inside.height()
+            edge = 2 * D.BORDER["thick"]
+            size = size[0] + edge, size[1] + edge
+            at = rules.fold(box, size, screen, self.avatar.start)
+            taken = [at]
+            self.bubble.unfold(drawn(at), drawn(box), FOLDS_MS if d.glide_ms > 0 else 0)
+            self.bubble.raise_()
+        if not self.labels:
+            return
         rects = []
         for label in self.labels:
             label.line.look = self.avatar.tether.look
@@ -174,7 +234,8 @@ class Referred(QtCore.QObject):
         sizes = [
             ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
         ]
-        places = rules.snuggle(box, sizes, self.avatar.measure(d._at), self.avatar.start)
+        gaps = [x.apart for x in self.labels]
+        places = rules.snuggle(box, sizes, screen, self.avatar.start, gaps, taken)
         for label, at in zip(self.labels, places, strict=True):
             label.move(at.x, at.y)
 
@@ -219,7 +280,7 @@ class Referred(QtCore.QObject):
         if d.cue_layer is not None and d.cue_layer.isVisible():  # it has a veil of its own there
             port = d.cue_layer.parentWidget()
             out += QtCore.QRect(port.mapTo(d.window, QtCore.QPoint(0, 0)), port.size())
-        for where in d.in_use:
+        for where in (*d.in_use, *d.keep_off):
             if (rect := where()) is not None:
                 out += rect
         return out

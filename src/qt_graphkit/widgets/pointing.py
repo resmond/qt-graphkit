@@ -19,6 +19,7 @@ from qt_graphkit.widgets.look import scheme_at
 RING = 6  # px: the light around the target begins so far from it, and the arrow ends there
 HALO = 3  # px: the ground's colour around the line, so that it shows on anything
 DASHES = (5.0, 3.0)  # of the frame around many things, against its line
+DOTS = (0.1, 3.0)  # a line with round ends that is all dots
 FADE_MS = 260  # the veil, from step to step
 ZONE, PART, SCOPE = 0.16, 0.10, 0.22  # how clearly the boxes of the zone layer are seen
 
@@ -42,6 +43,11 @@ class Through(QtWidgets.QWidget):
         self.hide()
 
 
+def drawing_colour(calm: bool) -> QtGui.QColor:
+    """Amber says where to look; ``calm`` is for what is only there as well."""
+    return QtGui.QColor(D.colour(scheme_at(), "text-dim") if calm else D.colour("dark", "agent"))
+
+
 class Light(Through):
     """The ring around the target the pointer is at; thicker for a moment when it is pressed.
     ``share``: how strong it is, for a secondary target less. ``open_at``: a dashed frame around
@@ -51,6 +57,7 @@ class Light(Through):
         super().__init__(window)
         self.setObjectName("guide-light")
         self.thick, self.share = False, share
+        self.calm = False  # not amber: it has nothing to do with the step (D105)
         self.open_at: frozenset[str] | None = None
 
     def around(self, rect: QtCore.QRect, open_at: frozenset[str] | None = None) -> None:
@@ -72,7 +79,7 @@ class Light(Through):
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        color = QtGui.QColor(D.colour("dark", "agent"))
+        color = drawing_colour(self.calm)
         pen = QtGui.QPen(color, (4 if self.thick else 2.5) * self.share)
         r = QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2)
         if self.open_at is not None:
@@ -180,6 +187,7 @@ class Tether(Through):
         super().__init__(window)
         self.setObjectName("guide-line-to-target")
         self.look, self.share = D.PATH_LOOKS[D.PATH_LOOK], share
+        self.calm = False  # dotted, and not amber (D105)
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
 
     def head(self) -> float:
@@ -214,12 +222,16 @@ class Tether(Through):
         arrow = QtGui.QPolygonF([b, back + wide, back - wide])
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        amber = QtGui.QColor(D.colour("dark", "agent"))
+        amber = drawing_colour(self.calm)
         halo = self.palette().window().color()
         p.setOpacity(self.look.pointing * (1 + self.share) / 2)
         for colour, more in ((halo, HALO), (amber, 0)):
             pen = QtGui.QPen(colour, self.thick() + 2 * more)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            if self.calm:
+                if more:
+                    continue
+                pen.setDashPattern(DOTS)
             p.setPen(pen)
             p.drawLine(a, back)
             pen = QtGui.QPen(colour, 1 + 2 * more)

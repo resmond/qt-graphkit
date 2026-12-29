@@ -132,7 +132,7 @@ def test_a_frame_stands_around_all_the_nodes_and_not_the_graphs_window(more, qtb
     frame, light = d._rect("graph.nodes"), d.light
     assert d._rect("graph").contains(frame) and light.geometry() == frame
     assert all(frame.contains(d._rect(f"node:n{i}")) for i in range(3))
-    assert light.open_at == frozenset() and not d.avatar.tether.isVisible()
+    assert light.open_at == frozenset() and d.avatar.tether.isVisible()
     assert not d.callout_box.geometry().intersects(frame)
     light.grab()
     view.scale(14, 14, more.graph.sync._scene["n1"].view.sceneBoundingRect().center())

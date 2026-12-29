@@ -64,6 +64,7 @@ from graphkit_core.guide import (
     Target,
 )
 from graphkit_core.mwidget import design as D
+from graphkit_core.options import Choices
 from graphkit_core.screen_map import framed
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
@@ -94,7 +95,7 @@ FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
 MARK = 1.5  # the voice's mark, against the height of its name
 SMALL = (3.2, 1.0)  # em: the bars of the box in its small form
-FACE, PLUS = 1.6, 1.7  # there, against the text: the face, and the sign that opens it again
+FACE, PLUS = 1.07, 1.35  # there, against the text: the face, and the button that opens it again
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
@@ -380,6 +381,7 @@ class Callout(_Part):
         self.small = self._travels = False
         self._offers: tuple[str, ...] = ()
         self._replies = False
+        self.has_options = False
         self.markdown = ""  # as the agent wrote it
         self._appeared = 0.0
         self._early = False  # the last press on a choice came too soon
@@ -396,6 +398,7 @@ class Callout(_Part):
         who.addWidget(self.mark)
         who.addWidget(self.name, 1)
         self.shrink, self.grow = QtWidgets.QToolButton(), QtWidgets.QToolButton()
+        self.grow.setObjectName("guide-grow")
         for button, sign, says in (
             (self.shrink, "\u2013", "Shrink it: the words stay in the presenter's window"),
             (self.grow, "+", "Show the words here again"),
@@ -412,7 +415,7 @@ class Callout(_Part):
         self.face, self.bars = AvatarFace(), VoiceBars()
         moves = QtWidgets.QHBoxLayout(self.pill)
         moves.setContentsMargins(0, 0, 0, 0)
-        moves.setSpacing(D.SPACE[1])
+        moves.setSpacing(D.SPACE[2])  # the same on both sides of the bars
         moves.addWidget(self.face)
         moves.addWidget(self.bars)
         moves.addWidget(self.grow)
@@ -431,6 +434,10 @@ class Callout(_Part):
         self.question.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.question.setWordWrap(True)
         self.asked = ""  # the question as the agent wrote it
+        self.options = QtWidgets.QPushButton("Options")  # they fold out of the box (D105)
+        self.options.setCheckable(True)
+        self.options.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.options.hide()
         self.more = QtWidgets.QPushButton()
         self.more.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.more.hide()
@@ -462,6 +469,7 @@ class Callout(_Part):
         ):
             self.box.addWidget(part)
         last = QtWidgets.QHBoxLayout()
+        last.addWidget(self.options)
         last.addWidget(self.more)
         last.addLayout(self.row, 1)
         self.box.addLayout(last)
@@ -583,13 +591,15 @@ class Callout(_Part):
 
     def _fit(self) -> None:
         self.ensurePolished()
+        may = may_shrink(bool(self.speaks), self._offers, self._replies)
         # given to each part: a new button else starts with the desktop's size for buttons
         parts = (self.text, self.question, self.said, self.reply, self.more, self.aloud)
+        self.options.setFont(self.font())
+        self.options.setVisible(self.has_options and not (self._travels or self.shrunk and may))
         for part in (*parts, self.shrink):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
-        may = may_shrink(bool(self.speaks), self._offers, self._replies)
         small = self.small = self._travels or (self.shrunk and may)
         asks = bool(self.asked) and not self.explains
         self.pill.setVisible(small)
@@ -609,9 +619,17 @@ class Callout(_Part):
         em = self.fontMetrics().height()
         self.bars.setFixedSize(round(SMALL[0] * em), round(SMALL[1] * em))
         self.face.setFixedSize(round(FACE * em), round(FACE * em))
-        plus = QtGui.QFont(self.font())
-        plus.setPointSizeF(QtGui.QFontInfo(plus).pointSizeF() * PLUS)
-        self.grow.setFont(plus)
+        bold = QtGui.QFont(self.font())
+        bold.setBold(True)
+        self.grow.setFont(bold)
+        self.grow.setFixedSize(round(PLUS * em), round(PLUS * em))
+        c = D.COLOURS[scheme_at()]
+        self.grow.setStyleSheet(  # it looks like the button that it is (D105)
+            f"#guide-grow {{ background: {c['surface-raised']}; color: {c['title']}; "
+            f"border: {D.BORDER['thin']}px solid {c['control-edge']}; "
+            f"border-radius: {D.RADII['small']}px; }}"
+            f"#guide-grow:hover {{ background: {c['hover']}; }}"
+        )
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         bold = QtGui.QFont(self.font())
@@ -841,7 +859,13 @@ class GuideDisplay(QtCore.QObject):
         self._aside.timeout.connect(self._step_aside)
         self._texts: list[QtWidgets.QTextEdit] = []
         self._clear: list[tuple[QtWidgets.QWidget, QtWidgets.QWidget]] = []
-        self.leading: list[QtWidgets.QWidget] = []  # windows that lead the guide: ``lead_from``
+        self.leading: list[QtWidgets.QWidget] = []  # what leads the guide: ``lead_from``
+        self._asking: list[QtWidgets.QWidget] = []  # those of them that show a script's questions
+        # what a host has in front of the window for a while (``PathPanel``): above the veil, and
+        # the box stands off it (D105)
+        self.fronts: list[QtWidgets.QWidget] = []
+        self.keep_off: list[Callable[[], QtCore.QRect | None]] = []
+        self.options: Choices | None = None  # what a person may choose at a step: the host's (D105)
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
@@ -951,11 +975,14 @@ class GuideDisplay(QtCore.QObject):
         for widget in (frame, keep):
             widget.installEventFilter(self._stirs)
 
-    def lead_from(self, window: QtWidgets.QWidget) -> None:
+    def lead_from(self, window: QtWidgets.QWidget, asks: bool = True) -> None:
         """A window the person leads the guide from (a presenter's): a click there is not one on the
         host's window, so it does not pause the guide. Nothing in it is a target. While it is open
-        it has a script's questions, and the callout only what explains them (D103)."""
+        it has a script's questions, and the callout only what explains them (D103), unless it
+        does not ask."""
         self.leading.append(window)
+        if asks:
+            self._asking.append(window)
 
     def _formed(self) -> None:
         self._place_callout()
@@ -963,7 +990,7 @@ class GuideDisplay(QtCore.QObject):
             told(self.callout_box.shrunk)
 
     def _led_elsewhere(self) -> bool:
-        return self.guide.scripted and any(w.isVisible() for w in self.leading)
+        return self.guide.scripted and any(w.isVisible() for w in self._asking)
 
     def add_text(self, page: QtWidgets.QTextEdit) -> None:
         """A page of words that no callout should cover while there is room elsewhere."""
@@ -986,7 +1013,10 @@ class GuideDisplay(QtCore.QObject):
 
     def _labels(self) -> list[QtCore.QRect]:
         """Titles, other labels, buttons and fields to write in, each as wide as its words."""
-        out, mine = [], (self.callout_box, self.marker_bar, *self.avatar.referred.labels)
+        out, mine = (
+            [],
+            (*self.avatar.referred.parts, *self.fronts, self.callout_box, self.marker_bar),
+        )
         kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit, QtWidgets.QAbstractButton)
         for part in (p for kind in kinds for p in self.window.findChildren(kind)):
             if part.window() is not self.window or not self._drawn(part):
@@ -1223,7 +1253,7 @@ class GuideDisplay(QtCore.QObject):
         whole = self._graph.nodes_rect() if self._drawn(port) else None
         if whole is None:
             return None
-        m = D.SPACE[2]
+        m = D.SPACE[3] + D.SPACE[0]
         found = framed(plain(whole.adjusted(-m, -m, m, m)), plain(port.rect()))
         if found is None:
             return None
@@ -1280,6 +1310,8 @@ class GuideDisplay(QtCore.QObject):
             still = self.glide_ms <= 0 or not self.window.isVisible()
             pages.bring(name, 0 if still else round(self.glide_ms * 0.9))
         self.light.hide()
+        curve = QtCore.QEasingCurve.Type  # the box's own course says how it starts and stops
+        self._glide.setEasingCurve(curve.Linear if goes else curve.InOutCubic)
         if goes:
             self.pointer.hide()
             ms = self.avatar.set_out(name)
@@ -1482,14 +1514,14 @@ class GuideDisplay(QtCore.QObject):
             self._beat.stop()
 
     def settle(self, said: str) -> None:
+        if not said:
+            self.avatar.leaves()
         self.callout_box.settle(said)
         if said:
             self._place_callout()
             return
         self._at = self._beside = None  # it is done: nothing points at it any more
         self._keep = ()
-        self.avatar.tether.hide()
-        self.avatar.referred.done()
         self._present(None)
         self.light.hide()
         self.pointer.hide()
@@ -1589,6 +1621,7 @@ class GuideDisplay(QtCore.QObject):
         self._at = self._beside = None
         self._present(None)
         self.avatar.away()
+        self.avatar.referred.known = set()
         for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
             part.hide()
 
@@ -1647,6 +1680,7 @@ class GuideDisplay(QtCore.QObject):
         labels = self.avatar.referred.labels
         parts = (
             self.avatar.referred.veil,
+            *self.fronts,
             self.avatar.layer,
             *(x.light for x in labels),
             self.light,
@@ -1656,6 +1690,7 @@ class GuideDisplay(QtCore.QObject):
             *(x.line for x in labels),
             self.avatar.tether,
             *labels,
+            self.avatar.referred.bubble,
             self.callout_box,
             self.pointer,
         )
@@ -1914,8 +1949,8 @@ class GuideDisplay(QtCore.QObject):
 
     def _own_parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """What the person works the guide with: a click there is not one on the window."""
-        labels = self.avatar.referred.labels
-        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip, *labels
+        more = self.avatar.referred.parts
+        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip, *more
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
         parts, above = self._own_parts(), obj
