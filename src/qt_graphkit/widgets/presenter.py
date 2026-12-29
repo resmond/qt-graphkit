@@ -16,7 +16,8 @@ was typed is kept without Enter too, when the person goes on or closes the windo
 is kept once, however often Enter is pressed. Enter also takes the cursor out of
 the box, so that the space bar goes on.
 
-**While the voice reads** (D98) its own words stand large, and the one that is heard is lit.
+**While the voice reads** (D98) its own words stand large, and the ones around the
+word that is heard stand out (D99).
 
 **One thing is amber** (D96), in the guide's own colour: the words while they are read
 aloud, then what the person is to do. The rule is
@@ -101,8 +102,9 @@ class Page(QtWidgets.QTextBrowser):
         if page != self._shown:
             bar = self.verticalScrollBar()
             at = bar.value() if of and of == self._of else 0
+            if of != self._of:  # else the last words go out in the new colours
+                self.spoken.out()
             self._shown, self._of = page, of
-            self.spoken.out()
             self.document().setDocumentMargin(3)  # its words begin where the heading above does
             self.setHtml(page)
             bar.setValue(at)
@@ -324,19 +326,21 @@ class PresenterWindow(QtWidgets.QWidget):
         self._dress(self.go_on, f"#presenter-go-on {{ {fill} }}" if on == GO_ON else "")
 
     def _light_words(self, aloud: Aloud | None) -> None:
-        """While the voice reads the large words, the one it says is lit (D98)."""
-        if self.attention != WORDS or not self._said or aloud is None or aloud.state != SAYING:
+        """While the voice reads the large words, those around the one it says stand out (D99)."""
+        spoken, c = self.words.spoken, D.COLOURS[scheme_at()]
+        reads = self.attention == WORDS and aloud is not None and aloud.state == SAYING
+        if not self._said or not (reads or spoken.lit):
             return
-        c = D.COLOURS[scheme_at()]
-        strong = blend(QtGui.QColor(c["agent"]), QtGui.QColor(c["title"]), BRIGHTER)
-        self.words.spoken.read(self._said, strong)
+        amber, title = QtGui.QColor(c["agent"]), QtGui.QColor(c["title"])
+        plain = amber if self.attention == WORDS else self.palette().windowText().color()
+        spoken.read(self._said, plain, blend(amber, title, BRIGHTER))
         if not self._beat.isActive():
             self._beat.start()
 
     def _follow_voice(self) -> None:
         aloud = self.aloud() if self.attention == WORDS and self._said else None
         reads = aloud is not None and aloud.state == SAYING
-        if not self.words.spoken.light(aloud.now if reads else None) and not reads:
+        if not self.words.spoken.light(aloud.lit if reads else None) and not reads:
             self._beat.stop()
 
     @staticmethod

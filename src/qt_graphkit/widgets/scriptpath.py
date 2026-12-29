@@ -17,10 +17,11 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.look import follow
-from qt_graphkit.widgets.sequence import SequenceStrip
+from qt_graphkit.widgets.look import follow, scheme_at
+from qt_graphkit.widgets.sequence import SequenceStrip, blend, ink_on
 
 MOVES = 1.4  # the moves, against the text of the path
+LOOK = "middle"
 HEAD = 1.5  # all of the title bar, the time included
 
 
@@ -52,8 +53,11 @@ class Title(QtWidgets.QLabel):
 
 
 class ScriptpathControl(QtWidgets.QFrame):
-    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+    """``look``: how much colour it has, by its name in ``design.PATH_LOOKS``."""
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None, look: str = LOOK) -> None:
         super().__init__(parent)
+        self.look = look
         self.setObjectName("scriptpath-control")
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum
@@ -72,7 +76,9 @@ class ScriptpathControl(QtWidgets.QFrame):
         self.time.setToolTip("Since the first step")
         for b in (self.again, self.menu_button):
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        head = QtWidgets.QHBoxLayout()
+        self.bar = QtWidgets.QFrame()
+        self.bar.setObjectName("scriptpath-bar")
+        head = QtWidgets.QHBoxLayout(self.bar)
         side = D.SPACE[2]
         head.setContentsMargins(side, D.SPACE[1], side, D.SPACE[0])
         head.setSpacing(side)
@@ -89,7 +95,7 @@ class ScriptpathControl(QtWidgets.QFrame):
         edge = D.BORDER["thin"]  # the rules reach the border and do not cross it
         layout.setContentsMargins(edge, edge, edge, edge)
         layout.setSpacing(0)
-        layout.addLayout(head)
+        layout.addWidget(self.bar)
         layout.addWidget(self.strip)
         self.strip.changed.connect(self._changed)
         self.setFocusProxy(self.strip)
@@ -117,7 +123,13 @@ class ScriptpathControl(QtWidgets.QFrame):
             w.setFont(sized(HEAD))
         self.strip.set_font(font, MOVES)
 
+    def set_look(self, look: str) -> None:
+        self.look = look
+        self._draw(scheme_at())
+
     def _draw(self, scheme: str) -> None:
+        look = self.strip.line.look = D.PATH_LOOKS[self.look]
+        self.strip.line.update()
         own = QtGui.QPalette()  # what is drawn by hand inside blends with the card's shade
         own.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(shade(scheme)))
         self.setPalette(own)
@@ -130,12 +142,33 @@ class ScriptpathControl(QtWidgets.QFrame):
             f"#scriptpath-mark {{ background: {D.family('talk')}; "
             f"border-radius: {D.BORDER['thick']}px; }}"
         )
+        self.bar.setStyleSheet(self._bar_sheet(scheme, look))
+        self.strip.buttons["next"].setStyleSheet(self._next_sheet(scheme, look))
         blur, down, alpha = D.shadow(1, scheme)
         self._shadow.setBlurRadius(blur)
         self._shadow.setOffset(0, down)
         dark = QtGui.QColor(Qt.GlobalColor.black)
         dark.setAlpha(alpha)
         self._shadow.setColor(dark)
+
+    def _bar_sheet(self, scheme: str, look: D.PathLook) -> str:
+        """The title bar in a tint of its family; its upper corners follow the card's."""
+        if not look.bar:
+            return ""
+        tint = blend(QtGui.QColor(shade(scheme)), QtGui.QColor(D.family("talk")), look.bar).name()
+        round_ = D.RADII["xlarge"] - D.BORDER["thin"]
+        return (
+            f"#scriptpath-bar {{ background: {tint}; border-top-left-radius: {round_}px; "
+            f"border-top-right-radius: {round_}px; }}"
+        )
+
+    def _next_sheet(self, scheme: str, look: D.PathLook) -> str:
+        """The move that goes on, in blue."""
+        if not look.moves:
+            return ""
+        accent = QtGui.QColor(D.colour(scheme, "accent"))
+        fill = blend(QtGui.QColor(shade(scheme)), accent, look.moves)
+        return f"QPushButton:enabled {{ background: {fill.name()}; color: {ink_on(fill)}; }}"
 
 
 __all__ = ["ScriptpathControl"]

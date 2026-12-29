@@ -380,15 +380,18 @@ def test_the_moves_are_larger_in_the_middle_and_stay_where_they_are(asked):
 
 
 def test_the_scriptpath_control_is_a_card_and_stays_as_high(asked):
-    """A title bar with Script at the far left and the time at the far right, one path (D97)."""
+    """A title bar with Script at the far left, the time at the far right; two lanes (D97, D99)."""
     path, track = asked.path, asked.now.track
     track.lanes = (("guide", "Guide"), ("person", "Person"))
+    asked.follow()
+    for _ in range(4):  # the layouts inside each other settle one after another
+        QtWidgets.QApplication.processEvents()
     highs = set()
     for step in ("a", "b", "c", ""):
         track.go(step)
         QtWidgets.QApplication.processEvents()
         highs.add(path.height())
-        assert len({p.y() for p in path.strip.line._at.values()}) == 1
+        assert len({p.y() for p in path.strip.line._at.values()}) == 2  # a lane for each
     assert len(highs) == 1
     bar = [w.geometry().left() for w in (path.menu_button, path.title, path.again, path.time)]
     assert bar == sorted(bar) and bar[0] < 40 and path.width() - path.time.geometry().right() < 20
@@ -405,6 +408,7 @@ def test_a_step_done_by_a_click_has_a_pointer(qtbot):
     pictures = []
     for waits in (False, True):
         w = SequenceStrip(in_card=True)
+        w.line.one_path = True
         qtbot.addWidget(w)
         w.resize(900, 200)
         marks = (Mark("a", "A", waits=waits), Mark("b", "B"))
@@ -443,37 +447,47 @@ def test_the_voices_own_words_stand_large_while_it_reads(read_aloud):
     assert read_aloud.words.toPlainText().startswith("Look here.")
 
 
-def test_the_word_that_is_heard_is_lit_where_it_stands(read_aloud, qtbot):
+def part(word, level):
+    return SAID.index(word), SAID.index(word) + len(word), level
+
+
+def test_the_words_around_the_one_that_is_heard_stand_out_where_they_are(read_aloud, qtbot):
     spoken, clock = read_aloud.words.spoken, [0.0]
     spoken.clock = lambda: clock[0]
-    look_at = (SAID.index("graph"), SAID.index("graph") + 5)
     before = read_aloud.words.viewport().grab().toImage()
-    read_aloud.now.aloud = Aloud("saying", SAID, now=look_at)
+    read_aloud.now.aloud = Aloud("saying", SAID, lit=(part("graph", 1.0), part("beside", 0.4)))
     read_aloud.follow()
     assert read_aloud._beat.isActive()
-    for clock[0] in (1.0, 1.1):
-        read_aloud._follow_voice()
-    assert spoken.lit == {look_at: 1.0}
-    ((word, place, _, _),) = spoken.places(look_at)
+    read_aloud._follow_voice()
+    assert spoken.lit == {part("graph", 0)[:2]: 1.0, part("beside", 0)[:2]: 0.4}
+    ((word, left, _, _),) = spoken.places(part("graph", 0)[:2])
+    ((_, right, _, _),) = spoken.places(part("beside", 0)[:2])
     assert word == "graph"
     after = read_aloud.words.viewport().grab().toImage()
     k = after.devicePixelRatio()
     changed = [
         x
         for x in range(after.width())
-        for y in range(int(place.top() * k), int(place.bottom() * k))
+        for y in range(int(left.top() * k), int(left.bottom() * k))
         if after.pixel(x, y) != before.pixel(x, y)
     ]
-    assert changed  # and nothing beside it moved
-    assert min(changed) >= place.left() * k - 3 and max(changed) <= place.right() * k + 3
-    then = (SAID.index("beside"), SAID.index("beside") + 6)
-    read_aloud.now.aloud = Aloud("saying", SAID, now=then)
-    clock[0] = 1.15
-    read_aloud._follow_voice()
-    assert 0 < spoken.lit[look_at] < 1 and 0 < spoken.lit[then] < 1  # one goes, the next comes
-    read_aloud.now.aloud = Aloud("said", SAID)
+    assert changed  # and nothing beside them moved
+    assert min(changed) >= left.left() * k - 3 and max(changed) <= right.right() * k + 3
+
+
+def test_when_the_voice_ends_the_words_go_out_the_weakest_first(read_aloud):
+    spoken, clock = read_aloud.words.spoken, [0.0]
+    spoken.clock = lambda: clock[0]
+    read_aloud.now.aloud = Aloud("saying", SAID, lit=(part("it free", 0.5), part("Is", 0.25)))
     read_aloud.follow()
-    clock[0] = 2.0
+    read_aloud._follow_voice()
+    read_aloud.now.aloud = Aloud("said", SAID)
+    read_aloud.follow()  # the words are no longer amber, and the light still goes out by itself
+    assert AMBER not in read_aloud.words.toHtml() and len(spoken.lit) == 2
+    clock[0] = 0.15
+    read_aloud._follow_voice()
+    assert list(spoken.lit) == [part("it free", 0)[:2]] and read_aloud._beat.isActive()
+    clock[0] = 1.0
     read_aloud._follow_voice()
     assert not spoken.lit and not read_aloud._beat.isActive()
 
@@ -482,9 +496,23 @@ def test_a_sentence_over_two_lines_is_lit_on_both(read_aloud):
     read_aloud.resize(420, 800)
     QtWidgets.QApplication.processEvents()
     page = read_aloud.words
-    page.spoken.read(SAID, QtGui.QColor("white"))
+    page.spoken.read(SAID, QtGui.QColor("orange"), QtGui.QColor("white"))
     end = SAID.index(".") + 1
     places = page.spoken.places((0, end))
     assert len(places) > 1 and "".join(p[0] for p in places) == SAID[:end]
     tops = [p[1].top() for p in places]
     assert tops == sorted(set(tops))
+
+
+def test_each_look_has_more_colour_than_the_one_before(asked):
+    path, track = asked.path, asked.now.track
+    track.lanes = (("guide", "Ada"), ("person", "You"))
+    asked.now.track.go("b")
+    colourful = []
+    for name in ("plain", "restrained", "middle", "rich"):
+        path.set_look(name)
+        QtWidgets.QApplication.processEvents()
+        image = path.grab().toImage()
+        spots = [(x, y) for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)]
+        colourful.append(sum(image.pixelColor(x, y).hsvSaturation() for x, y in spots))
+    assert colourful == sorted(set(colourful))

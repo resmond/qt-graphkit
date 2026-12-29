@@ -1,19 +1,21 @@
-"""The word that is being said, lit in a page of text (D98).
+"""The words that stand out while a text is read, lit in a page of text (D98, D99).
 
-``SpokenWords`` is drawn over a text browser's own text: the word brighter (in the light scheme
-darker) and heavier, at the place it already has. Real bold is wider and would move the line at
-every word, so the letters are thickened where they stand. Each word comes quickly and goes a little
-slower, so that short ones do not flicker. Which word it is, is graphkit-core's (``Aloud.now``).
+``SpokenWords`` is drawn over a text browser's own text: each word brighter (in the light scheme
+darker) and heavier by its level, at the place it already has. Real bold is wider and would move
+the line at every word, so the letters are thickened where they stand. Which words, and how much, is
+graphkit-core's (``Aloud.lit``); it is asked for many times a second and moves smoothly by itself.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets.sequence import blend
 
-COMES, GOES = 0.06, 0.16  # s: the shortest words are said in 0.06
+GOES = 0.5  # s for a word at full strength to go out, once the voice has ended
+SHOWS = 0.2  # from this level on a word is wholly drawn; below, it fades in
 HEAVIER = 0.05  # of the text's height: how much the letters are thickened
 Part = tuple[int, int]
 
@@ -28,39 +30,40 @@ class SpokenWords:
         self, page: QtWidgets.QTextEdit, clock: Callable[[], float] = time.monotonic
     ) -> None:
         self.page, self.clock = page, clock
-        self.colour = QtGui.QColor()
+        self.plain, self.strong = QtGui.QColor(), QtGui.QColor()
         self.lit: dict[Part, float] = {}  # how far each part is lit, 0 to 1
         self._text, self._at = "", -1  # what is said, and where it begins in the page
-        self._now: Part | None = None
+        self._first: Part | None = None  # the strongest one, which is kept in sight
         self._last = 0.0
 
-    def read(self, text: str, colour: QtGui.QColor) -> None:
-        """The page shows ``text``, which is said or about to be."""
+    def read(self, text: str, plain: QtGui.QColor, strong: QtGui.QColor) -> None:
+        """The page shows ``text``, which is said or about to be. ``plain``: its colour there;
+        ``strong``: a word's at full strength."""
         whole = self.page.document().toPlainText()
         found = whole.find(text) if text else -1
-        self._text, self.colour = text, colour
+        self._text, self.plain, self.strong = text, plain, strong
         self._at = _units(whole[:found]) if found >= 0 else -1
 
-    def light(self, part: Part | None) -> bool:
-        """This part of the text is said now (None: none). Call it often; False: nothing is lit, and
-        nothing has to be drawn any more."""
+    def light(self, lit: Sequence[tuple[int, int, float]] | None) -> bool:
+        """These parts of the text stand out now, so strongly. None: the voice has ended, and what
+        is lit goes out, the weakest first. Call it often; False: there is nothing left to draw."""
         now = self.clock()
         gone, self._last = now - self._last, now
-        if part is not None and part != self._now:
-            self.lit.setdefault(part, 0.0)
-            self._in_sight(part)
-        self._now = part
-        before = dict(self.lit)
-        for one, level in before.items():
-            step = gone / COMES if one == part else -gone / GOES
-            self.lit[one] = min(max(level + step, 0.0), 1.0)
-        self.lit = {p: n for p, n in self.lit.items() if n > 0 or p == part}
-        if self.lit != before:
+        if lit is None:
+            new = {p: n - gone / GOES for p, n in self.lit.items() if n > gone / GOES}
+        else:
+            new = {(start, end): level for start, end, level in lit}
+        if new != self.lit:
+            self.lit = new
             self.page.viewport().update()
-        return bool(self.lit)
+        first = max(new, key=new.__getitem__, default=None)
+        if first is not None and first != self._first:
+            self._in_sight(first)
+        self._first = first
+        return bool(new)
 
     def out(self) -> None:
-        self.lit, self._now = {}, None
+        self.lit, self._first = {}, None
         self.page.viewport().update()
 
     def _in_sight(self, part: Part) -> None:
@@ -107,14 +110,16 @@ class SpokenWords:
         p = QtGui.QPainter(self.page.viewport())
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         for part, level in self.lit.items():
-            p.setOpacity(level)
+            p.setOpacity(min(level / SHOWS, 1.0))
+            colour = blend(self.plain, self.strong, level)
             for words, place, base, font in self.places(part):
                 shape = QtGui.QPainterPath()
                 shape.addText(QtCore.QPointF(place.left(), base), font, words)
-                pen = QtGui.QPen(self.colour, HEAVIER * QtGui.QFontMetricsF(font).height())
+                heavier = HEAVIER * level * QtGui.QFontMetricsF(font).height()
+                pen = QtGui.QPen(colour, heavier) if heavier else QtGui.QPen(Qt.PenStyle.NoPen)
                 pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
                 p.setPen(pen)
-                p.setBrush(self.colour)
+                p.setBrush(colour)
                 p.drawPath(shape)
 
 

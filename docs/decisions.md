@@ -3164,6 +3164,7 @@ title and time, the steps, their names, the moves.
 - **Two straight rules** cross the card, above and below the names of the steps. None stands under the title bar (D79).
 - **The moves and the words between them** have a rounded box of their own.
 - **One path:** the rows Guide and Person become one straight line, and a step that waits for a click has a small pointer instead.
+  (D99 brings the two lanes back.)
 - **The small script control** planned for the bottom bar is the same thing with less room, and follows the same rules.
 
 **How.**
@@ -3200,3 +3201,24 @@ Speech servers that tell when each word is said are asked for it since D53, and 
 6. **A rehearsal says** how many lines can be followed word by word.
 
 **What it does not do.** The callout in the main window is as it was. The delay of a loudspeaker is not measured, but set by hand.
+
+## D99. The emphasis glides, two lanes again, and colour (provisional) — 2026-12-29
+
+**Context.** In the live review of D98 the lit word was exactly on time. The person asked for a softer movement, for the two lanes they had
+liked, and for more than one colour: the window looked "overly antiseptic".
+
+**Decided by the owner.**
+- **Up to four words stand out, and this window glides with the voice:** the next word rises, the heard one is full, the last two sink.
+- **The two lanes are back** (this takes back the "one path" of D97): the voice under its own name, and "You".
+- **More colour,** with amber still only for where to look. Three versions are drawn; which one stays is open.
+
+**How.**
+1. **graphkit-core says how strongly each word stands out** (`talk.emphasis`; `Speaker.lit` and `Aloud.lit` take the place of `heard` and
+   `now`): next 0.4, heard 1.0, last 0.5, the one before 0.25, eased over 0.18 s.
+2. **At a pause** the last word stays full until the pause begins, and the next one rises just before it is said. At the end the words go
+   out one after another, the weakest first; the window does this itself, since the player has ended by then.
+3. **Thickness and colour go together** by that number. The line still does not move (D98).
+4. **The versions** are rows of one table (`mwidget.design.PATH_LOOKS`): `restrained` colours edges and names, `middle` also tints the steps
+   and the title bar, `rich` fills the steps, the lanes and the Next button. Teal is the voice, violet the person, green what is done, blue
+   the present step. `ScriptpathControl.set_look` changes it.
+5. **A step tells its lane by its place too,** and a done one by its tick, never by colour alone.

@@ -12,9 +12,10 @@ added.
 A host may draw the moves larger than the line (``larger``, D96). Where the window is too narrow
 for that they are as large as fits, and they do not move about as the words between them change.
 
-**In a card** (``in_card``, D97; ``scriptpath.ScriptpathControl``) the steps stand on one line
-whoever acts, their names have a band of their own between two rules, and the moves have a box. A
-step that the person does in the main window has a small pointer at its disc.
+**In a card** (``in_card``, D97; ``scriptpath.ScriptpathControl``) the steps' names have a
+band of their own between two rules, the moves have a box, and there may be colour: each lane its
+own, and what is done (``look``, D99). With ``one_path`` the steps stand on one line whoever acts,
+and one that the person does in the main window has a small pointer at its disc.
 """
 
 from __future__ import annotations
@@ -44,6 +45,13 @@ def blend(a: QtGui.QColor, b: QtGui.QColor, share: float) -> QtGui.QColor:
     return QtGui.QColor.fromRgbF(*(x * (1 - share) + y * share for x, y in parts))
 
 
+def ink_on(ground: QtGui.QColor) -> str:
+    """White on a full colour, black on a light one."""
+    parts = (x / 12.92 if x <= 0.04 else ((x + 0.055) / 1.055) ** 2.4 for x in ground.getRgbF()[:3])
+    light = sum(x * share for x, share in zip(parts, (0.2126, 0.7152, 0.0722), strict=True))
+    return "white" if 1.05 / (light + 0.05) >= 3.5 else "black"
+
+
 class StripLine(QtWidgets.QWidget):
     chosen = Signal(str)  # a step was clicked
     moved = Signal(str)  # a key: "start", "previous", "next" or "end"
@@ -58,7 +66,8 @@ class StripLine(QtWidgets.QWidget):
 
     def __init__(self, parent: QtWidgets.QWidget | None = None, in_card: bool = False) -> None:
         super().__init__(parent)
-        self.in_card = in_card
+        self.in_card, self.one_path = in_card, False
+        self.look = D.PATH_LOOKS["plain"]
         self.setObjectName("sequence-line")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -80,14 +89,31 @@ class StripLine(QtWidgets.QWidget):
         return self.fontMetrics().height()
 
     def _lanes(self):
-        return lanes_of(self.strip) if self.strip and not self.in_card else ()
+        return lanes_of(self.strip) if self.strip and not self.one_path else ()
 
     def _rows(self) -> int:
         return max(len(self._lanes()), 1)
 
     def _row(self) -> float:
         """How high a row of steps is; in a card with some air."""
-        return (2.8 if self.in_card else 2.2) * self._em()
+        air = self.in_card and not self._lanes()
+        return (2.8 if air else 2.2) * self._em()
+
+    def _aside(self) -> int:
+        """How far the lanes' names stand from the edge."""
+        return D.SPACE[2] if self.in_card else 0
+
+    def _own(self, what: str) -> QtGui.QColor | None:
+        """The colour of a lane or of what is done, when there are colours."""
+        if not self.look.line or what not in D.PATH_SWATCH:
+            return None
+        return QtGui.QColor(D.path_colour(what, scheme_at()))
+
+    def _accent(self) -> QtGui.QColor:
+        """Where one is: with colours around it the full blue, so that it still leads."""
+        if self.look.line:
+            return QtGui.QColor(D.colour(scheme_at(), "accent"))
+        return self.palette().highlight().color()
 
     def _band(self) -> int:
         """How high the room of the steps' names is, and of the results under them."""
@@ -118,7 +144,7 @@ class StripLine(QtWidgets.QWidget):
         bold = QtGui.QFontMetrics(self._bold())
         half = [min(bold.horizontalAdvance(t), 9 * em) // 2 for t in (s.start, s.end)]
         side = em if self.in_card else em // 2
-        self._left = (names + em if names else 0) + half[0] + side
+        self._left = (self._aside() + names + em if names else 0) + half[0] + side
         self._right = max(self.width() - half[1] - side, self._left + em)
         self._half = half
         rows = {lane: n for n, (lane, _) in enumerate(lanes)}
@@ -159,20 +185,28 @@ class StripLine(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         em, pal = self._em(), self.palette()
         text, back = pal.windowText().color(), pal.window().color()
-        accent = pal.highlight().color()
+        accent = self._accent()
         quiet, faint = blend(text, back, 0.4), blend(text, back, 0.78)
         lanes = self._lanes()
         if self.in_card:  # the names between two rules, from edge to edge
             p.setPen(QtGui.QPen(QtGui.QColor(D.colour(scheme_at(), "border-strong")), 1))
-            for y in (round(self._row()), self.height() - 1):
+            for y in (round(self._row() * self._rows()), self.height() - 1):
                 p.drawLine(0, y, self.width(), y)
-        for n, (_, name) in enumerate(lanes):
+        for n, (lane, name) in enumerate(lanes):
             y = self._row_y(n)
-            p.setPen(quiet)
+            own = self._own(lane)
+            if own is not None and self.look.lane:
+                high = round(self._row())
+                band = QtCore.QRect(0, round(n * self._row()), self.width(), high)
+                p.fillRect(band, blend(back, own, self.look.lane))
+            p.setPen(quiet if own is None else blend(quiet, own, self.look.line))
             p.drawText(
-                QtCore.QRect(0, y - em, self._left, 2 * em), Qt.AlignmentFlag.AlignVCenter, name
+                QtCore.QRect(self._aside(), y - em, self._left, 2 * em),
+                Qt.AlignmentFlag.AlignVCenter,
+                name,
             )
-            p.setPen(QtGui.QPen(faint, 1, Qt.PenStyle.DotLine))
+            line = faint if own is None else blend(faint, own, self.look.line / 2)
+            p.setPen(QtGui.QPen(line, 1, Qt.PenStyle.DotLine))
             p.drawLine(self._left, y, self._right, y)
         # the way through the steps, and how far one is on it
         first = QtCore.QPoint(self._left, self._row_y(0))
@@ -219,12 +253,19 @@ class StripLine(QtWidgets.QWidget):
         sign, pen, fill, ink = str(number), quiet, back, quiet
         if mark.state == DONE:
             sign, pen, fill, ink = TICK, blend(accent, back, 0.35), blend(back, accent, 0.22), text
+        if (own := self._own("done" if mark.state == DONE else mark.lane)) is not None:
+            pen, fill = blend(pen, own, self.look.line), blend(back, own, self.look.disc)
+            ink = blend(ink, text, self.look.line)
+            if self.look.disc > 0.5:  # a full ground: what is written on it has to be read
+                ink = QtGui.QColor(ink_on(fill))
         if mark.result:
             sign = SIGNS.get(mark.result, DASH)
         if mark.result == FAILED:
             pen, fill, ink = text, text, back
         if now:
             pen, fill, ink = accent, accent, self.palette().highlightedText().color()
+            if self.look.line:
+                ink = QtGui.QColor(ink_on(accent))
             p.setPen(QtGui.QPen(blend(accent, back, 0.45), 2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawEllipse(disc.adjusted(-4, -4, 4, 4))
@@ -234,7 +275,7 @@ class StripLine(QtWidgets.QWidget):
             p.drawRoundedRect(disc, 3, 3)
         else:
             p.drawEllipse(disc)
-        if self.in_card and mark.waits:
+        if self.one_path and mark.waits:
             self._pointer(p, disc, text, back)
         strong = now or mark.result == FAILED
         if self._tight and not strong:
@@ -454,4 +495,4 @@ class SequenceStrip(QtWidgets.QWidget):
             self.track.go(key)
 
 
-__all__ = ["SequenceStrip", "StripLine", "blend"]
+__all__ = ["SequenceStrip", "StripLine", "blend", "ink_on"]
