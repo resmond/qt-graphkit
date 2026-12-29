@@ -11,6 +11,10 @@ added.
 
 A host may draw the moves larger than the line (``larger``, D96). Where the window is too narrow
 for that they are as large as fits, and they do not move about as the words between them change.
+
+**In a card** (``in_card``, D97; ``scriptpath.ScriptpathControl``) the steps stand on one line
+whoever acts, their names have a band of their own between two rules, and the moves have a box. A
+step that the person does in the main window has a small pointer at its disc.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from graphkit_core.sequence import DONE, FAILED, NOW, ORDER, PASSED, Strip, Trac
 from graphkit_core.sequence.model import CLOCK, lanes_of
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import scheme_at
 
 TICK, CROSS, DASH = "✓", "✗", "–"
 SIGNS = {PASSED: TICK, FAILED: CROSS}
@@ -51,8 +56,9 @@ class StripLine(QtWidgets.QWidget):
         Qt.Key.Key_End: "end",
     }
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None, in_card: bool = False) -> None:
         super().__init__(parent)
+        self.in_card = in_card
         self.setObjectName("sequence-line")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -73,16 +79,30 @@ class StripLine(QtWidgets.QWidget):
     def _em(self) -> int:
         return self.fontMetrics().height()
 
+    def _lanes(self):
+        return lanes_of(self.strip) if self.strip and not self.in_card else ()
+
     def _rows(self) -> int:
-        return max(len(lanes_of(self.strip)), 1) if self.strip else 1
+        return max(len(self._lanes()), 1)
+
+    def _row(self) -> float:
+        """How high a row of steps is; in a card with some air."""
+        return (2.8 if self.in_card else 2.2) * self._em()
+
+    def _band(self) -> int:
+        """How high the room of the steps' names is, and of the results under them."""
+        em = self._em()
+        return round((2.0 if self.in_card else 1.6) * em) + (em if self._results() else 0)
+
+    def _names_at(self) -> int:
+        """Where the names begin, from the top."""
+        return round(self._row() * self._rows() + (0.3 * self._em() if self.in_card else 0))
 
     def _results(self) -> bool:
         return self.strip is not None and any(m.result for m in self.strip.marks)
 
     def sizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
-        em = self._em()
-        high = 2.2 * em * self._rows() + 1.6 * em + (em if self._results() else 0)
-        return QtCore.QSize(36 * em, round(high))
+        return QtCore.QSize(36 * self._em(), round(self._row() * self._rows()) + self._band())
 
     def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
         return QtCore.QSize(16 * self._em(), self.sizeHint().height())
@@ -93,12 +113,13 @@ class StripLine(QtWidgets.QWidget):
         s, em, fm = self.strip, self._em(), self.fontMetrics()
         if s is None:
             return
-        lanes = lanes_of(s)
+        lanes = self._lanes()
         names = max((fm.horizontalAdvance(name) for _, name in lanes), default=0)
         bold = QtGui.QFontMetrics(self._bold())
         half = [min(bold.horizontalAdvance(t), 9 * em) // 2 for t in (s.start, s.end)]
-        self._left = (names + em if names else 0) + half[0] + em // 2
-        self._right = max(self.width() - half[1] - em // 2, self._left + em)
+        side = em if self.in_card else em // 2
+        self._left = (names + em if names else 0) + half[0] + side
+        self._right = max(self.width() - half[1] - side, self._left + em)
         self._half = half
         rows = {lane: n for n, (lane, _) in enumerate(lanes)}
         wide = (self._right - self._left) / (len(s.marks) + 1)
@@ -112,7 +133,7 @@ class StripLine(QtWidgets.QWidget):
             )
 
     def _row_y(self, row: int) -> int:
-        return round(2.2 * self._em() * (row + 0.5))
+        return round(self._row() * (row + 0.5))
 
     def _bold(self) -> QtGui.QFont:
         font = QtGui.QFont(self.font())
@@ -140,7 +161,11 @@ class StripLine(QtWidgets.QWidget):
         text, back = pal.windowText().color(), pal.window().color()
         accent = pal.highlight().color()
         quiet, faint = blend(text, back, 0.4), blend(text, back, 0.78)
-        lanes = lanes_of(s)
+        lanes = self._lanes()
+        if self.in_card:  # the names between two rules, from edge to edge
+            p.setPen(QtGui.QPen(QtGui.QColor(D.colour(scheme_at(self), "border-strong")), 1))
+            for y in (round(self._row()), self.height() - 1):
+                p.drawLine(0, y, self.width(), y)
         for n, (_, name) in enumerate(lanes):
             y = self._row_y(n)
             p.setPen(quiet)
@@ -160,7 +185,7 @@ class StripLine(QtWidgets.QWidget):
         if here:
             p.setPen(QtGui.QPen(blend(accent, back, 0.35), max(em // 5, 3)))
             p.drawPolyline(points[: here + 1])
-        base = round(2.2 * em * self._rows())
+        base = self._names_at()
         self._end(p, first, s.start, self._half[0], base, not s.at and not s.ended, accent)
         self._end(p, last, s.end, self._half[1], base, bool(s.ended or s.reached), accent)
         for number, mark in enumerate(s.marks, 1):
@@ -209,6 +234,8 @@ class StripLine(QtWidgets.QWidget):
             p.drawRoundedRect(disc, 3, 3)
         else:
             p.drawEllipse(disc)
+        if self.in_card and mark.waits:
+            self._pointer(p, disc, text, back)
         strong = now or mark.result == FAILED
         if self._tight and not strong:
             return  # a word or two letters long says nothing: its tool tip has it
@@ -226,6 +253,14 @@ class StripLine(QtWidgets.QWidget):
             p.setPen(text if mark.result == FAILED else quiet)
             room.translate(0, round(1.1 * em))
             p.drawText(room, Qt.AlignmentFlag.AlignCenter, mark.result)
+
+    def _pointer(self, p, disc: QtCore.QRectF, text, back) -> None:
+        """A small mouse pointer at the disc's lower right: this step is done by a click."""
+        k, at = self._em() / 16, disc.center() + QtCore.QPointF(disc.width(), disc.height()) * 0.3
+        shape = [(0, 0), (0, 11), (2.9, 8.4), (4.8, 12.4), (6.8, 11.5), (4.9, 7.6), (8.6, 7.4)]
+        p.setPen(QtGui.QPen(back, 1.4 * k))
+        p.setBrush(text)
+        p.drawPolygon(QtGui.QPolygonF([at + QtCore.QPointF(x * k, y * k) for x, y in shape]))
 
     def _label_room(self, mark, base: int) -> QtCore.QRect:
         """Under its step. On a tight line, where only few labels are drawn, as much as it needs."""
@@ -266,6 +301,7 @@ class StripLine(QtWidgets.QWidget):
             words = AXES[self.strip.axis]
             if mark is not None:
                 words = f"{mark.title}: {mark.result or mark.state}"
+                words += "\nYou do this one in the main window" if mark.waits else ""
                 words += f"\n{mark.tip}" if mark.tip else ""
             QtWidgets.QToolTip.showText(event.globalPos(), words, self)
             return True
@@ -277,7 +313,7 @@ class SequenceStrip(QtWidgets.QWidget):
 
     changed = Signal()  # the track moved, or another one is shown
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None, in_card: bool = False) -> None:
         super().__init__(parent)
         self.setObjectName("sequence-strip")
         self.setSizePolicy(  # no higher than its parts: the room is for what stands below it
@@ -285,7 +321,7 @@ class SequenceStrip(QtWidgets.QWidget):
         )
         self.track: Track | None = None
         self._unwatch: Callable[[], None] = lambda: None
-        self.line = StripLine()
+        self.line = StripLine(in_card=in_card)
         self.says = QtWidgets.QLabel()
         self.says.setTextFormat(Qt.TextFormat.PlainText)
         self.says.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -295,9 +331,19 @@ class SequenceStrip(QtWidgets.QWidget):
         self.moves.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed
         )
-        row = self._row = QtWidgets.QHBoxLayout(self.moves)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addStretch(1)
+        self.box = QtWidgets.QFrame()  # around the moves; a card draws it
+        self.box.setObjectName("sequence-moves")
+        around = QtWidgets.QHBoxLayout(self.moves)
+        row = self._row = QtWidgets.QHBoxLayout(self.box)
+        for both in (around, row):
+            both.setContentsMargins(0, 0, 0, 0)
+        gap = D.SPACE[2]
+        if in_card:
+            around.setContentsMargins(gap, gap, gap, gap)
+            row.setContentsMargins(gap, D.SPACE[1], gap, D.SPACE[1])
+        around.addStretch(1)
+        around.addWidget(self.box)
+        around.addStretch(1)
         for move, words, tip in (
             ("start", "Start", "To the start (Home)"),
             ("previous", "Previous", "One step back (Left, Page Up)"),
@@ -314,7 +360,6 @@ class SequenceStrip(QtWidgets.QWidget):
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, m=move: self.move_by(m))
             row.addWidget(b)
-        row.addStretch(1)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.line)
@@ -388,7 +433,8 @@ class SequenceStrip(QtWidgets.QWidget):
         gap = max(fm.height() // 3, D.SPACE[0])
         self._row.setSpacing(gap)
         self._row.invalidate()
-        return self._row.minimumSize().width()
+        sides = self.moves.layout().contentsMargins()
+        return self._row.minimumSize().width() + sides.left() + sides.right()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)

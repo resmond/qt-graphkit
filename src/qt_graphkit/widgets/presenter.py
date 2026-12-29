@@ -1,7 +1,7 @@
 """The presenter's window (D49, proposed): a window of its own for the second screen. It shows the
-sequence strip of what is on the main window, the present step large with its words, what comes
-next, the words of the voice, the time, and what was last pressed. Its moves are the sequence's
-own, so the main window follows, and the other way round.
+scriptpath-control (D97) of what is on the main window, the present step large with its words, what
+comes next, the words of the voice, the time, and what was last pressed. Its moves are the
+sequence's own, so the main window follows, and the other way round.
 
 It is private: a top-level window, in no picture of the main window and with no target a guide can
 point at. It has no button for a verdict; it says that one is awaited and which one came.
@@ -44,7 +44,8 @@ from graphkit_core.talk import Aloud
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
-from qt_graphkit.widgets.sequence import SequenceStrip, blend
+from qt_graphkit.widgets.scriptpath import ScriptpathControl
+from qt_graphkit.widgets.sequence import blend
 
 EMPTY = (
     "Nothing is being shown yet",
@@ -53,7 +54,6 @@ EMPTY = (
     "here is ever drawn on the main window.",
 )
 LARGER = 1.25  # the words of the present step, beside the rest of the window
-MOVES = 2.0  # the moves below the line
 GOES_ON = 1.5  # the button that goes on
 ROOM = (56, 42)  # em: the window's size, until the person gives it another
 LINES = 4  # of the words, at least
@@ -137,31 +137,13 @@ class PresenterWindow(QtWidgets.QWidget):
         self._typed = False  # the person did, at this question
         self.attention = NOWHERE  # what is amber
 
-        self.title = QtWidgets.QLabel()
-        self.title.setTextFormat(Qt.TextFormat.PlainText)
-        self.time = QtWidgets.QLabel()
-        self.time.setToolTip("Since the first step")
-        self.again = QtWidgets.QPushButton("From 0")
-        self.again.setToolTip("Start the time again")
-        self.menu = QtWidgets.QMenu(self)  # the host's: what can be presented
-        self.menu_button = QtWidgets.QToolButton()
-        self.menu_button.setText("Script")
-        self.menu_button.setToolTip("Present a guide script")
-        self.menu_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.menu_button.setMenu(self.menu)
-        for b in (self.again, self.menu_button):
-            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        head = QtWidgets.QHBoxLayout()
-        head.addWidget(self.title, 1)
-        for w in (self.time, self.again, self.menu_button):
-            head.addWidget(w)
-
-        self.strip = SequenceStrip()
+        self.path = ScriptpathControl()
+        self.strip, self.menu = self.path.strip, self.path.menu
+        self.title, self.time, self.again = self.path.title, self.path.time, self.path.again
         self.step = QtWidgets.QLabel()
         self.step.setTextFormat(Qt.TextFormat.PlainText)
         self.step.setWordWrap(True)
-        for label in (self.title, self.step):
-            label.setContentsMargins(3, 0, 3, 0)  # a large J reaches left of where it begins
+        self.step.setContentsMargins(3, 0, 3, 0)  # a large J reaches left of where it begins
         self.words, self.beside = Page(), Page()
         self.go_on = QtWidgets.QPushButton()
         self.go_on.setObjectName("presenter-go-on")
@@ -198,7 +180,6 @@ class PresenterWindow(QtWidgets.QWidget):
         inside = QtWidgets.QVBoxLayout(self.parts)
         inside.setContentsMargins(0, 0, 0, 0)
         inside.setSpacing(18)
-        inside.addWidget(self.strip)
         inside.addLayout(body, 1)
         inside.addWidget(self.answer_part)
         self.empty = QtWidgets.QLabel()
@@ -214,7 +195,7 @@ class PresenterWindow(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(22, 14, 22, 12)
         layout.setSpacing(14)
-        layout.addLayout(head)
+        layout.addWidget(self.path)
         layout.addWidget(self.pages, 1)
         layout.addWidget(self.pressed)
 
@@ -471,8 +452,6 @@ class PresenterWindow(QtWidgets.QWidget):
             f.setBold(bold)
             return f
 
-        self.title.setFont(sized(1.0, True))
-        self.time.setFont(sized(1.5, True))
         self.step.setFont(sized(1.9, True))
         self.words.setFont(sized(LARGER))
         self.beside.setFont(font)
@@ -486,10 +465,9 @@ class PresenterWindow(QtWidgets.QWidget):
             em = self.fontMetrics().height()
             self.resize(ROOM[0] * em, ROOM[1] * em)
         self.answer_state.setFont(sized(0.85))
-        self.strip.set_font(font, MOVES)
+        self.path.set_font(font)
         self.go_on.setFont(sized(GOES_ON, True))
-        for w in (self.again, self.menu_button, self.pressed):
-            w.setFont(sized(0.85))
+        self.pressed.setFont(sized(0.85))
         head, says = EMPTY
         self.empty.setFont(font)
         self.empty.setText(f'<p style="font-size:x-large"><b>{head}</b></p><p>{says}</p>')

@@ -3152,3 +3152,23 @@ answer box was narrow, the moves were small and far apart, and nothing showed wh
 4. **Only a text with a question mark is a question.** "Press Next to go on." has an answer box too, but the button has the amber.
 5. **The amber is the guide's own colour** (`agent` in the design table), which has a darker one for the light scheme.
 6. The window opens in a size that follows its text, and the words always keep four lines. In a narrow window the moves are as large as fits, and they stay where they are while the words between them change.
+
+## D97. The scriptpath-control is a card of its own (provisional) — 2026-12-29
+
+**Context.** In the live review of D96 the size of the moves was fine, but the top of the presenter's window was loose parts: a line of
+title and time, the steps, their names, the moves.
+
+**Decided by the owner.**
+- **The top becomes one widget, the scriptpath-control:** a card with a rounded border all around.
+- **Its title bar** has the Script list at the far left and the time at the far right.
+- **Two straight rules** cross the card, above and below the names of the steps. None stands under the title bar (D79).
+- **The moves and the words between them** have a rounded box of their own.
+- **One path:** the rows Guide and Person become one straight line, and a step that waits for a click has a small pointer instead.
+- **The small script control** planned for the bottom bar is the same thing with less room, and follows the same rules.
+
+**How.**
+1. `widgets/scriptpath.py` (`ScriptpathControl`) puts the parts together, over any `Track`; a host fills the list and says the time.
+   `SequenceStrip(in_card=True)` draws the steps and the moves this way. A strip outside a card looks as it did, with its lanes.
+2. `Mark.waits` (graphkit-core) says that the person does a step in the main window. Its tip says so in words.
+3. Border, rules and box are one thin grey (`border-strong`). Blue stays with the present step, amber with the attention (D96).
+4. The card is as high at every step. In a test of a script, results stand under the names and make it a line higher.

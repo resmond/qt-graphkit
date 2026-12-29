@@ -42,6 +42,7 @@ from qt_graphkit.widgets.property_panel import PropertyPanel
 from qt_graphkit.widgets.quicknote import Bubbles, NoteCard, OfferToast
 from qt_graphkit.widgets.revelation import RevelationView
 from qt_graphkit.widgets.room import MakeRoom
+from qt_graphkit.widgets.scriptpath import ScriptpathControl
 from qt_graphkit.widgets.sequence import SequenceStrip
 from qt_graphkit.widgets.stage import Crumbs
 from qt_graphkit.widgets.supernotes import SuperPanels
@@ -70,6 +71,7 @@ __all__ = [
     "PresenterWindow",
     "PropertyPanel",
     "RevelationView",
+    "ScriptpathControl",
     "SequenceStrip",
     "Accordion",
     "BackstageWindow",

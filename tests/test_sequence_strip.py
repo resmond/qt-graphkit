@@ -353,7 +353,9 @@ def test_the_moves_are_twice_as_large_in_the_middle_and_stay_where_they_are(aske
     strip, size = asked.strip, asked.font().pointSizeF()
     assert strip.says.font().pointSizeF() == pytest.approx(2 * size)
     first, last = strip.buttons["start"].geometry(), strip.buttons["end"].geometry()
-    assert abs(first.left() - (strip.moves.width() - last.right())) <= 3
+    box = strip.box.geometry()
+    assert abs(box.left() - (strip.moves.width() - box.right())) <= 3
+    assert abs(first.left() - (box.width() - last.right())) <= 3
     places = []
     for step in ("a", "b", "c"):
         asked.now.track.go(step)
@@ -366,4 +368,37 @@ def test_the_moves_are_twice_as_large_in_the_middle_and_stay_where_they_are(aske
     asked.resize(620, 800)  # a narrow window: as large as fits
     QtWidgets.QApplication.processEvents()
     assert asked.width() < 800 and strip.says.font().pointSizeF() < 2 * size
-    assert strip.buttons["end"].geometry().right() <= strip.moves.width()
+    assert strip.box.geometry().right() <= strip.moves.width()
+
+
+def test_the_scriptpath_control_is_a_card_and_stays_as_high(asked):
+    """A title bar with Script at the far left and the time at the far right, one path (D97)."""
+    path, track = asked.path, asked.now.track
+    track.lanes = (("guide", "Guide"), ("person", "Person"))
+    highs = set()
+    for step in ("a", "b", "c", ""):
+        track.go(step)
+        QtWidgets.QApplication.processEvents()
+        highs.add(path.height())
+        assert len({p.y() for p in path.strip.line._at.values()}) == 1
+    assert len(highs) == 1
+    bar = [w.geometry().left() for w in (path.menu_button, path.title, path.again, path.time)]
+    assert bar == sorted(bar) and bar[0] < 20 and path.width() - path.time.geometry().right() < 20
+    asked.now.track = None
+    asked.follow()  # nothing is shown: a script can still be picked
+    assert path.menu_button.isVisible() and not path.strip.isVisible()
+
+
+def test_a_step_done_by_a_click_has_a_pointer(qtbot):
+    pictures = []
+    for waits in (False, True):
+        w = SequenceStrip(in_card=True)
+        qtbot.addWidget(w)
+        w.resize(900, 200)
+        marks = (Mark("a", "A", waits=waits), Mark("b", "B"))
+        track = Walk("a", "b")
+        track.strip = lambda marks=marks: Strip("x", marks)
+        w.show_track(track)
+        w.line.resize(w.line.sizeHint())
+        pictures.append(w.line.grab().toImage())
+    assert pictures[0] != pictures[1]

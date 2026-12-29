@@ -37,7 +37,8 @@ A review's own walk *is* such a cursor; there is no second one to keep in step.
 
 A window of its own for the second screen. It shows the review of the main window: the strip, the present step
 large with what there is to say, what comes next, the words of the voice (about to be said, being said, said,
-or on the screen only), the time, and what was last pressed in the main window.
+or on the screen only), the time, and what was last pressed in the main window. The strip stands in a card of its own there, the
+`ScriptpathControl` (D97), which another host can use as well.
 
 - Its moves move the review, and the other way round. They are the person's, so they pause an agent that is
   guiding, as a press in the main window does.
