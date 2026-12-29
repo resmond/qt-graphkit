@@ -44,7 +44,7 @@ from graphkit_core.talk import Aloud
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
-from qt_graphkit.widgets.scriptpath import ScriptpathControl
+from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground
 from qt_graphkit.widgets.sequence import blend
 
 EMPTY = (
@@ -284,7 +284,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self.go_on.setVisible(bool(said))
         self.words.show_html(self._words_page(notes), f"{strip.at}|{notes.title}|{strip.ended}")
         self.beside.show_html(self._beside_page(notes), f"{strip.at}|{strip.ended}")
-        scheme, on = scheme_at(self), self.attention
+        scheme, on = scheme_at(), self.attention
         amber, asks = D.colour(scheme, "agent"), on == ANSWER or (on == DO and self._asked)
         palette = QtGui.QPalette(self.palette())
         if asks:
@@ -371,7 +371,7 @@ class PresenterWindow(QtWidgets.QWidget):
         """The question is left out where it stands above the answer box. What is read aloud is the
         words without a heading of ours, if there are any."""
         quiet, parts = self._quiet(), []
-        amber = D.colour(scheme_at(self), "agent") if self.attention == WORDS else ""
+        amber = D.colour(scheme_at(), "agent") if self.attention == WORDS else ""
         own = any(not p.head for p in notes.words)
         for piece in notes.words:
             if self._asked is not None and piece.text == self._asked[1]:
@@ -407,7 +407,7 @@ class PresenterWindow(QtWidgets.QWidget):
             part("The verdict came", f"<b>{plain(notes.came)}</b>")
         elif notes.waits:
             here = self.attention == DO and self._asked is None
-            colour = f' style="color:{D.colour(scheme_at(self), "agent")}"' if here else ""
+            colour = f' style="color:{D.colour(scheme_at(), "agent")}"' if here else ""
             part("Waiting for", f"<div{colour}><b>{plain(notes.waits)}</b></div>")
         if notes.next_title:
             some = _html(notes.next_words, font) if notes.next_words else ""
@@ -475,7 +475,10 @@ class PresenterWindow(QtWidgets.QWidget):
         self._show()
 
     def _paint(self) -> None:
-        """The pages have the window's own ground."""
+        """The window is the ground that the card stands on, and the pages have it too."""
+        own = QtGui.QPalette()
+        own.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(ground(scheme_at())))
+        self.setPalette(own)
         p = QtGui.QPalette(self.palette())
         p.setColor(QtGui.QPalette.ColorRole.Base, p.window().color())
         p.setColor(QtGui.QPalette.ColorRole.Text, p.windowText().color())

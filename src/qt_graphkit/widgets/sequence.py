@@ -163,7 +163,7 @@ class StripLine(QtWidgets.QWidget):
         quiet, faint = blend(text, back, 0.4), blend(text, back, 0.78)
         lanes = self._lanes()
         if self.in_card:  # the names between two rules, from edge to edge
-            p.setPen(QtGui.QPen(QtGui.QColor(D.colour(scheme_at(self), "border-strong")), 1))
+            p.setPen(QtGui.QPen(QtGui.QColor(D.colour(scheme_at(), "border-strong")), 1))
             for y in (round(self._row()), self.height() - 1):
                 p.drawLine(0, y, self.width(), y)
         for n, (_, name) in enumerate(lanes):

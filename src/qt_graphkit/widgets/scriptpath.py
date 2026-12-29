@@ -2,6 +2,10 @@
 From the top: a title bar (what can be presented, the title, the time), the path with its steps,
 their names between two rules, and the moves in a box of their own.
 
+It stands out as a panel does: a shade of its own against the darker ground around it
+(``ground``, which the host gives its window), a border, a soft shadow, and the
+coloured mark of its family.
+
 It holds no rule: the path and the moves are ``SequenceStrip``'s, over any ``Track``. A host fills
 ``menu`` and says the time (``time``, ``again``). Without a track only the title bar is there,
 so that one can pick a script.
@@ -12,11 +16,39 @@ from __future__ import annotations
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 
-from qt_graphkit._qt import Qt, QtGui, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import follow
 from qt_graphkit.widgets.sequence import SequenceStrip
 
-MOVES = 2.0  # the moves, against the text of the path
+MOVES = 1.4  # the moves, against the text of the path
+HEAD = 1.5  # all of the title bar, the time included
+
+
+def ground(scheme: str) -> str:
+    """What the card stands on, so that it is seen to stand on something."""
+    return D.colour(scheme, "window")
+
+
+def shade(scheme: str) -> str:
+    """The card's own: lighter than the ground in each scheme."""
+    return D.colour(scheme, "surface" if D.scheme_of(scheme) == "light" else "surface-raised")
+
+
+class Title(QtWidgets.QLabel):
+    """In a narrow card it is cut with an ellipsis, and its tip has the whole."""
+
+    def minimumSizeHint(self) -> QtCore.QSize:  # noqa: N802 - Qt override
+        return QtCore.QSize(3 * self.fontMetrics().height(), super().minimumSizeHint().height())
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        room = self.contentsRect()
+        words = self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideRight, room.width()
+        )
+        self.setToolTip(self.text() if words != self.text() else "")
+        p = QtGui.QPainter(self)
+        p.setPen(self.palette().windowText().color())
+        p.drawText(room, Qt.AlignmentFlag.AlignVCenter, words)
 
 
 class ScriptpathControl(QtWidgets.QFrame):
@@ -32,7 +64,7 @@ class ScriptpathControl(QtWidgets.QFrame):
         self.menu_button.setToolTip("Present a guide script")
         self.menu_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menu_button.setMenu(self.menu)
-        self.title = QtWidgets.QLabel()
+        self.title = Title()
         self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.again = QtWidgets.QPushButton("From 0")
         self.again.setToolTip("Start the time again")
@@ -44,6 +76,10 @@ class ScriptpathControl(QtWidgets.QFrame):
         side = D.SPACE[2]
         head.setContentsMargins(side, D.SPACE[1], side, D.SPACE[0])
         head.setSpacing(side)
+        self.mark = QtWidgets.QFrame()  # which family it is of, as on a panel
+        self.mark.setObjectName("scriptpath-mark")
+        self.mark.setFixedWidth(D.SPACE[0])
+        head.addWidget(self.mark)
         head.addWidget(self.menu_button)
         head.addWidget(self.title, 1)
         head.addWidget(self.again)
@@ -57,6 +93,8 @@ class ScriptpathControl(QtWidgets.QFrame):
         layout.addWidget(self.strip)
         self.strip.changed.connect(self._changed)
         self.setFocusProxy(self.strip)
+        self._shadow = QtWidgets.QGraphicsDropShadowEffect(self)
+        self.setGraphicsEffect(self._shadow)
         self._changed()
         follow(self, self._draw)
 
@@ -73,18 +111,31 @@ class ScriptpathControl(QtWidgets.QFrame):
             f.setBold(bold)
             return f
 
-        self.title.setFont(sized(1.0, True))
-        self.time.setFont(sized(1.5, True))
+        for w in (self.title, self.time):
+            w.setFont(sized(HEAD, True))
         for w in (self.again, self.menu_button):
-            w.setFont(sized(0.85))
+            w.setFont(sized(HEAD))
         self.strip.set_font(font, MOVES)
 
     def _draw(self, scheme: str) -> None:
+        own = QtGui.QPalette()  # what is drawn by hand inside blends with the card's shade
+        own.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(shade(scheme)))
+        self.setPalette(own)
         line = f"border: {D.BORDER['thin']}px solid {D.colour(scheme, 'border-strong')}"
         self.setStyleSheet(
-            f"#scriptpath-control {{ {line}; border-radius: {D.RADII['xlarge']}px; }}"
-            f"#sequence-moves {{ {line}; border-radius: {D.RADII['large']}px; }}"
+            f"#scriptpath-control {{ background: {shade(scheme)}; {line}; "
+            f"border-radius: {D.RADII['xlarge']}px; }}"
+            f"#sequence-moves {{ background: {ground(scheme)}; {line}; "
+            f"border-radius: {D.RADII['large']}px; }}"
+            f"#scriptpath-mark {{ background: {D.family('talk')}; "
+            f"border-radius: {D.BORDER['thick']}px; }}"
         )
+        blur, down, alpha = D.shadow(1, scheme)
+        self._shadow.setBlurRadius(blur)
+        self._shadow.setOffset(0, down)
+        dark = QtGui.QColor(Qt.GlobalColor.black)
+        dark.setAlpha(alpha)
+        self._shadow.setColor(dark)
 
 
 __all__ = ["ScriptpathControl"]

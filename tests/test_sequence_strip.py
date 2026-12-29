@@ -19,7 +19,7 @@ from graphkit_core.sequence.presenting import ANSWER, DO, GO_ON, GOES_ON, WORDS
 from graphkit_core.talk import Aloud
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets import PresenterWindow, SequenceStrip
+from qt_graphkit.widgets import PresenterWindow, SequenceStrip, look, scriptpath
 from qt_graphkit.widgets.presenter import CHANGED, KEPT
 
 
@@ -260,12 +260,20 @@ def ambers(window):
 
 
 @pytest.fixture
-def asked(window, qapp):
-    """The window at a step with a question, on a dark ground."""
-    old = qapp.palette()
-    dark = QtGui.QPalette(old)
-    dark.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor("#1c1c1b"))
-    window.setPalette(dark)
+def dark(qapp):
+    """The application in the dark scheme, and as it was afterwards."""
+    old = qapp.palette(), qapp.styleSheet(), qapp.style().objectName(), qapp.property("worn")
+    look.wear(qapp, "dark")
+    yield
+    qapp.setStyleSheet(old[1])
+    qapp.setStyle(old[2])
+    qapp.setPalette(old[0])
+    qapp.setProperty("worn", old[3])
+
+
+@pytest.fixture
+def asked(dark, window):
+    """The window at a step with a question, in the dark scheme."""
     track = window.now.track = Walk("a", "b", "c")
     window.asks = lambda: (track.cursor.at, "Does it hide a box?") if track.cursor.at else None
     track.go("a")
@@ -347,11 +355,11 @@ def test_the_answer_has_the_whole_width_or_half_a_screen_it_fills(asked, qtbot):
     qtbot.waitUntil(lambda: asked.answer_part.maximumWidth() > asked.width())
 
 
-def test_the_moves_are_twice_as_large_in_the_middle_and_stay_where_they_are(asked):
+def test_the_moves_are_larger_in_the_middle_and_stay_where_they_are(asked):
     asked.resize(1500, 800)
     QtWidgets.QApplication.processEvents()
     strip, size = asked.strip, asked.font().pointSizeF()
-    assert strip.says.font().pointSizeF() == pytest.approx(2 * size)
+    assert strip.says.font().pointSizeF() == pytest.approx(scriptpath.MOVES * size)
     first, last = strip.buttons["start"].geometry(), strip.buttons["end"].geometry()
     box = strip.box.geometry()
     assert abs(box.left() - (strip.moves.width() - box.right())) <= 3
@@ -363,11 +371,11 @@ def test_the_moves_are_twice_as_large_in_the_middle_and_stay_where_they_are(aske
         places.append(strip.buttons["next"].geometry())
     assert len({p.left() for p in places}) == 1
     font = QtGui.QFont(asked.font())
-    font.setPointSizeF(size := 16)
+    font.setPointSizeF(size := 22)
     asked.set_font(font)
     asked.resize(620, 800)  # a narrow window: as large as fits
     QtWidgets.QApplication.processEvents()
-    assert asked.width() < 800 and strip.says.font().pointSizeF() < 2 * size
+    assert asked.width() < 800 and strip.says.font().pointSizeF() < scriptpath.MOVES * size
     assert strip.box.geometry().right() <= strip.moves.width()
 
 
@@ -383,7 +391,11 @@ def test_the_scriptpath_control_is_a_card_and_stays_as_high(asked):
         assert len({p.y() for p in path.strip.line._at.values()}) == 1
     assert len(highs) == 1
     bar = [w.geometry().left() for w in (path.menu_button, path.title, path.again, path.time)]
-    assert bar == sorted(bar) and bar[0] < 20 and path.width() - path.time.geometry().right() < 20
+    assert bar == sorted(bar) and bar[0] < 40 and path.width() - path.time.geometry().right() < 20
+    heads = {w.font().pointSizeF() for w in (path.menu_button, path.title, path.again, path.time)}
+    assert len(heads) == 1  # one line of one size
+    card, around = path.palette().window().color(), asked.palette().window().color()
+    assert card.lightness() > around.lightness()  # it stands out from the window
     asked.now.track = None
     asked.follow()  # nothing is shown: a script can still be picked
     assert path.menu_button.isVisible() and not path.strip.isVisible()

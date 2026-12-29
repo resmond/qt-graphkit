@@ -3172,3 +3172,9 @@ title and time, the steps, their names, the moves.
 2. `Mark.waits` (graphkit-core) says that the person does a step in the main window. Its tip says so in words.
 3. Border, rules and box are one thin grey (`border-strong`). Blue stays with the present step, amber with the attention (D96).
 4. The card is as high at every step. In a test of a script, results stand under the names and make it a line higher.
+
+**After the first look** (the same day, decided by the owner): it did not look like one of our cards yet.
+- **The whole card stands out from the window:** a lighter shade than the ground around it, a border and a soft shadow. The window's ground
+  is the table's `window`; the card is `surface-raised`, in the light scheme `surface`.
+- **The whole title bar has one size, the timer's,** with the coloured mark of the talk family at its left.
+- **The moves are about 30% smaller** than D96 had them: 1.4 times the path's text. Their box is sunk to the shade of the window's ground.
