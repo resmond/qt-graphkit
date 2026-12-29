@@ -94,7 +94,7 @@ GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
 MARK = 1.5  # the voice's mark, against the height of its name
-SMALL = (3.2, 1.0)  # em: the bars of the box in its small form
+SMALL = (2.1, 0.67)  # em: the bars of the box in its small form
 FACE, PLUS = 1.07, 1.35  # there, against the text: the face, and the button that opens it again
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
@@ -866,7 +866,7 @@ class GuideDisplay(QtCore.QObject):
         # the box stands off it (D105)
         self.fronts: list[QtWidgets.QWidget] = []
         self.keep_off: list[Callable[[], QtCore.QRect | None]] = []
-        self.options: Choices | None = None  # what a person may choose at a step: the host's (D105)
+        self.options: Choices | None = None  # what a person may choose at a step (``offer``)
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
@@ -975,6 +975,11 @@ class GuideDisplay(QtCore.QObject):
         self._clear.append((frame, keep))
         for widget in (frame, keep):
             widget.installEventFilter(self._stirs)
+
+    def offer(self, choices: Choices) -> None:
+        """What a person may choose at a step (D105): the host's."""
+        self.options = choices
+        choices.watch(self.avatar.counts)
 
     def lead_from(self, window: QtWidgets.QWidget, asks: bool = True) -> None:
         """A window the person leads the guide from (a presenter's): a click there is not one on the

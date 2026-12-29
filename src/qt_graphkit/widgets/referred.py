@@ -2,9 +2,9 @@
 a label close against the speaking box, the veil over all that is not referred to, and the
 options that fold out of the box (D105).
 
-A label says what its target is and has a check box: ticked it means "got it". Label, line and light
-then go, and the target is dimmed with the rest. It is no gate: what is left goes with the step, and
-is there again when the person comes back to it. Where the labels stand is graphkit-core's
+A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
+light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
+step, and is there again when the person comes back to it. Where the labels stand is graphkit-core's
 (``avatar.snuggle``). The veil lifts while the guide is not driving, so that the person sees all of
 the window whenever it is theirs.
 
@@ -33,6 +33,7 @@ from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colo
 if TYPE_CHECKING:
     from qt_graphkit.widgets.avatar import Avatar
 
+TOURS = frozenset((MOVES.PACE.name, MOVES.WAY.name, rules.OFF.name))  # seen only as it goes
 TICKED_MS = 300  # the tick is seen before its label goes
 
 
@@ -60,10 +61,14 @@ class GotIt(QtWidgets.QFrame):
             f"border: {edge} {colour}; }}"
         )
         says = f"{number}  {also.says}" if equal else also.says
-        self.tick = QtWidgets.QCheckBox(says.replace("&", "&&"))
-        self.tick.setToolTip("Got it: tick, and it is dimmed with the rest")
-        self.tick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.tick.toggled.connect(lambda on: got() if on else None)
+        if also.ticks:
+            self.tick = QtWidgets.QCheckBox(says.replace("&", "&&"))
+            self.tick.setToolTip("Got it: tick, and it is dimmed with the rest")
+            self.tick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.tick.toggled.connect(lambda on: got() if on else None)
+        else:
+            self.tick = QtWidgets.QLabel(says)
+            self.tick.setTextFormat(Qt.TextFormat.PlainText)
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(D.SPACE[1], D.SPACE[0], D.SPACE[1], D.SPACE[0])
         row.addWidget(self.tick)
@@ -98,6 +103,9 @@ class Referred(QtCore.QObject):
         self.labels: list[GotIt] = []
         self.bubble = OptionsBubble(avatar.display.window)
         self.bubble.shows.connect(avatar.show_me)
+        self.bubble.compares.connect(avatar.compare)
+        self.bubble.settles.connect(self._settle)
+        self.bubble.again.connect(self._again)
         avatar.box.options.clicked.connect(self._fold)
         self.known: set[str] = set()  # ticked, of those that stand from step to step
         self.got: set[str] = set()  # ticked in this step
@@ -121,8 +129,30 @@ class Referred(QtCore.QObject):
         box.has_options = bool(around.options) and choices is not None
         box.options.setChecked(box.has_options)
         if box.has_options:
-            moves = bool({MOVES.PACE.name, MOVES.WAY.name} & set(around.options))
-            self.bubble.fill(around.options, choices, moves, box.font())
+            self._fill()
+
+    def _fill(self) -> None:
+        """What is asked now, in its present round."""
+        choices = self.display.options
+        names = choices.open(self.around.options)
+        self.bubble.fill(names, choices, bool(TOURS & set(names)), self.avatar.box.font())
+
+    def next_round(self) -> None:
+        """The person has seen what they picked."""
+        choices = self.display.options
+        if any([choices.next_round(n) for n in choices.open(self.around.options) if n in TOURS]):
+            self._fill()
+
+    def _settle(self, name: str) -> None:
+        self.avatar.stop()
+        self.display.options.settle(name)
+        self._fill()
+        self._fold()
+
+    def _again(self) -> None:
+        self.display.options.again(self.around.options)
+        self._fill()
+        self._fold()
 
     def _fold(self) -> None:
         """The person folds the options away, or out again."""
@@ -195,7 +225,7 @@ class Referred(QtCore.QObject):
             new = shown and not label.isVisible()
             if shown:
                 start, tip = rules.line(plain(label.geometry()), plain(rect))
-                label.line.go(start, tip)
+                self.avatar.lead(label.line, label.light, start, tip, label.also.target, rect)
                 ring, open_at = d._ring(label.also.target, rect)
                 calm = label.also.kind == rules.STANDING
                 label.light.around(ring, frozenset() if calm and open_at is None else open_at)

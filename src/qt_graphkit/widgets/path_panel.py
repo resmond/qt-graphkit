@@ -1,10 +1,16 @@
-"""The scriptpath-control in the main window (D105): at the bottom right, where the cards of the
-bottom bar open, for as long as a script runs. It has the same track as the presenter's window.
+"""The scriptpath-control in the main window (D105), for as long as a script runs. It has the same
+track as the presenter's window.
 
 It is only there for a while, so it gives way: while it covers something, that shows through it,
 blurred if the person wants it so, and clicks go through too. The mouse resting on it brings it back
-(the rule is ``graphkit_core.see_through``). An open card has its own place, and this stands beside
-it.
+(the rule is ``graphkit_core.see_through``). Or it stays in front, or lies behind the boxes of the
+graph (``see_through.DEPTH``): then these are cut out of it, so that they are seen whole and take
+their own clicks.
+
+**It is the first with the mouse moves of all that floats** (D106, ``graphkit_core.floating``): drag
+it by its title or its free ground, Ctrl + wheel scales it, Ctrl + right-click opens its options,
+Alt + wheel changes how much shows through. It begins at the bottom left of the graph, beside an
+open card. Where the person put it, it stays (``floats``, which the host keeps).
 """
 
 from __future__ import annotations
@@ -12,7 +18,9 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from graphkit_core import floating as F
 from graphkit_core import see_through as T
+from graphkit_core.avatar import fold
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 from graphkit_core.space import clear_place
@@ -21,6 +29,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
+from qt_graphkit.widgets.options_bubble import FOLDS_MS, HOLDS_MS, OptionsBubble
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
 from qt_graphkit.widgets.pointing import drawn, plain
 from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground, shade
@@ -30,11 +39,14 @@ WIDE = 46  # em
 LOOKS_MS = 60  # how often it looks where the mouse is
 COVERS_MS = 400  # and what lies under it
 FADES_MS = 180
+TUNES = 1.2  # s after the wheel: so long one sees how clear it is now, though the mouse is on it
+NOTCH = 120  # of the wheel, as Qt counts
 COARSE = 14  # px that become one when what is behind is blurred
 
 
 class PathPanel(QtWidgets.QWidget):
     shown_changed = Signal(bool)
+    floated = Signal()  # the person moved or scaled it, or made it clearer
 
     def __init__(self, display: GuideDisplay, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__(display.window)
@@ -46,6 +58,20 @@ class PathPanel(QtWidgets.QWidget):
         self.mouse: Callable[[], QtCore.QPoint] = QtGui.QCursor.pos  # on the screen
         self.control = ScriptpathControl()
         self.control.compact()
+        self.control.bar.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.floats = F.Floating()
+        self._base: QtGui.QFont | None = None  # before it is scaled
+        self._drag: tuple[QtCore.QPoint, QtCore.QPoint] | None = None  # the mouse, the panel
+        self._drags = False
+        self._turned = 0  # of the wheel, less than a notch
+        self._tuned = -TUNES  # when the wheel last changed how clear it is
+        self._cut: QtGui.QRegion | None = None  # what is seen of it behind the boxes
+        self.options = OptionsBubble(display.window)
+        self.options.compares.connect(self._compare)
+        self.options.resets.connect(self.reset)
+        self._compares = QtCore.QTimer(self)
+        self._compares.setSingleShot(True)
+        self._compares.timeout.connect(self._compared)
         room = QtWidgets.QVBoxLayout(self)
         room.setContentsMargins(0, 0, 0, 0)
         self.inside = (
@@ -69,9 +95,11 @@ class PathPanel(QtWidgets.QWidget):
         self._timer.setInterval(LOOKS_MS)
         self._timer.timeout.connect(self.look)
         self.control.strip.changed.connect(self._changed)
-        display.lead_from(self, asks=False)
-        display.fronts.append(self)
+        for part in (self, self.options):
+            display.lead_from(part, asks=False)
+            display.fronts.append(part)
         display.keep_off.append(self.where)
+        display.keep_off.append(self._options_at)
         if display.options is not None:
             display.options.watch(self._picked)
         self.hide()
@@ -107,12 +135,16 @@ class PathPanel(QtWidgets.QWidget):
             self._timer.stop()
             self.state = T.SeeThrough()
             self._to(0.0, at_once=True)
+            self._behind_boxes(False)
+            self.options.hide()
         self.display.room_changed()
         self.shown_changed.emit(wanted)
 
     def set_font(self, font: QtGui.QFont) -> None:
+        self._base = QtGui.QFont(font)
         own = QtGui.QFont(font)
-        own.setPointSizeF(max(QtGui.QFontInfo(font).pointSizeF() * TEXT, 6.0))
+        share = TEXT * self.floats.scale
+        own.setPointSizeF(max(QtGui.QFontInfo(font).pointSizeF() * share, 6.0))
         self.setFont(own)
         self.control.set_font(own)
         self.place()
@@ -129,18 +161,176 @@ class PathPanel(QtWidgets.QWidget):
         self.control.strip.moves.setMinimumWidth(0)
         self.layout().activate()
         size = QtCore.QSize(wide, min(self.sizeHint().height(), room.height()))
-        home = QtCore.QRect(QtCore.QPoint(0, 0), size)
-        home.moveBottomRight(room.bottomRight())
-        cards = [
-            plain(QtCore.QRect(c.mapTo(window, QtCore.QPoint(0, 0)), c.size()))
-            for kind in (FloatingCard, MWidgetCardBody)
-            for c in window.findChildren(kind)
-            if c.isVisible() and c.window() is window
-        ]
-        at = drawn(clear_place(plain(room), plain(home), cards))
+        self._room = plain(room)
+        home = drawn(self.floats.at(self._room, (size.width(), size.height()), self._begins(size)))
+        cards = (
+            []
+            if self.floats.share is not None
+            else [
+                plain(QtCore.QRect(c.mapTo(window, QtCore.QPoint(0, 0)), c.size()))
+                for kind in (FloatingCard, MWidgetCardBody)
+                for c in window.findChildren(kind)
+                if c.isVisible() and c.window() is window
+            ]
+        )
+        at = drawn(clear_place(plain(room), plain(home), cards)) if cards else home
         if at != self.geometry():
             self.setGeometry(at)
             self._looked = -1.0
+            if self.options.isVisible():
+                self._fold_out()
+
+    def _begins(self, size: QtCore.QSize) -> tuple[float, float]:
+        """At the bottom left of the graph."""
+        port = self.display._widget("graph")
+        left = 0.0
+        if port is not None and port.isVisible():
+            x = port.mapTo(self.display.window, QtCore.QPoint(0, 0)).x() + D.SPACE[1]
+            left = (x - self._room.x) / max(self._room.width - size.width(), 1)
+        return min(max(left, 0.0), 1.0), 1.0
+
+    # ---- the mouse moves of all that floats ----------------------------------------------------
+    def _keep(self, floats: F.Floating) -> None:
+        self.floats = floats
+        self.floated.emit()
+
+    @staticmethod
+    def _held(event) -> dict[str, bool]:
+        mods, held = event.modifiers(), Qt.KeyboardModifier
+        return {
+            "ctrl": bool(mods & held.ControlModifier),
+            "alt": bool(mods & held.AltModifier),
+            "shift": bool(mods & held.ShiftModifier),
+        }
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        names = {Qt.MouseButton.LeftButton: F.LEFT, Qt.MouseButton.RightButton: F.RIGHT}
+        what = F.press(names.get(event.button(), ""), **self._held(event))
+        if what == F.OPTIONS:
+            self.turn_options()
+        elif what == F.MOVE and not self._on_a_step(event.position().toPoint()):
+            self._drag = event.globalPosition().toPoint(), self.pos()
+        event.accept()
+
+    def _on_a_step(self, spot: QtCore.QPoint) -> bool:
+        line = self.control.strip.line
+        here = line.mapFrom(self, spot)
+        return line.rect().contains(here) and bool(line.step_at(here))
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self._drag is None or not event.buttons() & Qt.MouseButton.LeftButton:
+            return
+        began, was = self._drag
+        way = event.globalPosition().toPoint() - began
+        self._drags = self._drags or way.manhattanLength() >= F.DRAGS
+        if self._drags:
+            to = plain(QtCore.QRect(was + way, self.size()))
+            self.floats = self.floats.moved(self._room, to)
+            self.place()
+
+    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        moved, self._drag, self._drags = self._drags, None, False
+        if moved:
+            self.floated.emit()
+            self.display.room_changed()
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
+        what = F.wheel(**self._held(event))
+        event.accept()
+        if not what:
+            return
+        turn = event.angleDelta()
+        self._turned += turn.y() or turn.x()  # with Alt some desktops turn it on its side
+        steps = int(self._turned / NOTCH)
+        self._turned -= steps * NOTCH
+        if what == F.SCALE:
+            self.scale(steps)
+        else:
+            self.clearer(steps)
+            self._alt_is_used(event)
+
+    def _alt_is_used(self, event) -> None:
+        """A menu bar takes Alt alone for its own. A move of the mouse tells it otherwise, the
+        wheel does not."""
+        moved = QtGui.QMouseEvent(
+            QtCore.QEvent.Type.MouseMove,
+            event.position(),
+            event.globalPosition(),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            event.modifiers(),
+        )
+        QtWidgets.QApplication.sendEvent(self, moved)
+
+    def scale(self, steps: int) -> None:
+        if (floats := self.floats.scaled(steps)) == self.floats:
+            return
+        self._keep(floats)
+        if self._base is not None:
+            self.set_font(self._base)
+        self.display.room_changed()
+
+    def clearer(self, steps: int) -> None:
+        if steps:
+            depth = self._depth()
+            self._keep(self.floats.clearer(depth, T.THROUGH[depth], steps))
+            self._tuned = self.clock()
+            self.look()
+
+    def restore(self, kept: object) -> None:
+        """As the host kept it (``floats.to_json()``)."""
+        self.floats = F.Floating.from_json(kept)
+        if self._base is not None:
+            self.set_font(self._base)
+
+    def reset(self) -> None:
+        self._keep(F.Floating())
+        self._tuned = -TUNES
+        if self._base is not None:
+            self.set_font(self._base)
+        self.display.room_changed()
+        if self.isVisible():
+            self.look()
+
+    # ---- its options ---------------------------------------------------------------------------
+    def turn_options(self) -> None:
+        choices = self.display.options
+        if self.options.isVisible() or choices is None:
+            self.options.hide()
+            return
+        names = [s.name for s in (T.DEPTH, T.BLUR) if s.name in choices.spreads]
+        font = self._base or self.font()
+        self.options.fill(names, choices, moves=False, font=font, rounds=False, resets=True)
+        self._fold_out()
+
+    def _fold_out(self) -> None:
+        box = plain(self.geometry())
+        size = self.options.size().width(), self.options.size().height()
+        inside, edge = self.options.inside.size(), 2 * D.BORDER["thick"]
+        size = inside.width() + edge, inside.height() + edge
+        at = fold(box, size, self.display.avatar.measure(None), None)
+        ms = FOLDS_MS if self.display.glide_ms > 0 and not self.options.isVisible() else 0
+        self.options.unfold(drawn(at), drawn(box), ms)
+        self.options.raise_()
+
+    def _options_at(self) -> QtCore.QRect | None:
+        return self.options.geometry() if self.options.isVisible() else None
+
+    def _compare(self, name: str) -> None:
+        choices = self.display.options
+        self._compared()
+        if (before := choices.before(name)) is not None:
+            self._compared_now = name
+            choices.show(name, before)
+            self._compares.start(HOLDS_MS)
+
+    _compared_now = ""
+
+    def _compared(self) -> None:
+        name, self._compared_now = self._compared_now, ""
+        self._compares.stop()
+        if name:
+            self.display.options.show(name, None)
 
     # ---- giving way ----------------------------------------------------------------------------
     def look(self) -> None:
@@ -152,16 +342,37 @@ class PathPanel(QtWidgets.QWidget):
             self._covers = self._in_the_way()
             if self.through:
                 self._look_behind()
-        spot = self.mapFromGlobal(self.mouse())
-        here = (spot.x(), spot.y()) if self.rect().contains(spot) else None
-        on = self.state.follow(self._covers, here, now)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, on)
-        self._to(self._much() if on else 0.0)
+        spot, depth = self.mapFromGlobal(self.mouse()), self._depth()
+        seen = self.rect().contains(spot) and (self._cut is None or self._cut.contains(spot))
+        here = (spot.x(), spot.y()) if seen else None
+        covers = self._covers and depth != T.FRONT
+        on = self.state.follow(covers, here, now)
+        self._behind_boxes(on and depth == T.BEHIND)
+        gives = on and depth == T.GIVES
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, gives)
+        clear = on or depth == T.FRONT or now - self._tuned < TUNES
+        self._to(self.floats.clear_in(depth, T.THROUGH[depth]) if clear else 0.0)
 
-    def _much(self) -> float:
+    def _behind_boxes(self, on: bool) -> None:
+        """The boxes of the graph are cut out of it, so that they are in front."""
+        cut = None
+        if on:
+            cut = QtGui.QRegion(self.rect())
+            for node in self.display.avatar._nodes():
+                if node.intersects(self.geometry()):
+                    cut -= node.translated(-self.pos())
+        if cut == self._cut:
+            return
+        self._cut = cut
+        if cut is None:
+            self.clearMask()
+        else:
+            self.setMask(cut)
+
+    def _depth(self) -> str:
         choices = self.display.options
-        known = choices is not None and T.SEEN.name in choices.spreads
-        return T.THROUGH[choices.now(T.SEEN.name) if known else T.SEEN.first]
+        known = choices is not None and T.DEPTH.name in choices.spreads
+        return choices.now(T.DEPTH.name) if known else T.DEPTH.first
 
     def _blurs(self) -> bool:
         choices = self.display.options
@@ -176,7 +387,12 @@ class PathPanel(QtWidgets.QWidget):
         return T.in_the_way(plain(self.geometry()), d.avatar.measure(d._at))
 
     def _picked(self, name: str) -> None:
-        if name in (T.SEEN.name, T.BLUR.name) and self.isVisible():
+        if name not in (T.DEPTH.name, T.BLUR.name):
+            return
+        if self.options.isVisible():
+            self.options.mark()
+        if self.isVisible():
+            self.state = T.SeeThrough()  # one sees it at once, wherever the mouse is
             self._looked = -1.0
             self.look()
             self.update()
@@ -207,6 +423,7 @@ class PathPanel(QtWidgets.QWidget):
 
     def settle(self) -> None:
         """At once as it will be (a picture is wanted)."""
+        self.options.settle()
         self._looked = -1.0
         self.look()
         if self._fades.state() == QtCore.QAbstractAnimation.State.Running:

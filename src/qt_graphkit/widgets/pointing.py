@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 from graphkit_core import screen_map as M
+from graphkit_core.avatar import ARROW, BALL, BRACKET, INSET
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
 
@@ -59,6 +60,7 @@ class Light(Through):
         self.thick, self.share = False, share
         self.calm = False  # not amber: it has nothing to do with the step (D105)
         self.open_at: frozenset[str] | None = None
+        self.outlined = True
 
     def around(self, rect: QtCore.QRect, open_at: frozenset[str] | None = None) -> None:
         if open_at != self.open_at:
@@ -66,6 +68,12 @@ class Light(Through):
             self.update()
         if rect != self.geometry():
             self.setGeometry(rect)
+
+    def outline(self, on: bool) -> None:
+        """Without it only the tint is left: a bracket along the edge says where it is."""
+        if on != self.outlined:
+            self.outlined = on
+            self.update()
 
     def flash(self) -> None:
         self.thick = True
@@ -95,7 +103,7 @@ class Light(Through):
                     p.drawLine(a, b)
             p.end()
             return
-        p.setPen(pen)
+        p.setPen(pen if self.outlined or self.thick else Qt.PenStyle.NoPen)
         color.setAlpha(round((110 if self.thick else 35) * self.share))
         if self.height() < 90:  # a tint on a button or a row; only the ring on a whole panel
             p.setBrush(color)
@@ -180,8 +188,9 @@ class Veil(Through):
 
 
 class Tether(Through):
-    """The line from the box's corner, and the arrow at its other end. ``share``: how strong it is,
-    for a secondary target less."""
+    """The line from the box's corner, and what it ends in (``avatar.end_for``): an arrow, a ball on
+    the edge of its target, or a bracket along it. ``share``: how strong it is, for a secondary
+    target less."""
 
     def __init__(self, window: QtWidgets.QWidget, share: float = 1.0) -> None:
         super().__init__(window)
@@ -189,37 +198,87 @@ class Tether(Through):
         self.look, self.share = D.PATH_LOOKS[D.PATH_LOOK], share
         self.calm = False  # dotted, and not amber (D105)
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
+        self.end = ARROW
+        self._bracket = QtCore.QLineF()  # along the edge of the target
 
     def head(self) -> float:
-        """The arrow's length, in px."""
+        """The arrow's length, in px; the ball is as wide."""
         return 8 + 4 * self.thick()
 
     def thick(self) -> float:
         return self.look.thick * self.share
 
-    def go(self, start: tuple[int, int], tip: tuple[int, int]) -> None:
+    def go(
+        self,
+        start: tuple[int, int],
+        tip: tuple[int, int],
+        end: str = ARROW,
+        at: Rect | None = None,
+        framed: bool = False,
+    ) -> None:
+        """``at``: the target, for a bracket along it. ``framed``: its frame is its own edge, else
+        a light goes around it."""
         a, b = QtCore.QPointF(*start), QtCore.QPointF(*tip)
         long = math.dist(start, tip)
-        if long > RING + self.head():
+        if long > RING + self.head() and not (framed and end == BALL):
             b -= (b - a) * (RING / long)
-        if (a, b) == (self.start, self.tip):
+        along = self._along(b, tip, at) if end == BRACKET and at is not None else QtCore.QLineF()
+        if (a, b, end, along) == (self.start, self.tip, self.end, self._bracket):
             return
-        self.start, self.tip = a, b
+        self.start, self.tip, self.end, self._bracket = a, b, end, along
         room = math.ceil(self.head()) + HALO
-        around = QtCore.QRectF(a, b).normalized().adjusted(-room, -room, room, room)
+        around = QtCore.QRectF(a, b).normalized()
+        if not along.isNull():
+            around = around.united(QtCore.QRectF(along.p1(), along.p2()).normalized())
+        around.adjust(-room, -room, room, room)
         self.setGeometry(around.toAlignedRect())
         self.update()
+
+    @staticmethod
+    def _along(b: QtCore.QPointF, tip: tuple[int, int], at: Rect) -> QtCore.QLineF:
+        """The bracket: along the edge of the target that the line comes to, a whole short edge or
+        a part of a long one."""
+        if tip[0] in (at.x, at.x + at.width):
+            return QtCore.QLineF(b.x(), at.y, b.x(), at.y + at.height)
+        left, right = max(tip[0] - INSET, at.x), min(tip[0] + INSET, at.x + at.width)
+        return QtCore.QLineF(left, b.y(), right, b.y())
+
+    def _ends(self, p: QtGui.QPainter, a, b, back, colour, more: float) -> None:
+        """What the line ends in; ``more``: px around it, of the ground's colour."""
+        if self.end == BALL:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colour)
+            wide = self.head() / 2 + more
+            p.drawEllipse(b, wide, wide)
+            return
+        if self.end == BRACKET and not self._bracket.isNull():
+            line = self._bracket.translated(-self.pos().toPointF())
+            hook = (b - a) / max(math.dist((a.x(), a.y()), (b.x(), b.y())), 1) * RING
+            hook = QtCore.QPointF(0, hook.y()) if line.dx() else QtCore.QPointF(hook.x(), 0)
+            pen = QtGui.QPen(colour, self.thick() + 2 * more)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolyline(
+                QtGui.QPolygonF([line.p1() + hook, line.p1(), line.p2(), line.p2() + hook])
+            )
+            return
+        along = b - back
+        wide = QtCore.QPointF(-along.y(), along.x()) * 0.45
+        pen = QtGui.QPen(colour, 1 + 2 * more)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(colour)
+        p.drawPolygon(QtGui.QPolygonF([b, back + wide, back - wide]))
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         a, b = self.start - self.pos().toPointF(), self.tip - self.pos().toPointF()
         long = math.dist((a.x(), a.y()), (b.x(), b.y()))
         if long < 1:
             return
-        along = (b - a) / long
-        across = QtCore.QPointF(-along.y(), along.x())
-        back = b - along * self.head()
-        wide = across * (self.head() * 0.45)
-        arrow = QtGui.QPolygonF([b, back + wide, back - wide])
+        back = b - (b - a) / long * self.head()
+        to = back if self.end == ARROW else b
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         amber = drawing_colour(self.calm)
@@ -233,12 +292,8 @@ class Tether(Through):
                     continue
                 pen.setDashPattern(DOTS)
             p.setPen(pen)
-            p.drawLine(a, back)
-            pen = QtGui.QPen(colour, 1 + 2 * more)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            p.setPen(pen)
-            p.setBrush(colour)
-            p.drawPolygon(arrow)
+            p.drawLine(a, to)
+            self._ends(p, a, b, back, colour, more)
         p.end()
 
 

@@ -19,7 +19,8 @@ name = "two"
 title = "Two more"
 target = "accept"
 text = "It accepts."
-also = [{ target = "show", says = "shows it" }, { target = "rows", says = "the rows" }]
+also = [{ target = "show", says = "shows it", tick = true },
+  { target = "rows", says = "the rows", tick = true }]
 [[step]]
 name = "plain"
 title = "Only one"

@@ -3373,3 +3373,30 @@ settled (blue), so there was room for the next thing to choose.
    with that problem, and does not run without it.
 6. **Moved by the person, the box goes on from where it was.** Before this, a click on the strip put it away and it appeared at the next step.
 7. **`PathPanel` leaves the question in the box.** Only the presenter's window takes the question over.
+
+## D106. Options in rounds, ends of the line, and one set of mouse moves for what floats (provisional) — 2026-12-29
+
+**Context.** The live review of D105. The options beside the box were liked, with a wish to go on choosing on the spot. The line needed an end
+that fits what it leads to. The scriptpath in the main window was there to try out windows that move, scale and let things show through.
+
+**Decided by the owner.**
+- **The line goes first and the box follows.** The pace that was picked was the fastest on offer, so it is now the middle of the range.
+- **Options are asked in rounds.** After "Show me" the bubble offers a new range around the pick. "Settled" closes a question and brings in
+  the next one; those still open stay. The last two picks can be compared.
+- **A label has a check box only where it is needed:** if it stays beyond its step, or if the script asks for one (`tick = true`).
+- **What a line leads to decides how it ends:** an arrow at one thing, a ball on the edge of a frame, a bracket at a row or a line of text.
+  From a frame the box stands farther away.
+- **One set of mouse moves for all that floats:** drag moves, Ctrl + wheel scales, Ctrl + right-click opens the options, Alt + wheel changes
+  how much shows through. The scriptpath has them first; other windows get them once they are liked.
+- **In the small form only the bars shrink,** by a third.
+
+**How.**
+1. **The rules are graphkit-core's:** `options.Choices` has the rounds, `avatar.end_for` the ends, `floating` the mouse moves and what is
+   kept of a floating window, `see_through.DEPTH` the three depths to try.
+2. **Not Ctrl + left-click for the options:** in graphs and lists it picks one more. That left-click keeps its meaning everywhere.
+3. **A drag begins at the title or on free ground,** never on a button or a step.
+4. **How clear it is belongs to its depth,** so that the one always in front can be firm and the one that gives way half clear. While the
+   wheel turns, one sees it at once, though the mouse is on the panel.
+5. **Behind the boxes** means that these are cut out of the panel: they are seen whole, and take their own clicks. Lines still run under it.
+6. **While it gives way, clicks and the wheel go to what is under it.** The mouse has to rest on it before the moves above work.
+7. **It begins at the bottom left of the graph,** and stays where it was dragged, in the same share of a window of another size.
