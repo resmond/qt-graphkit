@@ -10,6 +10,7 @@ loose pointer.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from graphkit_core import avatar as rules
@@ -185,6 +186,8 @@ class Avatar(QtCore.QObject):
         d, way = self.display, self._to - self._from
         across = math.hypot(d.window.width(), d.window.height())
         short, pace = LEISURE * d.glide_ms / 1000, moving.PACES[self._chosen(moving.PACE)]
+        if 0 < d.glide_ms < d.USUAL_MS:  # a host in a hurry: a rehearsal
+            pace = replace(pace, fastest=pace.fastest * d.USUAL_MS / d.glide_ms)
         inch = M.inch_of(d.window.screen().physicalDotsPerInch())
         far = math.hypot(way.x(), way.y())
         if not far:  # it is there: only its words change

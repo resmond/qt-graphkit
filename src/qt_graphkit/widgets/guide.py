@@ -793,6 +793,7 @@ class GuideDisplay(QtCore.QObject):
     """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
 
     ALL_NODES = "graph.nodes"  # the target that is all the nodes together (D104)
+    USUAL_MS = GLIDE_MS  # of a short way, where no host is in a hurry
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
@@ -1642,6 +1643,8 @@ class GuideDisplay(QtCore.QObject):
         if ring != self.light.geometry() or open_at != self.light.open_at:
             self.light.around(ring, open_at)
             self.light.raise_()
+            for part in self.fronts:
+                part.raise_()
             self.marker_bar.raise_()
             self.callout_box.raise_()
             self.pointer.move_tip(self._spot(rect, self._at))
@@ -1680,10 +1683,10 @@ class GuideDisplay(QtCore.QObject):
         labels = self.avatar.referred.labels
         parts = (
             self.avatar.referred.veil,
-            *self.fronts,
             self.avatar.layer,
             *(x.light for x in labels),
             self.light,
+            *self.fronts,  # the frame of what lies under them does not run over them
             self.receding.chip,
             self.talk_panel,
             self.marker_bar,

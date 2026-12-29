@@ -41,8 +41,7 @@ also = [
 
 
 @pytest.fixture
-def w(led, qtbot, monkeypatch):  # noqa: F811
-    monkeypatch.setitem(moving.PACES, "slow", moving.Pace(2.5, 60.0))  # tests do not wait
+def w(led, qtbot):  # noqa: F811
     led.run.leave()
     d = led.display
     d.avatar.referred.veil.fade_ms = 0
@@ -172,6 +171,8 @@ def test_the_scriptpath_stands_at_the_bottom_right_and_moves_the_script(w, panel
     panel.control.strip.buttons["next"].click()
     at(w, qtbot, "far")
     assert w.display.guide.state == "driving"  # its clicks are the guide's
+    order = w.children()
+    assert order.index(panel) > order.index(w.display.light)  # no frame runs over it
     assert not w.display._led_elsewhere()  # the question stays in the box
     w.run.leave()
     assert not panel.isVisible()
