@@ -2,6 +2,7 @@
 
 import pytest
 from graphkit_core.guide import DRIVING, GuideError
+from graphkit_core.mwidget import design
 from graphkit_core.talk import (
     ALL,
     CHOICES,
@@ -19,7 +20,7 @@ from graphkit_core.talk import (
 from PySide6.QtTest import QTest
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets import GraphWidget, GuideDisplay
+from qt_graphkit.widgets import GraphWidget, GuideDisplay, look
 from qt_graphkit.widgets.marks import COLOUR
 from qt_graphkit.widgets.unfolding import CARD_PT
 
@@ -526,3 +527,73 @@ def test_it_unfolds_as_the_other_cards_do_and_never_tears(window, tmp_path):
     panel.closed.connect(lambda: shut.append(1))
     click(window, panel.level_buttons["away"])
     assert shut and not panel.isVisible()
+
+
+# ---- the voice's own words in the callout (D101) ----
+SCRIPT = """
+kind = "guide script"
+title = "A tour"
+[[step]]
+name = "a"
+title = "A"
+target = "accept"
+text = "The button."
+spoken = "This button is yours to press."
+question = "Is it clear?"
+[[step]]
+name = "b"
+title = "B"
+target = "accept"
+text = "It has no words for the ear."
+"""
+
+
+@pytest.fixture
+def led(window):
+    """A guide script leads, and a voice reads it."""
+    from graphkit_core.sequence.run import ScriptRun
+    from graphkit_core.sequence.script import read_script
+
+    window.talk.choose(SPEAKING, ON)
+    window.run = ScriptRun(read_script(SCRIPT), window.display.guide)
+    window.run.next()
+    window.display.choose("Start")
+    return window
+
+
+def test_the_voices_own_words_stand_in_the_box_of_a_guide_script(led, qtbot):
+    box, target = led.display.callout_box, led.display._rect("accept")
+    assert box.words.isVisible() and not box.text.isVisible() and box.question.isVisible()
+    assert box.words.toPlainText() == "This button is yours to press."
+    assert box.words.height() >= box.words.document().size().height()  # nothing is cut off
+    assert led.rect().contains(box.geometry()) and not box.geometry().intersects(target)
+    amber = design.colour(look.scheme_at(), "agent")
+    assert amber in box.words.toHtml().lower() and led.display._beat.isActive()
+    size = box.size()
+    led.talk.voice.done("")  # it has ended: the words stay, without the amber
+    assert amber not in box.words.toHtml().lower() and box.size() == size
+    qtbot.waitUntil(lambda: not led.display._beat.isActive())
+    led.talk.choose(SPEAKING, OFF)
+    assert box.text.isVisible() and not box.words.isVisible()
+
+
+def test_words_around_the_heard_one_glide_in_the_box(led, monkeypatch):
+    from graphkit_core.talk import Aloud
+
+    box, said = led.display.callout_box, led.display.callout_box.speaks
+    lit = ((0, 4, 0.64), (5, 11, 0.85), (12, 14, 0.4))
+    monkeypatch.setattr(led.talk, "aloud", lambda: Aloud("saying", said, lit=lit))
+    led.display._follow_voice()
+    assert box.words.spoken.lit == {(a, b): level for a, b, level in lit}
+    assert [p[0] for p in box.words.spoken.places((5, 11))] == ["button"]
+
+
+def test_a_text_that_is_read_as_it_is_and_an_agents_callout_keep_their_looks(led):
+    box = led.display.callout_box
+    led.run.next()
+    assert box.text.isVisible() and not box.words.isVisible()
+    led.run.leave()
+    led.display.guide.start("An agent")
+    led.display.choose("Start")
+    led.display.guide.point("accept", "`save()` writes it.", spoken="It writes it.")
+    assert box.text.isVisible() and not box.words.isVisible()

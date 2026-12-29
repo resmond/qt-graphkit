@@ -22,6 +22,9 @@ the box, so that the space bar goes on.
 **While the voice reads** (D98) its own words stand large, and the ones around the
 word that is heard stand out (D99).
 
+Where the main window's box shows them too (``words_in_main``, D101), they are
+smaller here.
+
 **One thing is amber** (D96), in the guide's own colour: the words while they are read
 aloud, then what the person is to do. The rule is
 ``graphkit_core.sequence.presenting.attention``; here it is drawn.
@@ -59,7 +62,7 @@ from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.scriptpath import LookChoice, ScriptpathControl, ground
 from qt_graphkit.widgets.sequence import blend
-from qt_graphkit.widgets.spoken import SpokenWords
+from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page
 
 EMPTY = (
     "Nothing is being shown yet",
@@ -73,8 +76,6 @@ FADES = 0.2  # s for its amber to go
 SAVES = 1.15  # the same one while it saves: it has more to say
 ROOM = (56, 42)  # em: the window's size, until the person gives it another
 LINES = 4  # of the words, at least
-BEAT_MS = 16  # between looks at which word is said
-BRIGHTER = 0.75  # the word that is said: how far from amber to the strongest text
 NO_LIMIT = 16777215  # Qt's own largest size
 
 
@@ -83,40 +84,6 @@ def _html(text: str, font: QtGui.QFont) -> str:
     page, _ = markdown_html(text, font)
     body = page.partition("<body")[2].partition(">")[2].rpartition("</body>")[0]
     return body.replace("margin-top:12px", "margin-top:0px", 1).strip()  # close to its heading
-
-
-class Page(QtWidgets.QTextBrowser):
-    """Text to read: nothing is opened or fetched, and the keys stay the strip's."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setOpenLinks(False)
-        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.viewport().setAutoFillBackground(False)
-        self._shown = self._of = ""
-        self.spoken = SpokenWords(self)
-
-    def loadResource(self, _kind, _name):  # noqa: N802 - Qt override
-        return None
-
-    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
-        super().paintEvent(event)
-        self.spoken.paint()
-
-    def show_html(self, page: str, of: str = "") -> None:
-        """Another page starts at its top; the same one stays where it was scrolled to, also in
-        other colours (``of``: what it is about, when that did not change)."""
-        if page != self._shown:
-            bar = self.verticalScrollBar()
-            at = bar.value() if of and of == self._of else 0
-            if of != self._of:  # else the last words go out in the new colours
-                self.spoken.out()
-            self._shown, self._of = page, of
-            self.document().setDocumentMargin(3)  # its words begin where the heading above does
-            self.setHtml(page)
-            bar.setValue(at)
 
 
 KEPT = "Saved. The space bar goes on."
@@ -204,6 +171,8 @@ class PresenterWindow(QtWidgets.QWidget):
         self._asked: tuple[str, str] | None = None
         self._kept = ""  # the answer to it that the host has
         self._typed = False  # the person did, at this question
+        # the main window's own box lets the words glide too (D101): here they are smaller
+        self.words_in_main = False
         self.attention = NOWHERE  # what is amber
         self._voiced = False  # the last callout was read aloud
         self._font = QtGui.QFont(self.font())
@@ -374,6 +343,8 @@ class PresenterWindow(QtWidgets.QWidget):
         keeps.setRetainSizeWhenHidden(True)
         self.go_on.setSizePolicy(keeps)
         self.go_on.setVisible(bool(said))
+        small = self.words_in_main and self._said
+        self.words.setFont(self._sized(1.0 if small else LARGER))
         self.words.show_html(self._words_page(notes), f"{strip.at}|{notes.title}|{strip.ended}")
         self.beside.show_html(self._beside_page(notes), f"{strip.at}|{strip.ended}")
         self._light_words(aloud)

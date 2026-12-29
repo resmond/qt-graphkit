@@ -26,10 +26,16 @@ person's choices for Speaking, Listening and Selecting; a host shows it, and giv
 the **Space** key read it or stop it. The key then presses no button and does not pause the guide;
 in a box for typing it stays a space. What is in another window (a detached panel, a
 dialog) cannot be pointed at.
+
+**While a voice leads a guide script** (D101) the callout shows the voice's own words, and they
+glide along with it, as in the presenter's window. An agent's callout keeps its text: what the
+voice says of that may be only a summary.
 """
 
 from __future__ import annotations
 
+import html as html_
+import math
 import re
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -45,15 +51,19 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
+from graphkit_core.talk.controls import SAID
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.channel import WINDOW, channel, component_of, tell, way_back
 from qt_graphkit.widgets.cues import CueLayer
+from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.receding import Receding
+from qt_graphkit.widgets.sequence import blend
+from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
 
 # design's agent role (D69): not the selection's colour, so the guide is never taken for one
@@ -62,6 +72,8 @@ MARGIN = 10  # px between the guide's parts, and to the window's edge
 GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
+SPOKEN = 1.15  # the voice's words, against the callout's text
+TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
 LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
 DEAF_MS = 400  # a new callout's choices take no click for so long: a double click is one answer
@@ -388,6 +400,11 @@ class Callout(_Part):
         self.text.setTextFormat(Qt.TextFormat.RichText)  # only what ``markdown_html`` lets through
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.text.setWordWrap(True)
+        self.words = Page()  # the voice's own, in place of the text (D101)
+        self.words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.words.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.words.hide()
+        self.speaks, self._reads = "", False  # they, and whether they are still being read
         self.line = QtWidgets.QFrame()
         self.line.setObjectName("guide-line")
         self.line.setFixedHeight(1)
@@ -416,7 +433,7 @@ class Callout(_Part):
         self.row = QtWidgets.QHBoxLayout()
         self.box = QtWidgets.QVBoxLayout(self)
         self.box.setContentsMargins(12, 10, 12, 10)
-        for part in (self.text, self.line, self.question, self.said, self.reply):
+        for part in (self.text, self.words, self.line, self.question, self.said, self.reply):
             self.box.addWidget(part)
         last = QtWidgets.QHBoxLayout()
         last.addWidget(self.more)
@@ -435,10 +452,9 @@ class Callout(_Part):
     ) -> None:
         self.answer = answer
         self._appeared = time.monotonic()
-        self.markdown, self.asked = text, question
-        self.text.setVisible(bool(text))
+        self.markdown, self.asked, self.speaks = text, question, ""
+        self.words.spoken.out()
         self.question.setVisible(bool(question))
-        self.line.setVisible(bool(text and question))
         self.said.clear()
         self.said.hide()
         self.reply.clear()
@@ -456,6 +472,26 @@ class Callout(_Part):
             b.show()  # now: in a callout that is on the screen it has no size else
             self.buttons[choice] = b
         self._fit()
+
+    def speak(self, said: str, reads: bool) -> bool:
+        """Show the voice's own words instead of the text ("": the text), in amber until they were
+        read; whether the size may have changed."""
+        if (said, reads) == (self.speaks, self._reads):
+            return False
+        other, self.speaks, self._reads = said != self.speaks, said, reads
+        if other:
+            self._fit()
+        else:
+            self._write()
+        return other
+
+    def _write(self) -> None:
+        c, plain = D.COLOURS[scheme_at()], self.palette().windowText().color()
+        amber, title = QtGui.QColor(c["agent"]), QtGui.QColor(c["title"])
+        colour = amber if self._reads else plain
+        said = html_.escape(self.speaks)
+        self.words.show_html(f'<p style="margin:0;color:{colour.name()}">{said}</p>', self.speaks)
+        self.words.spoken.read(self.speaks, colour, blend(amber, title, BRIGHTER))
 
     def offer_more(self, now: str) -> bool:
         """The rest can be read aloud, or stopped (``Talk.more_now``); whether that changed."""
@@ -497,6 +533,9 @@ class Callout(_Part):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
+        self.text.setVisible(bool(self.markdown) and not self.speaks)
+        self.words.setVisible(bool(self.speaks))
+        self.line.setVisible(bool((self.markdown or self.speaks) and self.asked))
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         bold = QtGui.QFont(self.font())
@@ -522,11 +561,26 @@ class Callout(_Part):
             label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
             label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
             label.setFixedHeight(max(label.heightForWidth(label.width()), 0))
+        if self.speaks:
+            self._fit_words(inner)
         self.last.invalidate()
         self.row.invalidate()  # its buttons came or went: the old size is kept otherwise
         self.box.invalidate()
         self.box.activate()
         self.resize(self.sizeHint())
+
+    def _fit_words(self, wide: int) -> None:
+        font = QtGui.QFont(self.font())
+        font.setPointSizeF(QtGui.QFontInfo(font).pointSizeF() * SPOKEN)
+        self.words.setFont(font)
+        palette = QtGui.QPalette(self.palette())
+        palette.setColor(QtGui.QPalette.ColorRole.Base, palette.window().color())
+        self.words.setPalette(palette)
+        self._write()
+        self.words.setFixedWidth(wide)
+        self.words.document().setTextWidth(wide)
+        high = math.ceil(self.words.document().size().height())
+        self.words.setFixedHeight(min(high, round(TALLEST * self.parentWidget().height())))
 
     def _choice_pressed(self) -> None:
         self._early = (time.monotonic() - self._appeared) * 1000 < self.deaf_ms
@@ -701,6 +755,10 @@ class GuideDisplay(QtCore.QObject):
         self._space = False  # the key is down, and went to the rest of a callout
         self.callout_box.more.clicked.connect(lambda: self.guide.talk.more())
         self.answers = SpokenAnswers(self.guide)  # a host gives it to its line (D54)
+        self._beat = QtCore.QTimer(self)
+        self._beat.setTimerType(Qt.TimerType.PreciseTimer)
+        self._beat.setInterval(BEAT_MS)
+        self._beat.timeout.connect(self._follow_voice)
         self.guide.talk.watch(self._offer_more)
         self.marker_bar.stop.clicked.connect(lambda: self.guide.stop())
         self.marker_bar.carry_on.clicked.connect(lambda: self.guide.carry_on())
@@ -1224,8 +1282,28 @@ class GuideDisplay(QtCore.QObject):
 
     def _offer_more(self) -> None:
         more = self.callout_box.offer_more(self.guide.talk.more_now())
-        if self.callout_box.offer_aloud(self.answers.hint) or more:
+        words = self._speak()
+        if self.callout_box.offer_aloud(self.answers.hint) or more or words:
             self._place_callout()
+
+    def _speak(self) -> bool:
+        """The voice's own words in the box, while a guide script leads (D101)."""
+        box, talk = self.callout_box, self.guide.talk
+        said = talk.own_words(box.markdown) if self.guide.scripted else None
+        if said is None:
+            if box.speaks:  # it was answered, or something else is asked: they stay as they are
+                return box.speak(box.speaks, False)
+            return False
+        reads = talk.aloud().state != SAID
+        if said and reads and not self._beat.isActive():
+            self._beat.start()
+        return box.speak(said, bool(said) and reads)
+
+    def _follow_voice(self) -> None:
+        box, aloud = self.callout_box, self.guide.talk.aloud()
+        reads = box.speaks and box._reads and aloud is not None and aloud.text == box.speaks
+        if not box.words.spoken.light(aloud.lit if reads else None) and not reads:
+            self._beat.stop()
 
     def settle(self, said: str) -> None:
         self.callout_box.settle(said)

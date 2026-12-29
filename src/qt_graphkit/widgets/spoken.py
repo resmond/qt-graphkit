@@ -4,6 +4,7 @@
 darker) and heavier by its level, at the place it already has. Real bold is wider and would move
 the line at every word, so the letters are thickened where they stand. Which words, and how much, is
 graphkit-core's (``Aloud.lit``); it is asked for many times a second and moves smoothly by itself.
+``Page`` is such a page of text: the presenter's window and the guide's callout have one.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.sequence import blend
 
 GOES = 0.5  # s for a word at full strength to go out, once the voice has ended
+BEAT_MS = 16  # between looks at which word is said
+BRIGHTER = 0.75  # the word that is said: how far from amber to the strongest text
 SHOWS = 0.2  # from this level on a word is wholly drawn; below, it fades in
 HEAVIER = 0.05  # of the text's height: how much the letters are thickened
 Part = tuple[int, int]
@@ -129,4 +132,38 @@ def _x(line: QtGui.QTextLine, at: int) -> float:
     return x[0] if isinstance(x, tuple) else x
 
 
-__all__ = ["SpokenWords"]
+class Page(QtWidgets.QTextBrowser):
+    """Text to read: nothing is opened or fetched, and the keys stay the strip's."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setOpenLinks(False)
+        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.viewport().setAutoFillBackground(False)
+        self._shown = self._of = ""
+        self.spoken = SpokenWords(self)
+
+    def loadResource(self, _kind, _name):  # noqa: N802 - Qt override
+        return None
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        self.spoken.paint()
+
+    def show_html(self, page: str, of: str = "") -> None:
+        """Another page starts at its top; the same one stays where it was scrolled to, also in
+        other colours (``of``: what it is about, when that did not change)."""
+        if page != self._shown:
+            bar = self.verticalScrollBar()
+            at = bar.value() if of and of == self._of else 0
+            if of != self._of:  # else the last words go out in the new colours
+                self.spoken.out()
+            self._shown, self._of = page, of
+            self.document().setDocumentMargin(3)  # its words begin where the heading above does
+            self.setHtml(page)
+            bar.setValue(at)
+
+
+__all__ = ["Page", "SpokenWords"]

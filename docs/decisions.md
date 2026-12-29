@@ -3246,3 +3246,24 @@ liked, and for more than one colour: the window looked "overly antiseptic".
 3. **Nothing is deleted from the answers file:** `AnswerLog.withdraw` adds an empty answer, and the last one counts.
 4. **Where the window is narrow** the control bar first gives up its extra width, and only then its size.
 5. **Leaving a step** still keeps what was typed (as before), so nothing is lost by going on another way.
+
+## D101. The voice's words glide in the main window (provisional) — 2026-12-29
+
+**Context.** The words of the voice glide in the presenter's window (D98 to D100), so the eye is there and not on what is explained. The box
+in the main window showed a text of its own. It is to grow, in small steps, into a speaking avatar: an anchor for an explanation
+that speaks, and that reveals and stresses things as it goes.
+
+**Decided by the owner.**
+- **First step:** the voice's own words glide in the box beside what they are about. The box keeps its question and its Next button.
+- **The main window is where the eye belongs.** In the presenter's window the same words are smaller, for reference.
+- **It starts as a speaking card,** not as a figure. The voice's name and a small mark that moves with it are a later step, and so
+  is pointing at things in time with the words.
+
+**How.**
+1. **Only while a voice reads a guide script,** and only words that were written for it (`spoken`). With Speaking off the box shows the
+   step's `text`, as before (this changes D98: with a voice, `text` is no longer on the screen).
+2. **An agent's callout keeps its text.** What is spoken of that may be only a summary, and the rest would be lost.
+3. **`Talk.own_words`** (graphkit-core) says what the box shows; nothing about time or strength is new (D99, D100).
+4. **When the voice has ended the words stay** and lose their amber, so the box does not change its size under the pointer.
+5. **`widgets.spoken.Page`** is the page of text of both windows. In the box it lets clicks through, and a very long text scrolls along.
+6. **A rehearsal shows the words** in its pictures if it is given voices, and fails if the box then covers what it points at.
