@@ -3267,3 +3267,20 @@ that speaks, and that reveals and stresses things as it goes.
 4. **When the voice has ended the words stay** and lose their amber, so the box does not change its size under the pointer.
 5. **`widgets.spoken.Page`** is the page of text of both windows. In the box it lets clicks through, and a very long text scrolls along.
 6. **A rehearsal shows the words** in its pictures if it is given voices, and fails if the box then covers what it points at.
+
+## D102. The box says who speaks, and a mark moves with the voice (provisional) — 2026-12-29
+
+**Context.** The second step of the speaking avatar (D101): the box becomes a speaking card.
+
+**Decided by the owner.**
+- **The voice's name and a small mark that moves with it** stand above its words.
+
+**How.**
+1. **The mark follows the real loudness of the recording** (`talk.loudness`, `Aloud.loud`), so it is still in a pause and strong at a stressed
+   word. Each recording is measured against its own loud parts. It rises quickly and falls slowly.
+2. **It is a disc with a ring that widens** (`widgets.voice_mark`), in the teal of the voice's lane on the path (D99). Amber stays with where
+   to look.
+3. **The same delays as the words** (D98): the mark, the words and the sound go together.
+4. **A voice without a recording that can be looked at** (this computer's own, or an MP3 file) has a ring of one width while it speaks. The
+   computer's own has no name of a person: the box says "Guide", as the lane does.
+5. **`Speaker.who`** gives the name to the box and to the lane.

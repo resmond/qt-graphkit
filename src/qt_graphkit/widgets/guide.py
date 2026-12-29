@@ -28,7 +28,8 @@ in a box for typing it stays a space. What is in another window (a detached pane
 dialog) cannot be pointed at.
 
 **While a voice leads a guide script** (D101) the callout shows the voice's own words, and they
-glide along with it, as in the presenter's window. An agent's callout keeps its text: what the
+glide along with it, as in the presenter's window. Above them stand the voice's name and a mark that
+moves with how loud it is (D102). An agent's callout keeps its text: what the
 voice says of that may be only a summary.
 """
 
@@ -65,6 +66,7 @@ from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
+from qt_graphkit.widgets.voice_mark import VoiceMark
 
 # design's agent role (D69): not the selection's colour, so the guide is never taken for one
 ACCENT = D.colour("dark", "agent")
@@ -72,6 +74,7 @@ MARGIN = 10  # px between the guide's parts, and to the window's edge
 GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
+MARK = 1.5  # the voice's mark, against the height of its name
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
@@ -400,6 +403,15 @@ class Callout(_Part):
         self.text.setTextFormat(Qt.TextFormat.RichText)  # only what ``markdown_html`` lets through
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.text.setWordWrap(True)
+        self.voice = QtWidgets.QWidget()  # who speaks: the mark and the name (D102)
+        self.mark, self.name = VoiceMark(), QtWidgets.QLabel()
+        self.name.setTextFormat(Qt.TextFormat.PlainText)
+        who = QtWidgets.QHBoxLayout(self.voice)
+        who.setContentsMargins(0, 0, 0, 0)
+        who.setSpacing(D.SPACE[1])
+        who.addWidget(self.mark)
+        who.addWidget(self.name, 1)
+        self.voice.hide()
         self.words = Page()  # the voice's own, in place of the text (D101)
         self.words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.words.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -433,7 +445,15 @@ class Callout(_Part):
         self.row = QtWidgets.QHBoxLayout()
         self.box = QtWidgets.QVBoxLayout(self)
         self.box.setContentsMargins(12, 10, 12, 10)
-        for part in (self.text, self.words, self.line, self.question, self.said, self.reply):
+        for part in (
+            self.voice,
+            self.text,
+            self.words,
+            self.line,
+            self.question,
+            self.said,
+            self.reply,
+        ):
             self.box.addWidget(part)
         last = QtWidgets.QHBoxLayout()
         last.addWidget(self.more)
@@ -473,12 +493,14 @@ class Callout(_Part):
             self.buttons[choice] = b
         self._fit()
 
-    def speak(self, said: str, reads: bool) -> bool:
+    def speak(self, said: str, reads: bool, who: str = "") -> bool:
         """Show the voice's own words instead of the text ("": the text), in amber until they were
-        read; whether the size may have changed."""
-        if (said, reads) == (self.speaks, self._reads):
+        read, under the name of ``who`` speaks; whether the size may have changed."""
+        who = who or self.name.text()
+        if (said, reads, who) == (self.speaks, self._reads, self.name.text()):
             return False
         other, self.speaks, self._reads = said != self.speaks, said, reads
+        self.name.setText(who)
         if other:
             self._fit()
         else:
@@ -535,6 +557,7 @@ class Callout(_Part):
             part.setFont(self.font())
         self.text.setVisible(bool(self.markdown) and not self.speaks)
         self.words.setVisible(bool(self.speaks))
+        self.voice.setVisible(bool(self.speaks))
         self.line.setVisible(bool((self.markdown or self.speaks) and self.asked))
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
@@ -573,6 +596,15 @@ class Callout(_Part):
         font = QtGui.QFont(self.font())
         font.setPointSizeF(QtGui.QFontInfo(font).pointSizeF() * SPOKEN)
         self.words.setFont(font)
+        bold = QtGui.QFont(self.font())
+        bold.setBold(True)
+        self.name.setFont(bold)
+        palette = QtGui.QPalette(self.palette())
+        palette.setColor(QtGui.QPalette.ColorRole.WindowText, self.mark.colour())
+        self.name.setPalette(palette)
+        side = round(MARK * self.name.fontMetrics().height())
+        self.mark.setFixedSize(side, side)
+        self.voice.setFixedHeight(side)  # else its layout says so only later
         palette = QtGui.QPalette(self.palette())
         palette.setColor(QtGui.QPalette.ColorRole.Base, palette.window().color())
         self.words.setPalette(palette)
@@ -1297,12 +1329,14 @@ class GuideDisplay(QtCore.QObject):
         reads = talk.aloud().state != SAID
         if said and reads and not self._beat.isActive():
             self._beat.start()
-        return box.speak(said, bool(said) and reads)
+        return box.speak(said, bool(said) and reads, talk.speaker.who() or "Guide")
 
     def _follow_voice(self) -> None:
         box, aloud = self.callout_box, self.guide.talk.aloud()
         reads = box.speaks and box._reads and aloud is not None and aloud.text == box.speaks
-        if not box.words.spoken.light(aloud.lit if reads else None) and not reads:
+        lit = box.words.spoken.light(aloud.lit if reads else None)
+        moves = box.mark.follow(aloud.loud if reads else None)
+        if not (lit or moves or reads):
             self._beat.stop()
 
     def settle(self, said: str) -> None:

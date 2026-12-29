@@ -564,6 +564,9 @@ def led(window):
 def test_the_voices_own_words_stand_in_the_box_of_a_guide_script(led, qtbot):
     box, target = led.display.callout_box, led.display._rect("accept")
     assert box.words.isVisible() and not box.text.isVisible() and box.question.isVisible()
+    assert box.voice.isVisible() and box.name.text() == "Guide"  # the computer's has no name
+    assert box.voice.geometry().bottom() <= box.words.geometry().top()
+    assert box.voice.rect().contains(box.mark.geometry())  # whole, from the first time on
     assert box.words.toPlainText() == "This button is yours to press."
     assert box.words.height() >= box.words.document().size().height()  # nothing is cut off
     assert led.rect().contains(box.geometry()) and not box.geometry().intersects(target)
@@ -574,7 +577,28 @@ def test_the_voices_own_words_stand_in_the_box_of_a_guide_script(led, qtbot):
     assert amber not in box.words.toHtml().lower() and box.size() == size
     qtbot.waitUntil(lambda: not led.display._beat.isActive())
     led.talk.choose(SPEAKING, OFF)
-    assert box.text.isVisible() and not box.words.isVisible()
+    assert box.text.isVisible() and not box.words.isVisible() and not box.voice.isVisible()
+
+
+def test_the_mark_moves_with_the_voice_and_sinks_back(led, monkeypatch, qtbot):
+    from graphkit_core.talk import Aloud
+
+    box, now = led.display.callout_box, {"loud": 0.2}
+    said = box.speaks
+    monkeypatch.setattr(led.talk, "aloud", lambda: Aloud("saying", said, loud=now["loud"]))
+    monkeypatch.setattr(led.talk.speaker, "who", lambda: "Ada")
+    led.display._speak()
+    assert box.name.text() == "Ada"
+    led.display._follow_voice()
+    small, quiet = box.mark.reach(), box.mark.grab().toImage()
+    now["loud"] = 0.9
+    led.display._follow_voice()
+    assert box.mark.reach() > small and box.mark.reach() <= box.mark.width() / 2
+    assert box.mark.grab().toImage() != quiet
+    size = box.size()
+    monkeypatch.setattr(led.talk, "aloud", lambda: None)
+    qtbot.waitUntil(lambda: not led.display._beat.isActive())
+    assert box.mark.level == 0 and box.size() == size
 
 
 def test_words_around_the_heard_one_glide_in_the_box(led, monkeypatch):
