@@ -15,12 +15,12 @@ from graphkit_core.sequence import (
     Strip,
     Track,
 )
-from graphkit_core.sequence.presenting import ANSWER, DO, GO_ON, GOES_ON, WORDS
+from graphkit_core.sequence.presenting import ANSWER, DO, GO_ON, GO_ON_LEVEL, GOES_ON, SAVE, WORDS
 from graphkit_core.talk import Aloud
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import PresenterWindow, SequenceStrip, look, scriptpath
-from qt_graphkit.widgets.presenter import CHANGED, KEPT
+from qt_graphkit.widgets.presenter import CHANGED, CLEARED, KEPT
 
 
 class Walk(Track):
@@ -254,7 +254,7 @@ def ambers(window):
         out.append("box")
     if AMBER in window.beside.toHtml():
         out.append("waits")
-    if AMBER in window.go_on.styleSheet():
+    if window.go_on.aim:
         out.append("button")
     return out
 
@@ -293,8 +293,40 @@ def test_amber_goes_from_the_words_to_the_question_to_the_button(asked, qtbot):
     asked._pause.setInterval(50)
     qtbot.keyClicks(asked.answer, "no")
     assert asked.attention == ANSWER
+    assert not asked.go_on.aim and asked.go_on.text() == SAVE
     qtbot.waitUntil(lambda: asked.attention == GO_ON)  # they stopped typing
-    assert ambers(asked) == ["button"] and asked.go_on.text() == GOES_ON
+    assert ambers(asked) == ["button"] and asked.go_on.text() == SAVE
+    slow = asked.go_on._moves.duration()
+    qtbot.keyClick(asked.answer, Qt.Key.Key_Return)
+    assert asked.go_on.text() == GOES_ON and asked.go_on.aim == GO_ON_LEVEL
+    assert asked.go_on._moves.duration() * 4 < slow  # done: it need not wait any more
+    qtbot.waitUntil(lambda: asked.go_on.level == GO_ON_LEVEL)
+
+
+def test_the_button_saves_what_is_typed_before_it_goes_on(asked, qtbot):
+    got, track = [], asked.now.track
+    asked.answered.connect(lambda key, text: got.append((key, text)))
+    assert asked._pause.interval() == 20_000 and not asked.clear.isEnabled()
+    qtbot.keyClicks(asked.answer, "no")
+    high = asked.go_on.height()
+    qtbot.mouseClick(asked.go_on, Qt.MouseButton.LeftButton)
+    assert got == [("a", "no")] and track.cursor.at == "a" and asked.go_on.text() == GOES_ON
+    assert asked.go_on.height() == high
+    qtbot.keyClick(asked.strip.line, Qt.Key.Key_Space)
+    assert track.cursor.at == "b" and got == [("a", "no")]
+
+
+def test_a_comment_is_cleared_and_what_was_kept_is_taken_back(asked, qtbot):
+    got = []
+    asked.answered.connect(lambda key, text: got.append((key, text)))
+    qtbot.keyClicks(asked.answer, "no")
+    qtbot.mouseClick(asked.clear, Qt.MouseButton.LeftButton)
+    assert not got and asked.answer.toPlainText() == "" and asked.go_on.text() == GOES_ON
+    qtbot.keyClicks(asked.answer, "yes")
+    qtbot.keyClick(asked.answer, Qt.Key.Key_Return)
+    qtbot.mouseClick(asked.clear, Qt.MouseButton.LeftButton)
+    assert got == [("a", "yes"), ("a", "")] and asked.attention == ANSWER
+    assert asked.answer_state.text() == CLEARED and not asked.clear.isEnabled()
 
 
 def test_who_types_before_the_voice_is_done_is_not_called_back(asked, qtbot):

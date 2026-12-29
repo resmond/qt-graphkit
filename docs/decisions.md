@@ -3224,3 +3224,25 @@ liked, and for more than one colour: the window looked "overly antiseptic".
    the present step. `ScriptpathControl.set_look` changes it, `LookChoice` is the radio buttons, and the host keeps the
    choice. A click on one leaves the space bar with the window.
 5. **A step tells its lane by its place too,** and a done one by its tick, never by colour alone.
+
+## D100. A longer trail, a button that saves first, a wider control bar (provisional) — 2026-12-29
+
+**Context.** The live review of D99. The gliding words and the lanes were liked; what was left were finer points.
+
+**Decided by the owner.**
+- **The heard word is a little weaker, and three words trail instead of two,** each a quarter weaker than the one before.
+- **Rich colours** are the ones to begin with. The radio buttons stay until there is a setting.
+- **The large button does not hurry who is typing.** It waits 20 s after the last key, then rises slowly, to half the amber it had. Enter
+  brings it there quickly.
+- **While something typed is not saved, the button saves it** ("Save comment?"), and it does not go on in the same press.
+- **`Clear comment`** empties the box, and a kept answer no longer counts.
+- **The control bar** is less tall and wider, with more room at its sides. **The names of the steps** are a third larger.
+- **A step with a question stands in the person's lane,** since they are the one who acts.
+
+**How.**
+1. **Strengths** (`talk.emphasis`): next 0.4, heard 0.85, then 0.64, 0.43 and 0.21. So up to five words stand out.
+2. **The times and strengths of the button** are the core's (`sequence.presenting`: `TYPING`, `RISES`, `RISES_SLOWLY`, `GO_ON_LEVEL`). It has
+   the same half strength at every step. `GlowButton` draws it; told twice, it only gets quicker.
+3. **Nothing is deleted from the answers file:** `AnswerLog.withdraw` adds an empty answer, and the last one counts.
+4. **Where the window is narrow** the control bar first gives up its extra width, and only then its size.
+5. **Leaving a step** still keeps what was typed (as before), so nothing is lost by going on another way.

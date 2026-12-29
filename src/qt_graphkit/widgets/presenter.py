@@ -16,6 +16,9 @@ was typed is kept without Enter too, when the person goes on or closes the windo
 is kept once, however often Enter is pressed. Enter also takes the cursor out of
 the box, so that the space bar goes on.
 
+**The large button** saves what is typed and not saved yet, and goes on once it is (D100);
+``Clear comment`` empties the box, and takes a kept answer back (``answered(key, "")``).
+
 **While the voice reads** (D98) its own words stand large, and the ones around the
 word that is heard stand out (D99).
 
@@ -34,9 +37,14 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Notes, Presenting, Track
 from graphkit_core.sequence.presenting import (
     ANSWER,
+    CLEAR,
     DO,
     GO_ON,
+    GO_ON_LEVEL,
     NOWHERE,
+    RISES,
+    RISES_SLOWLY,
+    TYPING,
     WORDS,
     attention,
     go_on_says,
@@ -61,11 +69,12 @@ EMPTY = (
 )
 LARGER = 1.25  # the words of the present step, beside the rest of the window
 GOES_ON = 1.5  # the button that goes on
+FADES = 0.2  # s for its amber to go
+SAVES = 1.15  # the same one while it saves: it has more to say
 ROOM = (56, 42)  # em: the window's size, until the person gives it another
 LINES = 4  # of the words, at least
 BEAT_MS = 16  # between looks at which word is said
 BRIGHTER = 0.75  # the word that is said: how far from amber to the strongest text
-PAUSE_MS = 1200  # without a key: they are done typing
 NO_LIMIT = 16777215  # Qt's own largest size
 
 
@@ -110,8 +119,10 @@ class Page(QtWidgets.QTextBrowser):
             bar.setValue(at)
 
 
-KEPT = "Kept. The space bar goes on."
-CHANGED = "Not kept yet: Enter keeps it, and so does going on"
+KEPT = "Saved. The space bar goes on."
+CHANGED = "Not saved yet: Enter saves it, and so does going on"
+CLEARED = "Cleared: the answer you had saved no longer counts."
+STAYS = f"Your saved answer still counts. “{CLEAR}” takes it back."
 
 
 class AnswerBox(QtWidgets.QPlainTextEdit):
@@ -125,6 +136,49 @@ class AnswerBox(QtWidgets.QPlainTextEdit):
             self.kept.emit(self.toPlainText())
             return
         super().keyPressEvent(event)
+
+
+class GlowButton(QtWidgets.QPushButton):
+    """A button that turns amber as far as it is told to, in the time it is told to take."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.level = self.aim = 0.0
+        self._until = 0.0  # when it is there
+        self._moves = QtCore.QVariantAnimation(self)
+        self._moves.setEasingCurve(QtCore.QEasingCurve.Type.InOutSine)
+        self._moves.valueChanged.connect(self._at)
+
+    def glow(self, aim: float, seconds: float) -> None:
+        """Told again on the way there, it only ever gets quicker."""
+        until = time.monotonic() + seconds
+        if aim == self.aim and (self.level == aim or until >= self._until):
+            return
+        self.aim, self._until = aim, until
+        self._moves.stop()
+        self._moves.setDuration(round(1000 * seconds))
+        self._moves.setStartValue(self.level)
+        self._moves.setEndValue(float(aim))
+        self._moves.start()
+
+    def _at(self, level: float) -> None:
+        self.level = level
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        if not self.level:
+            return
+        scheme = scheme_at()
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        amber = QtGui.QColor(D.colour(scheme, "agent"))
+        amber.setAlphaF(self.level)
+        p.setBrush(amber)
+        p.drawRoundedRect(self.rect(), D.RADII["small"], D.RADII["small"])
+        p.setPen(QtGui.QColor(D.colour(scheme, "title")))
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
 
 
 class PresenterWindow(QtWidgets.QWidget):
@@ -152,6 +206,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self._typed = False  # the person did, at this question
         self.attention = NOWHERE  # what is amber
         self._voiced = False  # the last callout was read aloud
+        self._font = QtGui.QFont(self.font())
         self._said = ""  # the voice's own words, when they are the ones shown large
 
         self.path = ScriptpathControl()
@@ -163,7 +218,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self.step.setWordWrap(True)
         self.step.setContentsMargins(3, 0, 3, 0)  # a large J reaches left of where it begins
         self.words, self.beside = Page(), Page()
-        self.go_on = QtWidgets.QPushButton()
+        self.go_on = GlowButton()
         self.go_on.setObjectName("presenter-go-on")
         self.go_on.setAutoDefault(False)
         self.go_on.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -175,16 +230,23 @@ class PresenterWindow(QtWidgets.QWidget):
         self.question.setWordWrap(True)
         self.answer = AnswerBox()
         self.answer.setObjectName("presenter-answer")
-        self.answer.setPlaceholderText("Your answer (Enter keeps it, Shift+Enter: a new line)")
+        self.answer.setPlaceholderText("Your answer (Enter saves it, Shift+Enter: a new line)")
         self.answer.setTabChangesFocus(True)
         self.answer_state = QtWidgets.QLabel()
         self.answer_state.setTextFormat(Qt.TextFormat.PlainText)
+        self.clear = QtWidgets.QPushButton(CLEAR)
+        self.clear.setObjectName("presenter-clear")
+        self.clear.setAutoDefault(False)
+        self.clear.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        foot = QtWidgets.QHBoxLayout()
+        foot.addWidget(self.answer_state, 1)
+        foot.addWidget(self.clear)
         ask = QtWidgets.QVBoxLayout(self.answer_part)
         ask.setContentsMargins(0, 6, 0, 0)
         ask.setSpacing(4)
         ask.addWidget(self.question)
         ask.addWidget(self.answer)
-        ask.addWidget(self.answer_state)
+        ask.addLayout(foot)
         self.answer_part.hide()
         left = QtWidgets.QVBoxLayout()
         left.addWidget(self.step)
@@ -222,10 +284,11 @@ class PresenterWindow(QtWidgets.QWidget):
         self.answer.kept.connect(self._entered)
         self.answer.textChanged.connect(self._answer_edited)
         self.strip.changed.connect(self._show)
-        self.go_on.clicked.connect(lambda: self.strip.move_by("next"))
+        self.go_on.clicked.connect(self._press_go_on)
+        self.clear.clicked.connect(self._clear)
         self._pause = QtCore.QTimer(self)
         self._pause.setSingleShot(True)
-        self._pause.setInterval(PAUSE_MS)
+        self._pause.setInterval(round(1000 * TYPING))
         self._pause.timeout.connect(self._attend)
         self._beat = QtCore.QTimer(self)
         self._beat.setTimerType(Qt.TimerType.PreciseTimer)
@@ -289,7 +352,8 @@ class PresenterWindow(QtWidgets.QWidget):
             self.attention = NOWHERE
             return
         notes, strip = track.notes(), track.strip()
-        said, can = go_on_says(strip, notes)
+        unsaved = self._unsaved()
+        said, can = go_on_says(strip, notes, unsaved)
         aloud = self.aloud()
         if aloud is not None:
             self._voiced = aloud.state != SILENT
@@ -304,6 +368,7 @@ class PresenterWindow(QtWidgets.QWidget):
             answered=bool(self.answer.toPlainText().strip()),
         )
         self.go_on.setText(said)
+        self.go_on.setFont(self._sized(SAVES if unsaved else GOES_ON, bold=True))
         self.go_on.setEnabled(can)
         keeps = self.go_on.sizePolicy()  # its room stays, so that the words above do not move
         keeps.setRetainSizeWhenHidden(True)
@@ -324,8 +389,11 @@ class PresenterWindow(QtWidgets.QWidget):
             f"#presenter-answer {{ border: {D.BORDER['thick']}px solid {edge}; "
             f"border-radius: {D.RADII['medium']}px; }}",
         )
-        fill = f"background: {amber}; color: {D.colour(scheme, 'on-mark')}; border-color: {amber};"
-        self._dress(self.go_on, f"#presenter-go-on {{ {fill} }}" if on == GO_ON else "")
+        self.clear.setEnabled(bool(self._kept or self.answer.toPlainText()))
+        if on == GO_ON:  # what is typed and not saved: they only stopped, so it comes slowly
+            self.go_on.glow(GO_ON_LEVEL, RISES_SLOWLY if unsaved else RISES)
+        else:
+            self.go_on.glow(0.0, FADES)
 
     def _light_words(self, aloud: Aloud | None) -> None:
         """While the voice reads the large words, those around the one it says stand out (D99)."""
@@ -354,9 +422,16 @@ class PresenterWindow(QtWidgets.QWidget):
         """What the part with the focus did not use: the answer box and a button use Space."""
         if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
             if self.strip.track is not None and self.go_on.isEnabled():
-                self.strip.move_by("next")
+                self._press_go_on()
             return
         super().keyPressEvent(event)
+
+    def _press_go_on(self) -> None:
+        """What it says: save, or go on."""
+        if self._unsaved():
+            self._entered(self.answer.toPlainText())
+        else:
+            self.strip.move_by("next")
 
     # ---- the answer to the present step's question ---------------------------------------------
     def _show_question(self) -> None:
@@ -384,6 +459,23 @@ class PresenterWindow(QtWidgets.QWidget):
         if self._asked is not None and self.answer.toPlainText().strip():
             self._keep_answer(self.answer.toPlainText())
 
+    def _unsaved(self) -> bool:
+        """Something is typed that the host does not have yet."""
+        text = self.answer.toPlainText().strip()
+        return self._asked is not None and bool(text) and text != self._kept
+
+    def _clear(self) -> None:
+        """An empty box to type in; what was kept is taken back."""
+        if self._asked is None:
+            return
+        self.answer.clear()
+        if self._kept:
+            self._kept = ""
+            self.answered.emit(self._asked[0], "")
+            self.answer_state.setText(CLEARED)
+        self._attend()
+        self.answer.setFocus()
+
     def _entered(self, text: str) -> None:
         """Enter: they are done with it, and the space bar goes on."""
         self._keep_answer(text)
@@ -396,7 +488,7 @@ class PresenterWindow(QtWidgets.QWidget):
         if self._asked is None:
             return
         if not text.strip():
-            self.answer_state.setText("Nothing to keep yet")
+            self.answer_state.setText("Nothing to save yet")
             return
         if text.strip() != self._kept:
             self._kept = text.strip()
@@ -405,7 +497,8 @@ class PresenterWindow(QtWidgets.QWidget):
 
     def _answer_edited(self) -> None:
         text = self.answer.toPlainText().strip()
-        self.answer_state.setText("" if not text else KEPT if text == self._kept else CHANGED)
+        empty = STAYS if self._kept else ""
+        self.answer_state.setText(empty if not text else KEPT if text == self._kept else CHANGED)
         self._typed = bool(text)
         if text:
             self._pause.start()
@@ -495,15 +588,15 @@ class PresenterWindow(QtWidgets.QWidget):
         self._show_time()
 
     # ---- its looks and its place ----------------------------------------------------------------
+    def _sized(self, share: float, bold: bool = False) -> QtGui.QFont:
+        f = QtGui.QFont(self._font)
+        f.setPointSizeF(self._font.pointSizeF() * share)
+        f.setBold(bold)
+        return f
+
     def set_font(self, font: QtGui.QFont) -> None:
+        self._font, sized = QtGui.QFont(font), self._sized
         self.setFont(font)
-
-        def sized(share: float, bold: bool = False) -> QtGui.QFont:
-            f = QtGui.QFont(font)
-            f.setPointSizeF(font.pointSizeF() * share)
-            f.setBold(bold)
-            return f
-
         self.step.setFont(sized(1.9, True))
         self.words.setFont(sized(LARGER))
         self.beside.setFont(font)
@@ -518,7 +611,12 @@ class PresenterWindow(QtWidgets.QWidget):
             self.resize(ROOM[0] * em, ROOM[1] * em)
         self.answer_state.setFont(sized(0.85))
         self.path.set_font(font)
+        for part in (self.looks, *self.looks.findChildren(QtWidgets.QWidget)):
+            part.setFont(font)
+        self.clear.setFont(font)
         self.go_on.setFont(sized(GOES_ON, True))
+        self.go_on.setMinimumHeight(0)  # the same, whatever it says: the words above stay
+        self.go_on.setMinimumHeight(self.go_on.sizeHint().height())
         self.pressed.setFont(sized(0.85))
         head, says = EMPTY
         self.empty.setFont(font)

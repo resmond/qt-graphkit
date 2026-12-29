@@ -32,6 +32,7 @@ from qt_graphkit.widgets.look import scheme_at
 TICK, CROSS, DASH = "✓", "✗", "–"
 SIGNS = {PASSED: TICK, FAILED: CROSS}
 NEXTS = ("Next", "Finish", "Begin", "Go on")  # what the button may say: room for each
+NAMES = 4 / 3  # in a card, the steps' names against the text of the path (D100)
 TIGHT = 4.5  # em between two steps: with less, only the present step has its label
 AXES = {
     ORDER: "In order. The distances say nothing about time.",
@@ -88,6 +89,17 @@ class StripLine(QtWidgets.QWidget):
     def _em(self) -> int:
         return self.fontMetrics().height()
 
+    def _names(self, bold: bool = False) -> QtGui.QFont:
+        """The font of the steps' names."""
+        font = QtGui.QFont(self.font())
+        if self.in_card and font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * NAMES)
+        font.setBold(bold)
+        return font
+
+    def _name_em(self) -> int:
+        return QtGui.QFontMetrics(self._names()).height()
+
     def _lanes(self):
         return lanes_of(self.strip) if self.strip and not self.one_path else ()
 
@@ -117,8 +129,9 @@ class StripLine(QtWidgets.QWidget):
 
     def _band(self) -> int:
         """How high the room of the steps' names is, and of the results under them."""
-        em = self._em()
-        return round((2.0 if self.in_card else 1.6) * em) + (em if self._results() else 0)
+        em, own = self._em(), self._name_em()
+        air = 0.6 if self.in_card else 0.2
+        return round(1.4 * own + air * em) + (em if self._results() else 0)
 
     def _names_at(self) -> int:
         """Where the names begin, from the top."""
@@ -141,8 +154,8 @@ class StripLine(QtWidgets.QWidget):
             return
         lanes = self._lanes()
         names = max((fm.horizontalAdvance(name) for _, name in lanes), default=0)
-        bold = QtGui.QFontMetrics(self._bold())
-        half = [min(bold.horizontalAdvance(t), 9 * em) // 2 for t in (s.start, s.end)]
+        bold, own = QtGui.QFontMetrics(self._names(bold=True)), self._name_em()
+        half = [min(bold.horizontalAdvance(t), 9 * own) // 2 for t in (s.start, s.end)]
         side = em if self.in_card else em // 2
         self._left = (self._aside() + names + em if names else 0) + half[0] + side
         self._right = max(self.width() - half[1] - side, self._left + em)
@@ -153,7 +166,7 @@ class StripLine(QtWidgets.QWidget):
             x = round(self._left + share * (self._right - self._left))
             y = self._row_y(rows.get(mark.lane, 0))
             self._at[mark.key] = QtCore.QPoint(x, y)
-            self._tight = wide < TIGHT * em
+            self._tight = wide < TIGHT * own
             self.spots[mark.key] = QtCore.QRect(
                 round(x - wide / 2) + 3, 0, max(round(wide) - 6, em), self.height()
             )
@@ -239,9 +252,9 @@ class StripLine(QtWidgets.QWidget):
         p.setBrush(accent if here else blend(text, back, 0.4))
         thick, high = max(em // 3, 5), round(1.1 * em)
         p.drawRoundedRect(at.x() - thick // 2, at.y() - high // 2, thick, high, 2, 2)
-        p.setFont(self._bold() if here else self.font())
+        p.setFont(self._names(bold=here))
         p.setPen(text if here else blend(text, back, 0.4))
-        room = QtCore.QRect(at.x() - half - 2, base, 2 * half + 4, round(1.4 * em))
+        room = QtCore.QRect(at.x() - half - 2, base, 2 * half + 4, round(1.4 * self._name_em()))
         words = p.fontMetrics().elidedText(words, Qt.TextElideMode.ElideRight, room.width())
         p.drawText(room, Qt.AlignmentFlag.AlignCenter, words)
 
@@ -283,7 +296,7 @@ class StripLine(QtWidgets.QWidget):
         p.setFont(self._bold())
         p.setPen(ink)
         p.drawText(disc, Qt.AlignmentFlag.AlignCenter, sign)
-        p.setFont(self._bold() if strong else self.font())
+        p.setFont(self._names(bold=strong))
         p.setPen(text if strong or mark.state == DONE else quiet)
         room = self._label_room(mark, base)
         words = p.fontMetrics().elidedText(
@@ -292,7 +305,8 @@ class StripLine(QtWidgets.QWidget):
         p.drawText(room, Qt.AlignmentFlag.AlignCenter, words)
         if mark.result:
             p.setPen(text if mark.result == FAILED else quiet)
-            room.translate(0, round(1.1 * em))
+            p.setFont(self._bold() if strong else self.font())
+            room = QtCore.QRect(room.left(), room.bottom() - em // 4, room.width(), round(1.4 * em))
             p.drawText(room, Qt.AlignmentFlag.AlignCenter, mark.result)
 
     def _pointer(self, p, disc: QtCore.QRectF, text, back) -> None:
@@ -305,9 +319,12 @@ class StripLine(QtWidgets.QWidget):
 
     def _label_room(self, mark, base: int) -> QtCore.QRect:
         """Under its step. On a tight line, where only few labels are drawn, as much as it needs."""
-        em, room = self._em(), QtCore.QRect(self.spots[mark.key])
+        em, room = self._name_em(), QtCore.QRect(self.spots[mark.key])
         if self._tight:
-            wide = min(QtGui.QFontMetrics(self._bold()).horizontalAdvance(mark.title) + 8, 14 * em)
+            wide = min(
+                QtGui.QFontMetrics(self._names(bold=True)).horizontalAdvance(mark.title) + 8,
+                14 * em,
+            )
             least, most = (
                 self._left + self._half[0] + em // 2,
                 self._right - self._half[1] - em // 2,
@@ -374,6 +391,7 @@ class SequenceStrip(QtWidgets.QWidget):
         )
         self.box = QtWidgets.QFrame()  # around the moves; a card draws it
         self.box.setObjectName("sequence-moves")
+        self.wide = in_card  # stretched out, where there is room (D100)
         around = QtWidgets.QHBoxLayout(self.moves)
         row = self._row = QtWidgets.QHBoxLayout(self.box)
         for both in (around, row):
@@ -381,7 +399,7 @@ class SequenceStrip(QtWidgets.QWidget):
         gap = D.SPACE[2]
         if in_card:
             around.setContentsMargins(gap, gap, gap, gap)
-            row.setContentsMargins(gap, D.SPACE[1], gap, D.SPACE[1])
+            row.setContentsMargins(gap, D.SPACE[0], gap, D.SPACE[0])
         around.addStretch(1)
         around.addWidget(self.box)
         around.addStretch(1)
@@ -451,12 +469,12 @@ class SequenceStrip(QtWidgets.QWidget):
             k = max(self.larger * (1 - share / 20), 0.7)
             font = QtGui.QFont(line)
             font.setPointSizeF(size * k)
-            wide = self._sized(font, strip)
-            if wide <= room or k <= 0.7:
-                break
+            airs = (True, False) if self.wide else (False,)
+            if any(self._sized(font, strip, air) <= room for air in airs) or k <= 0.7:
+                break  # narrower between the buttons first, then smaller
 
-    def _sized(self, font: QtGui.QFont, strip: Strip | None) -> int:
-        """Draw the moves in this font; how wide they are then."""
+    def _sized(self, font: QtGui.QFont, strip: Strip | None, air: bool = False) -> int:
+        """Draw the moves in this font, with more ``air`` or without; how wide they are then."""
         fm = QtGui.QFontMetrics(font)
         self.says.setFont(font)
         words = [self.says.text()]
@@ -466,13 +484,20 @@ class SequenceStrip(QtWidgets.QWidget):
         self.says.setMinimumWidth(max(map(fm.horizontalAdvance, words)) + fm.height())
         for b in self.buttons.values():
             b.setFont(font)
+            b.setMinimumWidth(0)
+            b.ensurePolished()
+            b.setMinimumWidth(b.sizeHint().width() + (round(0.4 * fm.height()) if air else 0))
         b = self.buttons["next"]
         b.setMinimumWidth(0)
         b.ensurePolished()
         spare = b.sizeHint().width() - fm.horizontalAdvance(b.text())
-        b.setMinimumWidth(spare + max(map(fm.horizontalAdvance, NEXTS)))
-        gap = max(fm.height() // 3, D.SPACE[0])
+        more = round(0.4 * fm.height()) if air else 0
+        b.setMinimumWidth(spare + max(map(fm.horizontalAdvance, NEXTS)) + more)
+        gap = max(round(fm.height() * (0.8 if air else 1 / 3)), D.SPACE[0])
         self._row.setSpacing(gap)
+        if self.wide:
+            side = fm.height() if air else D.SPACE[2]
+            self._row.setContentsMargins(side, D.SPACE[0], side, D.SPACE[0])
         self._row.invalidate()
         sides = self.moves.layout().contentsMargins()
         return self._row.minimumSize().width() + sides.left() + sides.right()
