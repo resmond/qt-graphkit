@@ -79,3 +79,28 @@ def test_what_is_no_button_can_be_the_persons_to_press(window):  # noqa: F811
     stop()
     label.setCurrentRow(5)
     assert heard == [1]
+
+
+def test_a_button_that_goes_while_it_is_waited_for_breaks_nothing(window, qtbot):  # noqa: F811
+    d = window.guide_display
+    stop = d.watch("accept", lambda: None)
+    window.accept.setParent(None)
+    window.accept.deleteLater()
+    qtbot.waitUntil(lambda: not is_there(window.accept))
+    stop()
+
+
+def is_there(widget):
+    try:
+        widget.objectName()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_the_host_hears_where_the_guide_is(window):  # noqa: F811
+    d, told = window.guide_display, []
+    d.presents.append(told.append)
+    d.move_to("show", lambda: None)
+    d.callout("Done", None, (), False, None)
+    assert told == ["show", None]

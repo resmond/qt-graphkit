@@ -360,8 +360,9 @@ class MWidgetCard(QtCore.QObject):
         self.panel.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def rest(self) -> None:
-        """Escape in it: to rest, and the keyboard back to where it was."""
-        self.presence.rest()
+        """Escape in it, or its ×: to rest, and the keyboard back to where it was. Also while a
+        guide points at something in it: the person's own hand comes first."""
+        self.presence.ask(False)
         self._keyboard_back()
         self._draw(W.HAND)
         self._now_by_hand()

@@ -650,6 +650,9 @@ class GuideDisplay(QtCore.QObject):
         # what brings up the panel that holds a target, when it is hidden (the host's; 2026-12-19):
         # (the target's name, its widget or None) -> whether it did (then wait for its motion)
         self.revealer: Callable[[str, QtWidgets.QWidget | None], bool] = lambda name, w: False
+        # told which target the guide is at (None: at none any more): a host's cards stay open
+        # while it points at something in them
+        self.presents: list[Callable[[str | None], None]] = []
         self._entries: dict[str, _Entry] = {}
         self._lists: dict[str, _Entry] = {}
         # prefix -> (one by its name behind that, their names)
@@ -1057,7 +1060,7 @@ class GuideDisplay(QtCore.QObject):
         self.halt()
         self.callout_box.hide()  # what it said was about the last target
         self._beside = None
-        self.receding.present(name)
+        self._present(name)
         there = self._widget(name)
         if there is not None and (away := self.off_stage(there)) is not None:
             away[1]()
@@ -1096,6 +1099,11 @@ class GuideDisplay(QtCore.QObject):
         self._glide.setStartValue(0.0)
         self._glide.setEndValue(1.0)
         self._glide.start()
+
+    def _present(self, name: str | None) -> None:
+        self.receding.present(name)
+        for told in self.presents:
+            told(name)
 
     def halt(self) -> None:
         self._arrived = None
@@ -1174,7 +1182,7 @@ class GuideDisplay(QtCore.QObject):
     ) -> None:
         self._beside, self._keep = at, tuple(keep)
         if at is None:
-            self.receding.present(None)
+            self._present(None)
             self._at = None
             self.light.hide()
             self.pointer.hide()
@@ -1225,7 +1233,7 @@ class GuideDisplay(QtCore.QObject):
             self._place_callout()
             return
         self._at = self._beside = None  # it is done: nothing points at it any more
-        self.receding.present(None)
+        self._present(None)
         self.light.hide()
         self.pointer.hide()
 
@@ -1259,7 +1267,14 @@ class GuideDisplay(QtCore.QObject):
                 pressed()
 
         signal.connect(heard)
-        return lambda: signal.disconnect(heard)
+
+        def stop() -> None:
+            try:
+                signal.disconnect(heard)
+            except RuntimeError:  # the button is gone: its card was drawn again without it
+                pass
+
+        return stop
 
     def marker(self, state: str, title: str) -> None:
         self._show_marker(state, title)
@@ -1302,7 +1317,7 @@ class GuideDisplay(QtCore.QObject):
         widget = self._widget(self._meant(name))
         if widget is None or not self._drawn(widget):
             return None
-        return widget.grab().toImage()
+        return QtWidgets.QWidget.grab(widget).toImage()  # a card has a ``grab`` of its own
 
     def differ(self, before: object, after: object) -> bool:
         if before is None or after is None:
@@ -1314,7 +1329,7 @@ class GuideDisplay(QtCore.QObject):
         self._follow.stop()
         self._listen(False)
         self._at = self._beside = None
-        self.receding.present(None)
+        self._present(None)
         for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
             part.hide()
 

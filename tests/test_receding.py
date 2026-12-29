@@ -194,6 +194,14 @@ def test_the_guide_opens_it_until_it_moves_on(host):
     assert not panel.isVisible()
 
 
+def test_the_person_sends_it_away_also_while_the_guide_is_at_it(host):
+    display, panel = host.display, host.display.talk_panel
+    display.move_to("talk.speaking.on", lambda: None)
+    assert panel.isVisible()
+    panel.sent_away.emit()  # Escape in it, or its ×
+    assert not panel.isVisible()
+
+
 def test_a_pin_keeps_it_and_its_place_is_for_both_sizes(qtbot, host):
     panel, chip = host.display.talk_panel, host.receding.chip
     host.receding.open()
