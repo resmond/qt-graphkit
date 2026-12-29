@@ -39,6 +39,7 @@ class Bottom(QtCore.QObject):
         super().__init__(window)
         self.window, self.order = window, order
         self._parts: dict[tuple[str, bool], _Part] = {}
+        self._kept: list[QtWidgets.QWidget] = []  # what open controls keep clear of
         self._room = window_room(window)  # when they were last arranged
 
     def lists(self, name: str) -> bool:
@@ -49,6 +50,11 @@ class Bottom(QtCore.QObject):
         if not self.lists(name):
             raise ValueError(f"the bottom order does not list {name}")
         self._parts[name, is_open] = _Part(widget, **more)
+        widget.installEventFilter(self)
+
+    def keep_clear(self, widget: QtWidgets.QWidget) -> None:
+        """Open controls do not cover ``widget`` (buttons over the work) where there is room."""
+        self._kept.append(widget)
         widget.installEventFilter(self)
 
     def stands(self, name: str, is_open: bool, here: bool) -> None:
@@ -113,10 +119,17 @@ class Bottom(QtCore.QObject):
                 )
             )
         room = window_room(self.window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
-        return arrange(self.order, room.getRect(), pieces)
+        keep = [
+            QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size()).getRect()
+            for w in self._kept
+            if w.isVisibleTo(self.window)
+        ]
+        return arrange(self.order, room.getRect(), pieces, keep)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         kinds = QtCore.QEvent.Type
+        if event.type() == kinds.Move and obj in self._kept:
+            soon(self, "arrange", self.arrange)
         if event.type() in (kinds.Show, kinds.Hide, kinds.Resize):
             soon(self, "arrange", self.arrange)
             if event.type() != kinds.Resize:

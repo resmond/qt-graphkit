@@ -3113,3 +3113,20 @@ heard back by a speech server and compared with the line.
 - A detour has `spoken` too, and its line is recorded ahead like the others.
 
 **What it does not do.** It cannot tell whether the voice is pleasant, nor what the loudspeaker does with it.
+
+## D95. Cards of the right zone open at the window's right edge (provisional) — 2026-12-29
+
+**Context.** View and Layout stood left of the zoom in the bottom bar, and their cards lined up with them (D74), so an open card stood some
+way into the graph.
+
+**Decided by the owner.** View and Layout go all the way to the right of the bar, and their cards open as far to the right as they can, to
+cover as little of the graph as possible.
+
+**How.**
+1. **The order in the bar** (the app's `bottom-bar.yaml`): zoom, View, Layout, still in one box.
+2. **An open card of the right zone has its right edge at the room's edge**, wherever its label is (`mwidget.bottom.arrange`). Of two that
+   are open, the last in the order has the edge and the other stands beside it.
+3. **What stands over the graph is kept clear** (`Bottom.keep_clear`): in a low window a card stands left of the column of panel buttons
+   and not over it, where there is room.
+
+**Changes:** D74, point 5, for the right zone (the left zone is as it was), and the order in D75, point 1.

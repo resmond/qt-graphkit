@@ -9,7 +9,7 @@ from graphkit_core.mwidget.bottom import Order
 from qt_graphkit._qt import QtCore, QtWidgets
 from qt_graphkit.widgets import Bottom, GuideDisplay, MWidgets
 from qt_graphkit.widgets.arranger import gliding, set_motion
-from qt_graphkit.widgets.overlays import MESSAGE_MS, MessageBubble, window_room
+from qt_graphkit.widgets.overlays import MARGIN, MESSAGE_MS, MessageBubble, window_room
 from qt_graphkit.widgets.receding import switches_sheet
 from qt_graphkit.widgets.unfolding import UnfoldingBody
 
@@ -333,3 +333,20 @@ def test_a_card_in_a_bar_at_the_top_opens_under_its_sign_by_a_click(win, qtbot):
     qtbot.mouseClick(card.chip, QtCore.Qt.MouseButton.LeftButton)
     settle()
     assert not card.panel.isVisible() and card.chip.isVisible()
+
+
+def test_a_card_of_the_right_zone_opens_at_the_edge_clear_of_what_is_kept(win):
+    win.talk.click()
+    settle()
+    panel, edge = win.talk.panel, window_room(win).right() - MARGIN
+    assert box(win, panel).right() == edge
+    buttons = QtWidgets.QFrame(win)
+    buttons.setGeometry(win.width() - 50, 60, 40, box(win, panel).top())  # beside its top
+    win.bottom.keep_clear(buttons)
+    buttons.show()
+    settle()
+    assert box(win, panel).right() < buttons.x()
+    buttons.move(buttons.x(), 0)
+    buttons.resize(40, 60)
+    settle()
+    assert box(win, panel).right() == edge
