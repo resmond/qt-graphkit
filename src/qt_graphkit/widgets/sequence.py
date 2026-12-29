@@ -1,19 +1,23 @@
 """The sequence strip (D49, proposed): a line with a start, steps and an end, the present step on
-it, and the four moves below: [Start] (Previous) (Next) [End]. What a step is, and what a move
-does, is the sequence's: ``graphkit_core.sequence`` (``Track``). A click on a step goes there, and
-so do the keys (Left, Right, Page Up and Page Down, which is what a presenter's remote sends,
-Home, End).
+it, and the four moves below, together in the middle: [Start] (Previous) (Next) [End]. What a step
+is, and what a move does, is the sequence's: ``graphkit_core.sequence`` (``Track``). A click on a
+step goes there, and so do the keys (Left, Right, Page Up and Page Down, which is what a presenter's
+remote sends, Home, End).
 
 ``StripLine`` is the line alone. A step's sign says its state, not only its colour: a number for
 what is ahead, a tick for what is done, a filled disc for where one is. A test's failed step is a
 square with a cross and its word. Red and green are not used: in a review they mean removed and
 added.
+
+A host may draw the moves larger than the line (``larger``, D96). Where the window is too narrow
+for that they are as large as fits, and they do not move about as the words between them change.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import DONE, FAILED, NOW, ORDER, PASSED, Strip, Track, positions
 from graphkit_core.sequence.model import CLOCK, lanes_of
 
@@ -21,6 +25,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 
 TICK, CROSS, DASH = "✓", "✗", "–"
 SIGNS = {PASSED: TICK, FAILED: CROSS}
+NEXTS = ("Next", "Finish", "Begin", "Go on")  # what the button may say: room for each
 TIGHT = 4.5  # em between two steps: with less, only the present step has its label
 AXES = {
     ORDER: "In order. The distances say nothing about time.",
@@ -275,6 +280,9 @@ class SequenceStrip(QtWidgets.QWidget):
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("sequence-strip")
+        self.setSizePolicy(  # no higher than its parts: the room is for what stands below it
+            QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum
+        )
         self.track: Track | None = None
         self._unwatch: Callable[[], None] = lambda: None
         self.line = StripLine()
@@ -282,7 +290,14 @@ class SequenceStrip(QtWidgets.QWidget):
         self.says.setTextFormat(Qt.TextFormat.PlainText)
         self.says.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.buttons: dict[str, QtWidgets.QPushButton] = {}
-        row = QtWidgets.QHBoxLayout()
+        self.larger = 1.0  # the moves, against the line's text
+        self.moves = QtWidgets.QWidget()  # narrower than its words need: they are drawn smaller
+        self.moves.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed
+        )
+        row = self._row = QtWidgets.QHBoxLayout(self.moves)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addStretch(1)
         for move, words, tip in (
             ("start", "Start", "To the start (Home)"),
             ("previous", "Previous", "One step back (Left, Page Up)"),
@@ -291,7 +306,7 @@ class SequenceStrip(QtWidgets.QWidget):
             ("end", "End", "To the last step (End)"),
         ):
             if not move:
-                row.addWidget(self.says, 1)
+                row.addWidget(self.says)
                 continue
             b = self.buttons[move] = QtWidgets.QPushButton(words)
             b.setAutoDefault(False)
@@ -299,10 +314,11 @@ class SequenceStrip(QtWidgets.QWidget):
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, m=move: self.move_by(m))
             row.addWidget(b)
+        row.addStretch(1)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.line)
-        layout.addLayout(row)
+        layout.addWidget(self.moves)
         self.line.chosen.connect(self._go)
         self.line.moved.connect(self.move_by)
         self.setFocusProxy(self.line)
@@ -328,7 +344,59 @@ class SequenceStrip(QtWidgets.QWidget):
             b["next"].setEnabled(strip.can_next)
             b["next"].setText(strip.next_says)
             b["end"].setEnabled(bool(strip.marks) and strip.number != len(strip.marks))
+            self._fit()
         self.changed.emit()
+
+    # ---- how large the moves are ----------------------------------------------------------------
+    def set_font(self, font: QtGui.QFont, larger: float = 1.0) -> None:
+        """The line's text, and the moves ``larger`` than it."""
+        self.line.setFont(font)
+        self.larger = larger
+        self._fit()
+
+    def _fit(self) -> None:
+        """As large as asked for, or as the width allows; as wide as the longest words they get."""
+        line, strip = self.line.font(), self.line.strip
+        size = line.pointSizeF()
+        if size <= 0:  # a font given in px
+            size = QtGui.QFontInfo(line).pointSizeF()
+        room = max(self.width(), 1)
+        for share in range(20):
+            k = max(self.larger * (1 - share / 20), 0.7)
+            font = QtGui.QFont(line)
+            font.setPointSizeF(size * k)
+            wide = self._sized(font, strip)
+            if wide <= room or k <= 0.7:
+                break
+
+    def _sized(self, font: QtGui.QFont, strip: Strip | None) -> int:
+        """Draw the moves in this font; how wide they are then."""
+        fm = QtGui.QFontMetrics(font)
+        self.says.setFont(font)
+        words = [self.says.text()]
+        if strip is not None and strip.marks:
+            count = len(strip.marks)
+            words.append(" · ".join(x for x in (f"Step {count} of {count}", strip.about) if x))
+        self.says.setMinimumWidth(max(map(fm.horizontalAdvance, words)) + fm.height())
+        for b in self.buttons.values():
+            b.setFont(font)
+        b = self.buttons["next"]
+        b.setMinimumWidth(0)
+        b.ensurePolished()
+        spare = b.sizeHint().width() - fm.horizontalAdvance(b.text())
+        b.setMinimumWidth(spare + max(map(fm.horizontalAdvance, NEXTS)))
+        gap = max(fm.height() // 3, D.SPACE[0])
+        self._row.setSpacing(gap)
+        self._row.invalidate()
+        return self._row.minimumSize().width()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._fit()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._fit()  # in the sheet of the window it is in now
 
     def move_by(self, move: str) -> None:
         """One of the four moves, if it can be made now."""

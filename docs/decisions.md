@@ -3130,3 +3130,25 @@ cover as little of the graph as possible.
    and not over it, where there is room.
 
 **Changes:** D74, point 5, for the right zone (the left zone is as it was), and the order in D75, point 1.
+
+## D96. The presenter's window: one thing is amber, and the space bar goes on (provisional) — 2026-12-29
+
+**Context.** In the live review of D95 the person kept the presenter's window (D49) and its steps along the top, and asked for more: the
+answer box was narrow, the moves were small and far apart, and nothing showed whether to listen, to answer or to go on.
+
+**Decided by the owner.**
+- **Amber marks where the attention belongs, and only one thing in the window is amber at a time:** the words while they are read aloud;
+  then what is to be done in the main window ("Click View"), or the question and its answer box; then the button that goes on.
+- **A large button, Continue… (space bar),** stands at the bottom right of the words. The space bar does the same, except while the
+  cursor is in the answer box. While a step waits for a click in the main window the button is greyed and says for which one.
+- **The answer box is as wide as the window,** and half the screen in a window that fills the screen.
+- **The moves stand together in the middle, twice as large.** Next in the callout stays: one can go on from either window.
+
+**How.**
+1. **The rule is graphkit-core's** (`sequence.presenting.attention` and `go_on_says`), without Qt. `Notes` has `do`, what waits in the
+   main window as the person would be told, and `coming`, a step whose words are not there yet, so that nothing flashes before them.
+2. **Who types is done** when no key came for 1.2 seconds, or at Enter. Who types while the voice still reads is not called back to it.
+3. **Enter takes the cursor out of the box,** so that the space bar goes on. So does the next step: a space would land in its answer.
+4. **Only a text with a question mark is a question.** "Press Next to go on." has an answer box too, but the button has the amber.
+5. **The amber is the guide's own colour** (`agent` in the design table), which has a darker one for the light scheme.
+6. The window opens in a size that follows its text, and the words always keep four lines. In a narrow window the moves are as large as fits, and they stay where they are while the words between them change.

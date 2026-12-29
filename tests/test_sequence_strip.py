@@ -15,9 +15,10 @@ from graphkit_core.sequence import (
     Strip,
     Track,
 )
+from graphkit_core.sequence.presenting import ANSWER, DO, GO_ON, GOES_ON, WORDS
 from graphkit_core.talk import Aloud
 
-from qt_graphkit._qt import Qt, QtCore, QtGui
+from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import PresenterWindow, SequenceStrip
 from qt_graphkit.widgets.presenter import CHANGED, KEPT
 
@@ -25,7 +26,7 @@ from qt_graphkit.widgets.presenter import CHANGED, KEPT
 class Walk(Track):
     results = {}
     lanes = ()
-    ended = came = problem = ""
+    ended = came = problem = do = ""
 
     def __init__(self, *steps):
         super().__init__(Cursor(steps))
@@ -48,7 +49,13 @@ class Walk(Track):
     def notes(self):
         words = Piece("**Bold** <b>as written</b> [a link](http://example.org)", "Part 1")
         return Notes(
-            f"At {self.cursor.at}", (words,), self.cursor.next or "", "", "A press", self.came
+            f"At {self.cursor.at}",
+            (words,),
+            self.cursor.next or "",
+            "",
+            "A press",
+            self.came,
+            do=self.do,
         )
 
 
@@ -231,3 +238,132 @@ def test_what_was_typed_is_kept_on_going_on_and_only_once(window, qtbot):
     qtbot.keyClicks(window.answer, "and at the end")
     window.close()
     assert got[2:] == [("c", "and at the end")]
+
+
+AMBER = "#ff9f1c"
+
+
+def ambers(window):
+    """Which parts of the window are drawn in amber."""
+    out = []
+    if AMBER in window.words.toHtml():
+        out.append("words")
+    if window.question.palette().windowText().color().name() == AMBER:
+        out.append("question")
+    if AMBER in window.answer.styleSheet():
+        out.append("box")
+    if AMBER in window.beside.toHtml():
+        out.append("waits")
+    if AMBER in window.go_on.styleSheet():
+        out.append("button")
+    return out
+
+
+@pytest.fixture
+def asked(window, qapp):
+    """The window at a step with a question, on a dark ground."""
+    old = qapp.palette()
+    dark = QtGui.QPalette(old)
+    dark.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor("#1c1c1b"))
+    window.setPalette(dark)
+    track = window.now.track = Walk("a", "b", "c")
+    window.asks = lambda: (track.cursor.at, "Does it hide a box?") if track.cursor.at else None
+    track.go("a")
+    window.follow()
+    window.activateWindow()
+    return window
+
+
+def test_amber_goes_from_the_words_to_the_question_to_the_button(asked, qtbot):
+    """One thing at a time is amber: where the person is to look or to act (D96)."""
+    asked.now.aloud = Aloud("saying", "Words for the ear.")
+    asked.follow()
+    assert asked.attention == WORDS and ambers(asked) == ["words"]
+    asked.now.aloud = Aloud("said", "Words for the ear.")
+    asked.follow()
+    assert asked.attention == ANSWER and ambers(asked) == ["question", "box"]
+    asked._pause.setInterval(50)
+    qtbot.keyClicks(asked.answer, "no")
+    assert asked.attention == ANSWER
+    qtbot.waitUntil(lambda: asked.attention == GO_ON)  # they stopped typing
+    assert ambers(asked) == ["button"] and asked.go_on.text() == GOES_ON
+
+
+def test_who_types_before_the_voice_is_done_is_not_called_back(asked, qtbot):
+    asked.now.aloud = Aloud("saying", "Words for the ear.")
+    asked.follow()
+    qtbot.keyClicks(asked.answer, "no")
+    assert ambers(asked) == ["question", "box"]
+    qtbot.keyClick(asked.answer, Qt.Key.Key_Return)
+    assert ambers(asked) == ["button"]  # Enter: done at once
+
+
+def test_the_space_bar_goes_on_but_not_from_the_answer(asked, qtbot):
+    track = asked.now.track
+    asked.answer.setFocus()
+    qtbot.waitUntil(asked.answer.hasFocus)
+    qtbot.keyClicks(asked.answer, "a b")
+    assert track.cursor.at == "a" and asked.answer.toPlainText() == "a b"
+    qtbot.keyClick(asked.answer, Qt.Key.Key_Return)
+    assert asked.strip.line.hasFocus()  # so that the space bar goes on
+    qtbot.keyClick(asked.strip.line, Qt.Key.Key_Space)
+    assert track.cursor.at == "b"
+    asked.answer.setFocus()
+    qtbot.mouseClick(asked.go_on, Qt.MouseButton.LeftButton)
+    assert track.cursor.at == "c" and asked.strip.line.hasFocus()  # not in the next answer
+
+
+def test_a_step_done_in_the_main_window_greys_the_button_and_says_what(asked, qtbot):
+    track = asked.now.track
+    track.do = "Click View"
+    asked.follow()
+    assert asked.go_on.text() == "Click View" and not asked.go_on.isEnabled()
+    assert asked.attention == DO and ambers(asked) == ["question"]
+    qtbot.keyClick(asked.strip.line, Qt.Key.Key_Space)
+    assert track.cursor.at == "a"
+    asked.asks = lambda: None  # no answers are kept: the line beside the words says it
+    asked.follow()
+    assert not asked.answer_part.isVisible() and ambers(asked) == ["waits"]
+
+
+def test_the_same_words_in_another_colour_stay_where_they_were_scrolled_to(asked):
+    asked.now.track.notes = lambda: Notes("Long", (Piece("\n\n".join(["A line."] * 90)),))
+    asked.now.aloud = Aloud("saying", "Words.")
+    asked.follow()
+    bar = asked.words.verticalScrollBar()
+    bar.setValue(200)
+    asked.now.aloud = Aloud("said", "Words.")
+    asked.follow()
+    assert AMBER not in asked.words.toHtml() and bar.value() == 200
+
+
+def test_the_answer_has_the_whole_width_or_half_a_screen_it_fills(asked, qtbot):
+    margins = asked.layout().contentsMargins()
+    inside = asked.width() - margins.left() - margins.right()
+    assert asked.answer_part.width() == inside
+    asked.showMaximized()
+    qtbot.waitUntil(lambda: asked.answer_part.maximumWidth() == asked.width() // 2)
+    asked.showNormal()
+    qtbot.waitUntil(lambda: asked.answer_part.maximumWidth() > asked.width())
+
+
+def test_the_moves_are_twice_as_large_in_the_middle_and_stay_where_they_are(asked):
+    asked.resize(1500, 800)
+    QtWidgets.QApplication.processEvents()
+    strip, size = asked.strip, asked.font().pointSizeF()
+    assert strip.says.font().pointSizeF() == pytest.approx(2 * size)
+    first, last = strip.buttons["start"].geometry(), strip.buttons["end"].geometry()
+    assert abs(first.left() - (strip.moves.width() - last.right())) <= 3
+    places = []
+    for step in ("a", "b", "c"):
+        asked.now.track.go(step)
+        QtWidgets.QApplication.processEvents()
+        places.append(strip.buttons["next"].geometry())
+    assert len({p.left() for p in places}) == 1
+    font = QtGui.QFont(asked.font())
+    font.setPointSizeF(size := 16)
+    asked.set_font(font)
+    asked.resize(620, 800)  # a narrow window: as large as fits
+    QtWidgets.QApplication.processEvents()
+    assert asked.width() < 800 and strip.says.font().pointSizeF() < 2 * size
+    assert strip.buttons["end"].geometry().right() <= strip.moves.width()

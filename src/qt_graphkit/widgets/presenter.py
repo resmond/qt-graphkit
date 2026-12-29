@@ -13,7 +13,12 @@ A host gives the sequence (``find``), the voice's words (``aloud``) and says whe
 under the words takes the person's answer (Enter keeps it, Shift+Enter starts a new line) and
 ``answered(key, text)`` is emitted; ``answer_for(key)`` fills the box with the last one kept. What
 was typed is kept without Enter too, when the person goes on or closes the window. The same answer
-is kept once, however often Enter is pressed.
+is kept once, however often Enter is pressed. Enter also takes the cursor out of
+the box, so that the space bar goes on.
+
+**One thing is amber** (D96), in the guide's own colour: the words while they are read
+aloud, then what the person is to do. The rule is
+``graphkit_core.sequence.presenting.attention``; here it is drawn.
 """
 
 from __future__ import annotations
@@ -22,12 +27,23 @@ import html
 import time
 from collections.abc import Callable
 
+from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Notes, Presenting, Track
-from graphkit_core.sequence.presenting import voice_head
+from graphkit_core.sequence.presenting import (
+    ANSWER,
+    DO,
+    GO_ON,
+    NOWHERE,
+    WORDS,
+    attention,
+    go_on_says,
+    voice_head,
+)
 from graphkit_core.talk import Aloud
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import markdown_html
+from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.sequence import SequenceStrip, blend
 
 EMPTY = (
@@ -37,6 +53,12 @@ EMPTY = (
     "here is ever drawn on the main window.",
 )
 LARGER = 1.25  # the words of the present step, beside the rest of the window
+MOVES = 2.0  # the moves below the line
+GOES_ON = 1.5  # the button that goes on
+ROOM = (56, 42)  # em: the window's size, until the person gives it another
+LINES = 4  # of the words, at least
+PAUSE_MS = 1200  # without a key: they are done typing
+NO_LIMIT = 16777215  # Qt's own largest size
 
 
 def _html(text: str, font: QtGui.QFont) -> str:
@@ -56,20 +78,24 @@ class Page(QtWidgets.QTextBrowser):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.viewport().setAutoFillBackground(False)
-        self._shown = ""
+        self._shown = self._of = ""
 
     def loadResource(self, _kind, _name):  # noqa: N802 - Qt override
         return None
 
-    def show_html(self, page: str) -> None:
-        """Another page starts at its top; the same one stays where it was scrolled to."""
+    def show_html(self, page: str, of: str = "") -> None:
+        """Another page starts at its top; the same one stays where it was scrolled to, also in
+        other colours (``of``: what it is about, when that did not change)."""
         if page != self._shown:
-            self._shown = page
+            bar = self.verticalScrollBar()
+            at = bar.value() if of and of == self._of else 0
+            self._shown, self._of = page, of
             self.document().setDocumentMargin(3)  # its words begin where the heading above does
             self.setHtml(page)
+            bar.setValue(at)
 
 
-KEPT = "Kept. Go on when you are ready."
+KEPT = "Kept. The space bar goes on."
 CHANGED = "Not kept yet: Enter keeps it, and so does going on"
 
 
@@ -108,6 +134,8 @@ class PresenterWindow(QtWidgets.QWidget):
         self.answer_for: Callable[[str], str] = lambda key: ""  # the last answer kept
         self._asked: tuple[str, str] | None = None
         self._kept = ""  # the answer to it that the host has
+        self._typed = False  # the person did, at this question
+        self.attention = NOWHERE  # what is amber
 
         self.title = QtWidgets.QLabel()
         self.title.setTextFormat(Qt.TextFormat.PlainText)
@@ -135,6 +163,10 @@ class PresenterWindow(QtWidgets.QWidget):
         for label in (self.title, self.step):
             label.setContentsMargins(3, 0, 3, 0)  # a large J reaches left of where it begins
         self.words, self.beside = Page(), Page()
+        self.go_on = QtWidgets.QPushButton()
+        self.go_on.setObjectName("presenter-go-on")
+        self.go_on.setAutoDefault(False)
+        self.go_on.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.pressed = QtWidgets.QLabel()
         self.pressed.setTextFormat(Qt.TextFormat.PlainText)
         self.answer_part = QtWidgets.QWidget()
@@ -145,7 +177,6 @@ class PresenterWindow(QtWidgets.QWidget):
         self.answer.setObjectName("presenter-answer")
         self.answer.setPlaceholderText("Your answer (Enter keeps it, Shift+Enter: a new line)")
         self.answer.setTabChangesFocus(True)
-        self.answer.setMaximumHeight(140)
         self.answer_state = QtWidgets.QLabel()
         self.answer_state.setTextFormat(Qt.TextFormat.PlainText)
         ask = QtWidgets.QVBoxLayout(self.answer_part)
@@ -158,7 +189,7 @@ class PresenterWindow(QtWidgets.QWidget):
         left = QtWidgets.QVBoxLayout()
         left.addWidget(self.step)
         left.addWidget(self.words, 1)
-        left.addWidget(self.answer_part)
+        left.addWidget(self.go_on, 0, Qt.AlignmentFlag.AlignRight)
         body = QtWidgets.QHBoxLayout()
         body.setSpacing(28)
         body.addLayout(left, 5)
@@ -169,10 +200,14 @@ class PresenterWindow(QtWidgets.QWidget):
         inside.setSpacing(18)
         inside.addWidget(self.strip)
         inside.addLayout(body, 1)
+        inside.addWidget(self.answer_part)
         self.empty = QtWidgets.QLabel()
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setWordWrap(True)
         self.empty.setTextFormat(Qt.TextFormat.RichText)
+        self.empty.setSizePolicy(  # its margins grow with the window: they must not hold it open
+            QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Preferred
+        )
         self.pages = QtWidgets.QStackedWidget()
         self.pages.addWidget(self.empty)
         self.pages.addWidget(self.parts)
@@ -184,9 +219,14 @@ class PresenterWindow(QtWidgets.QWidget):
         layout.addWidget(self.pressed)
 
         self.again.clicked.connect(self._again)
-        self.answer.kept.connect(self._keep_answer)
+        self.answer.kept.connect(self._entered)
         self.answer.textChanged.connect(self._answer_edited)
         self.strip.changed.connect(self._show)
+        self.go_on.clicked.connect(lambda: self.strip.move_by("next"))
+        self._pause = QtCore.QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.setInterval(PAUSE_MS)
+        self._pause.timeout.connect(self._attend)
         self._tick = QtCore.QTimer(self)
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self._show_time)
@@ -196,8 +236,8 @@ class PresenterWindow(QtWidgets.QWidget):
         ):
             QtGui.QShortcut(QtGui.QKeySequence(keys), self).activated.connect(does)
         self.setFocusProxy(self.strip)
+        self._was_shown = False
         self.set_font(self.font())
-        self.resize(1100, 720)
 
     # ---- what is shown --------------------------------------------------------------------------
     def follow(self) -> None:
@@ -233,10 +273,63 @@ class PresenterWindow(QtWidgets.QWidget):
             self.presenting.step(strip.number, self.clock())
             self.title.setText(strip.title)
             self.step.setText(notes.title)
-            self.words.show_html(self._words_page(notes))
-            self.beside.show_html(self._beside_page(notes))
         self._show_question()
+        self._attend()
         self._show_time()
+
+    # ---- the one thing that has the attention ---------------------------------------------------
+    def _attend(self) -> None:
+        """Draw what is to be read and done, with the one thing amber that the eye belongs to."""
+        track = self.strip.track
+        if track is None:
+            self.attention = NOWHERE
+            return
+        notes, strip = track.notes(), track.strip()
+        said, can = go_on_says(strip, notes)
+        self.attention = attention(
+            notes,
+            self.aloud(),
+            can,
+            self._asked[1] if self._asked else "",
+            typing=self._pause.isActive(),
+            typed=self._typed,
+            answered=bool(self.answer.toPlainText().strip()),
+        )
+        self.go_on.setText(said)
+        self.go_on.setEnabled(can)
+        keeps = self.go_on.sizePolicy()  # its room stays, so that the words above do not move
+        keeps.setRetainSizeWhenHidden(True)
+        self.go_on.setSizePolicy(keeps)
+        self.go_on.setVisible(bool(said))
+        self.words.show_html(self._words_page(notes), f"{strip.at}|{notes.title}|{strip.ended}")
+        self.beside.show_html(self._beside_page(notes), f"{strip.at}|{strip.ended}")
+        scheme, on = scheme_at(self), self.attention
+        amber, asks = D.colour(scheme, "agent"), on == ANSWER or (on == DO and self._asked)
+        palette = QtGui.QPalette(self.palette())
+        if asks:
+            palette.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor(amber))
+        self.question.setPalette(palette)
+        edge = amber if on == ANSWER else D.colour(scheme, "control-edge")
+        self._dress(
+            self.answer,
+            f"#presenter-answer {{ border: {D.BORDER['thick']}px solid {edge}; "
+            f"border-radius: {D.RADII['medium']}px; }}",
+        )
+        fill = f"background: {amber}; color: {D.colour(scheme, 'on-mark')}; border-color: {amber};"
+        self._dress(self.go_on, f"#presenter-go-on {{ {fill} }}" if on == GO_ON else "")
+
+    @staticmethod
+    def _dress(widget: QtWidgets.QWidget, sheet: str) -> None:
+        if widget.styleSheet() != sheet:  # a sheet costs, and the voice tells often
+            widget.setStyleSheet(sheet)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """What the part with the focus did not use: the answer box and a button use Space."""
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
+            if self.strip.track is not None and self.go_on.isEnabled():
+                self.strip.move_by("next")
+            return
+        super().keyPressEvent(event)
 
     # ---- the answer to the present step's question ---------------------------------------------
     def _show_question(self) -> None:
@@ -244,7 +337,10 @@ class PresenterWindow(QtWidgets.QWidget):
         if asked == self._asked:
             return
         self.keep()
-        self._asked = asked
+        self._asked, self._typed = asked, False
+        self._pause.stop()
+        if self.answer.hasFocus():  # else the space bar would type into the next answer
+            self.strip.setFocus()
         self.answer_part.setVisible(asked is not None)
         if asked is None:
             return
@@ -261,6 +357,14 @@ class PresenterWindow(QtWidgets.QWidget):
         if self._asked is not None and self.answer.toPlainText().strip():
             self._keep_answer(self.answer.toPlainText())
 
+    def _entered(self, text: str) -> None:
+        """Enter: they are done with it, and the space bar goes on."""
+        self._keep_answer(text)
+        if text.strip():
+            self._pause.stop()
+            self.strip.setFocus()
+            self._attend()
+
     def _keep_answer(self, text: str) -> None:
         if self._asked is None:
             return
@@ -275,17 +379,31 @@ class PresenterWindow(QtWidgets.QWidget):
     def _answer_edited(self) -> None:
         text = self.answer.toPlainText().strip()
         self.answer_state.setText("" if not text else KEPT if text == self._kept else CHANGED)
+        self._typed = bool(text)
+        if text:
+            self._pause.start()
+        else:
+            self._pause.stop()
+        self._attend()
 
     def _words_page(self, notes: Notes) -> str:
+        """The question is left out where it stands above the answer box. What is read aloud is the
+        words without a heading of ours, if there are any."""
         quiet, parts = self._quiet(), []
+        amber = D.colour(scheme_at(self), "agent") if self.attention == WORDS else ""
+        own = any(not p.head for p in notes.words)
         for piece in notes.words:
+            if self._asked is not None and piece.text == self._asked[1]:
+                continue
             if piece.head:
                 gap = 22 if parts else 0
                 parts.append(
                     f'<p style="margin-top:{gap}px;margin-bottom:2px;color:{quiet}">'
                     f"{html.escape(piece.head)}</p>"
                 )
-            parts.append(_html(piece.text, self.words.font()))
+            text = _html(piece.text, self.words.font())
+            read = amber and not (own and piece.head)
+            parts.append(f'<div style="color:{amber}">{text}</div>' if read else text)
         return "".join(parts)
 
     def _beside_page(self, notes: Notes) -> str:
@@ -307,7 +425,9 @@ class PresenterWindow(QtWidgets.QWidget):
         if notes.came:
             part("The verdict came", f"<b>{plain(notes.came)}</b>")
         elif notes.waits:
-            part("Waiting for", f"<b>{plain(notes.waits)}</b>")
+            here = self.attention == DO and self._asked is None
+            colour = f' style="color:{D.colour(scheme_at(self), "agent")}"' if here else ""
+            part("Waiting for", f"<div{colour}><b>{plain(notes.waits)}</b></div>")
         if notes.next_title:
             some = _html(notes.next_words, font) if notes.next_words else ""
             part("Next", f"<b>{plain(notes.next_title)}</b>{some}")
@@ -356,11 +476,18 @@ class PresenterWindow(QtWidgets.QWidget):
         self.step.setFont(sized(1.9, True))
         self.words.setFont(sized(LARGER))
         self.beside.setFont(font)
-        self.question.setFont(sized(1.0, True))
+        self.question.setFont(sized(LARGER, True))
         self.answer.setFont(sized(LARGER))
+        line = self.answer.fontMetrics().lineSpacing()
+        self.words.setMinimumHeight(LINES * line)
+        self.answer.setMinimumHeight(2 * line)
+        self.answer.setMaximumHeight(5 * line)
+        if not self._was_shown:
+            em = self.fontMetrics().height()
+            self.resize(ROOM[0] * em, ROOM[1] * em)
         self.answer_state.setFont(sized(0.85))
-        for w in self.strip.findChildren(QtWidgets.QWidget):
-            w.setFont(font)
+        self.strip.set_font(font, MOVES)
+        self.go_on.setFont(sized(GOES_ON, True))
         for w in (self.again, self.menu_button, self.pressed):
             w.setFont(sized(0.85))
         head, says = EMPTY
@@ -384,6 +511,8 @@ class PresenterWindow(QtWidgets.QWidget):
         super().changeEvent(event)
         if event.type() == QtCore.QEvent.Type.PaletteChange and hasattr(self, "_tick"):
             QtCore.QTimer.singleShot(0, self, self._repaint)
+        elif event.type() == QtCore.QEvent.Type.WindowStateChange:
+            self._answer_room()
 
     def _repaint(self) -> None:
         self._paint()
@@ -396,18 +525,26 @@ class PresenterWindow(QtWidgets.QWidget):
         if self.isFullScreen():
             self.toggle_full_screen()
 
+    def _answer_room(self) -> None:
+        """As wide as the window; in one that fills the screen half of it, in the middle."""
+        full = self.isMaximized() or self.isFullScreen()
+        self.answer_part.setMaximumWidth(self.width() // 2 if full else NO_LIMIT)
+
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
+        self._answer_room()
         side = max((self.width() - 34 * self.empty.fontMetrics().height()) // 2, 0)
         self.empty.setContentsMargins(side, 0, side, 0)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
+        self._was_shown = True
         self._tick.start()
         self.strip.setFocus()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._tick.stop()
+        self._pause.stop()
         self.strip.show_track(None)
         super().closeEvent(event)
         self.closed.emit()
