@@ -65,3 +65,17 @@ def test_what_stands_in_the_way_and_how_it_is_put_right(window):  # noqa: F811
     now["save"] = Found("Save", window.accept)
     assert d.target("row:save").stands_so == GREYED
     d.mend("row:save")  # nothing to do is no error
+
+
+def test_what_is_no_button_can_be_the_persons_to_press(window):  # noqa: F811
+    d, heard = window.guide_display, []
+    label = window.rows
+    hand = (lambda: label.setCurrentRow(3), label.currentRowChanged)
+    d.add_found("bar", {"view": Found("View", label, hand=hand)}.get, lambda: ["view"])
+    stop = d.watch("bar:view", lambda: heard.append(1))
+    assert not d.target("bar:view").safe
+    d.press("bar:view")
+    assert heard == [1]
+    stop()
+    label.setCurrentRow(5)
+    assert heard == [1]

@@ -627,6 +627,9 @@ class Found:
     stands: str = ""  # what stands in the way of using it (``graphkit_core.guide.STANDS``)
     # how the person puts that right, by one press: the words on the button, and what it does
     mend: tuple[str, Callable[[], None]] | None = None
+    # for what is no button and yet the person's to press (a card's label): what a press does, and
+    # the signal that says it was pressed
+    hand: tuple[Callable[[], None], QtCore.SignalInstance] | None = None
 
 
 class GuideDisplay(QtCore.QObject):
@@ -744,7 +747,9 @@ class GuideDisplay(QtCore.QObject):
             return None
         checked = None if f.checked is None else lambda: f.checked
         press = f.press  # a button that is not safe is the person's: a stand-in for them clicks it
-        if press is None and isinstance(f.widget, QtWidgets.QAbstractButton):
+        if press is None and f.hand is not None:
+            press = f.hand[0]
+        elif press is None and isinstance(f.widget, QtWidgets.QAbstractButton):
             press = f.widget.click
         safe = f.press is not None
         return _Entry(name, f.title, "row", safe, f.widget, press, checked, f.stands, f.mend)
@@ -1242,10 +1247,13 @@ class GuideDisplay(QtCore.QObject):
                 if item.text() == text:
                     pressed()
         else:
-            entry = self._entry(name)
-            if entry is None or not isinstance(entry.widget, QtWidgets.QAbstractButton):
+            entry, found = self._entry(name), self._found(name)
+            if found is not None and found.hand is not None:
+                signal = found.hand[1]
+            elif entry is not None and isinstance(entry.widget, QtWidgets.QAbstractButton):
+                signal = entry.widget.clicked
+            else:
                 raise ValueError(f"{name} is not something the person can press")
-            signal = entry.widget.clicked
 
             def heard(*_) -> None:
                 pressed()
