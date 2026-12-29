@@ -332,3 +332,12 @@ def test_it_is_told_when_the_layered_layout_places_the_nodes_no_more(qapp):
     gk.widget.place_centres({m: (i * 300.0, 0.0) for i, m in enumerate("abcd")})
     gk.widget.place_centres(None)
     assert told == [False, True, False, True] and gk.layered
+
+
+def test_a_host_chooses_the_free_side_by_what_is_being_fitted(sync):
+    """Not by what stood there before (D93)."""
+    asked = []
+    sync.fit_sides = lambda: (asked.append(QtCore.QRectF(sync.fitting)), (0, 0))[1]
+    tall = QtCore.QRectF(0, 0, 10, 900)
+    sync._fit_target(tall)
+    assert asked and all(rect == tall for rect in asked)

@@ -279,6 +279,7 @@ class ViewSync:
         self.auto_fit = False
         self.fit_bottom: Callable[[], int] = lambda: 0  # px kept free at the bottom
         self.fit_sides: Callable[[], tuple[int, int]] = lambda: (0, 0)  # px at left and right
+        self.fitting = QtCore.QRectF()  # what is being fitted, while the two above are asked
         # Few nodes with room to spare show their properties (no perspective only).
         self.detail: Detail | None = Detail()
         self.phase_ms: tuple[int, int, int] = PHASE_MS  # a change's out, move and in steps
@@ -1172,6 +1173,7 @@ class ViewSync:
         """The scale and the scene point at the viewport's centre that fit ``rect`` in the
         room, centred in it."""
         port = self.node_graph.viewer().viewport().rect()
+        self.fitting = QtCore.QRectF(rect)
         room_w, room_h = self._room(margin, bottom)
         scale = min(room_w / max(rect.width(), 1), room_h / max(rect.height(), 1), FIT_MAX_SCALE)
         top = rect.center().y() - (margin + room_h / 2) / scale  # the viewport's top edge
@@ -1680,6 +1682,7 @@ class ViewSync:
         ys = [y for _, y in positions.values()]
         x1 = max(x + items[m].width for m, (x, _) in positions.items())
         y1 = max(y + items[m].height for m, (_, y) in positions.items())
+        self.fitting = QtCore.QRectF(min(xs), min(ys), x1 - min(xs), y1 - min(ys))
         room_w, room_h = self._room()
         return min(room_w / max(x1 - min(xs), 1), room_h / max(y1 - min(ys), 1))
 

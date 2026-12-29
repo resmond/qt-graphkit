@@ -3066,3 +3066,31 @@ takes its places from graphkit-core's `flow(..., clear=True)` (D91) and draws ea
 layer that wraps, and 25 random graphs. On the imports between this package's own 48 modules, 56 of 109 lines ran behind a node before
 and none do now (`docs/pictures/clear-links-*.png`). At 1,000 nodes and 2,000 links, offscreen, a layout takes 0.45 to 0.6 s with it, and
 under 0.02 s without when nothing moves; turning it on takes 0.6 to 0.9 s and off 0.15 to 0.4 s.
+
+## D93. What a live review needs of a guide (provisional) — 2026-12-28
+
+A live review is a person looking at something new in the running app and saying what they think of it. The first one, of the Clear links
+tick (D92), went by a panel of written instructions, and the person got lost: they hid the row they were looking for, took the card's
+editor for its settings, and could not see what Step back had done. Now it is a guide script (D49) that was rehearsed first. Brief
+`2026-12-28-guided-live-review` in qt-graphkit-app.
+
+**Decided by the owner.**
+- **Every live review is a guide script,** never a panel made for the occasion, and is **rehearsed** before the person is asked.
+- **Each step says what should be seen to change,** and the rehearsal fails if nothing visibly does.
+- **Detours are noticed, with the way back:** the row is hidden, the control is greyed, the card is closed or its editor is open.
+- **The answers are typed in the presenter's window** and read from there.
+- **The editor of a card says what it is:** "Arrange the View card", "show this row", and "This changes the card, not the settings on
+  it." It is no longer modal, so a guide can speak while it is open.
+
+**How.**
+- The rules are graphkit-core's (`[step.expect]` with `changes` and `sees`, `[[step.detour]]`). The display here supplies `look` (a
+  picture of a target without the guide's own pointer, outline and callout), `differ` (`seen_apart`: at least 60 pixels that differ by
+  more than a faint shade) and `mend` (the one press that puts a detour right).
+- A change counts only once nothing moves any more. A first frame, or a flicker, is none.
+- `GuideDisplay.presents` tells a host which target the guide is at, so it can keep a card open. `Found` says what stands in a target's
+  way (`stands`, `mend`), and by which signal the person's own press is heard (`hand`).
+- `ViewSync.fitting` is what is being fitted while `fit_sides` and `fit_bottom` are asked, so that a host can choose the free side by the
+  shape that is coming and not by the one that is going.
+
+**What it does not do.** `differ` sees that something changed, not that it is the right thing: somebody looks at the rehearsal's pictures.
+Of the ways to get lost, only those four are noticed.
