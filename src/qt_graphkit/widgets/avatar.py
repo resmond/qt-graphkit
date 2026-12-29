@@ -22,12 +22,13 @@ from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
 from qt_graphkit.widgets.pointing import Tether, ZoneLayer, drawn, plain
+from qt_graphkit.widgets.referred import Referred
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
 
 PANELS = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
-LEISURE = 1.6  # times the pointer's glide: there is something to read on it
+LEISURE = 3.2  # times the pointer's glide; slow for now, so that one sees how it moves
 JUMPS = 24  # px: a correction this small is not worth a glide
 MOST_NODES = 1500  # looked at: of more, each is too small to matter
 LOOKS_MS = 1000  # between two looks at the window while the zones are shown
@@ -50,6 +51,7 @@ class Avatar(QtCore.QObject):
         self._looks = QtCore.QTimer(self)
         self._looks.setInterval(LOOKS_MS)
         self._looks.timeout.connect(self._look_again)
+        self.referred = Referred(self)  # the labels, and the veil over the rest (D104)
         self.set_look(D.PATH_LOOK)
 
     def leads(self, name: str | None) -> bool:
@@ -64,7 +66,16 @@ class Avatar(QtCore.QObject):
         self.box.dress(self.display.guide.scripted)
         self.tether.update()
 
+    @property
+    def moving(self) -> bool:
+        return self.travels or self._mends.state() == QtCore.QAbstractAnimation.State.Running
+
     # ---- the map of the window -----------------------------------------------------------------
+    def panels(self) -> list[QtWidgets.QWidget]:
+        """The window's panels that are seen now."""
+        d = self.display
+        return [p for kind in PANELS for p in d.window.findChildren(kind) if d._drawn(p)]
+
     def measure(self, name: str | None) -> M.ScreenMap:
         """What is where now; ``name``: the target that is in focus."""
         d, window, parts = self.display, self.display.window, []
@@ -72,9 +83,8 @@ class Avatar(QtCore.QObject):
         def add(kind: str, rects) -> None:
             parts.extend(M.Part(plain(r), kind) for r in rects if not r.isEmpty())
 
-        panels = [p for kind in PANELS for p in window.findChildren(kind) if d._drawn(p)]
         zero = QtCore.QPoint(0, 0)
-        cards = [QtCore.QRect(p.mapTo(window, zero), p.size()) for p in panels]
+        cards = [QtCore.QRect(p.mapTo(window, zero), p.size()) for p in self.panels()]
         add(M.PANEL, [*cards, d._talk_rect()])
         entries = [e for e in d._entries.values() if e.kind == "button"]
         add(M.BUTTON, [r for e in entries if (r := d._rect(e.name)) is not None])
@@ -86,6 +96,7 @@ class Avatar(QtCore.QObject):
         add(M.NODE, self._nodes())
         rect = d._rect(name) if name is not None else None
         kind = M.NODE if (name or "").startswith("node:") else M.BUTTON
+        kind = M.AREA if name == d.ALL_NODES else kind
         focus = M.Part(plain(rect), kind, M.FOCUS, name or "") if rect is not None else None
         scope = [plain(r) for r in map(d._rect, d._keep) if r is not None]
         margin = D.SPACE[1]
@@ -119,12 +130,16 @@ class Avatar(QtCore.QObject):
         self.tether.hide()
         coming, self.next = self.next, None
         if coming is not None:
-            text, choices, question, d._keep = coming
+            text, choices, question, d._keep, around = coming
+            self.referred.refer(around)
             box.travel(False)
             box.say(text, choices, False, None, question)
             d._speak()
         else:
+            d._keep = ()
+            self.referred.refer(rules.ALONE)
             box.travel(True)
+        self.referred.follow()
         seen = box.isVisible()
         self._decide(name, reads=False)
         self._from = QtCore.QPointF(box.pos()) if seen else self._to
@@ -177,6 +192,7 @@ class Avatar(QtCore.QObject):
             self._mends.setStartValue(0.0)
             self._mends.setEndValue(1.0)
             self._mends.start()
+            self.referred.point()  # the labels wait until it stands
             return
         self._from = self._to
         self.moved(1.0)
@@ -187,18 +203,28 @@ class Avatar(QtCore.QObject):
         if self._mends.state() == QtCore.QAbstractAnimation.State.Running:
             self._mends.stop()
             self._mended()
+        self.referred.veil.settle()
 
     def _mended(self) -> None:
         self.moved(1.0)
         self.point()
 
     def point(self) -> None:
-        """The line from where the box is to where the target is now."""
+        """The lines from where the box is to where the targets are now."""
+        self._point()
+        self.referred.follow()
+
+    def _point(self) -> None:
         d = self.display
         rect = d._rect(d._at) if d._at is not None else None
-        moving = self.travels or self._mends.state() == QtCore.QAbstractAnimation.State.Running
         framed = self.start is None
-        if rect is None or moving or framed or not self.leads(d._at) or not self.box.isVisible():
+        if (
+            rect is None
+            or self.moving
+            or framed
+            or not self.leads(d._at)
+            or not self.box.isVisible()
+        ):
             self.tether.hide()
             return
         self.start, tip = rules.line(plain(self.box.geometry()), plain(rect))
@@ -212,6 +238,7 @@ class Avatar(QtCore.QObject):
         """The script is over, or what the box said is done with."""
         self._mends.stop()
         self.tether.hide()
+        self.referred.off()
         self.travels, self.next, self.at, self.start = False, None, None, None
         self.box.travel(False)
 

@@ -3,7 +3,7 @@
   "colour": 9,
   "px": 18,
   "margins": 41,
-  "radius": 22
+  "radius": 21
  },
  "files": {
   "qt_graphkit/view/lines.py": {
@@ -82,7 +82,7 @@
    "colour": 0,
    "px": 2,
    "margins": 2,
-   "radius": 2
+   "radius": 1
   },
   "qt_graphkit/widgets/marks.py": {
    "colour": 2,

@@ -366,6 +366,9 @@ class StripLine(QtWidgets.QWidget):
         return super().event(event)
 
 
+WIDER, LOWER = 1.2, 0.86  # a card's moves: so much wider, in heights of a line; so much less tall
+
+
 class SequenceStrip(QtWidgets.QWidget):
     """The line and its four moves, for one ``Track`` at a time."""
 
@@ -389,7 +392,9 @@ class SequenceStrip(QtWidgets.QWidget):
         self.moves.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Fixed
         )
-        self.box = QtWidgets.QFrame()  # around the moves; a card draws it
+        self.moves.setObjectName("sequence-band")  # what the box lies on; a card draws both
+        self.moves.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.box = QtWidgets.QFrame()  # around the moves
         self.box.setObjectName("sequence-moves")
         self.wide = in_card  # stretched out, where there is room (D100)
         around = QtWidgets.QHBoxLayout(self.moves)
@@ -399,7 +404,7 @@ class SequenceStrip(QtWidgets.QWidget):
         gap = D.SPACE[2]
         if in_card:
             around.setContentsMargins(gap, gap, gap, gap)
-            row.setContentsMargins(gap, D.SPACE[0], gap, D.SPACE[0])
+            row.setContentsMargins(gap, D.SPACE[2], gap, D.SPACE[2])
         around.addStretch(1)
         around.addWidget(self.box)
         around.addStretch(1)
@@ -486,18 +491,20 @@ class SequenceStrip(QtWidgets.QWidget):
             b.setFont(font)
             b.setMinimumWidth(0)
             b.ensurePolished()
-            b.setMinimumWidth(b.sizeHint().width() + (round(0.4 * fm.height()) if air else 0))
+            b.setMinimumWidth(b.sizeHint().width() + (round(WIDER * fm.height()) if air else 0))
+            if self.wide:  # a bit less tall than a button is, never less than its words
+                b.setFixedHeight(max(round(LOWER * b.sizeHint().height()), fm.height() + 2))
         b = self.buttons["next"]
         b.setMinimumWidth(0)
         b.ensurePolished()
         spare = b.sizeHint().width() - fm.horizontalAdvance(b.text())
-        more = round(0.4 * fm.height()) if air else 0
+        more = round(WIDER * fm.height()) if air else 0
         b.setMinimumWidth(spare + max(map(fm.horizontalAdvance, NEXTS)) + more)
         gap = max(round(fm.height() * (0.8 if air else 1 / 3)), D.SPACE[0])
         self._row.setSpacing(gap)
         if self.wide:
             side = fm.height() if air else D.SPACE[2]
-            self._row.setContentsMargins(side, D.SPACE[0], side, D.SPACE[0])
+            self._row.setContentsMargins(side, D.SPACE[2], side, D.SPACE[2])
         self._row.invalidate()
         sides = self.moves.layout().contentsMargins()
         return self._row.minimumSize().width() + sides.left() + sides.right()

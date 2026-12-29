@@ -1,5 +1,6 @@
-"""What is drawn over a window and takes no click: the base of it, the line from the speaking box to
-what it speaks of, and the layer that shows the quiet zones (D103).
+"""What is drawn over a window and takes no click: the base of it, the light around a target, the
+line from the speaking box to it, the layer that shows the quiet zones (D103), and the veil over
+what is not referred to (D104).
 
 Where they are is graphkit-core's (``avatar``, ``screen_map``); here they are only drawn.
 """
@@ -17,6 +18,8 @@ from qt_graphkit.widgets.look import scheme_at
 
 RING = 6  # px: the light around the target begins so far from it, and the arrow ends there
 HALO = 3  # px: the ground's colour around the line, so that it shows on anything
+DASHES = (5.0, 3.0)  # of the frame around many things, against its line
+FADE_MS = 260  # the veil, from step to step
 ZONE, PART, SCOPE = 0.16, 0.10, 0.22  # how clearly the boxes of the zone layer are seen
 
 
@@ -39,18 +42,152 @@ class Through(QtWidgets.QWidget):
         self.hide()
 
 
-class Tether(Through):
-    """The line from the box's corner, and the arrow at its other end."""
+class Light(Through):
+    """The ring around the target the pointer is at; thicker for a moment when it is pressed.
+    ``share``: how strong it is, for a secondary target less. ``open_at``: a dashed frame around
+    many things, without the sides at which they go on beyond the view (None: a ring)."""
+
+    def __init__(self, window: QtWidgets.QWidget, share: float = 1.0) -> None:
+        super().__init__(window)
+        self.setObjectName("guide-light")
+        self.thick, self.share = False, share
+        self.open_at: frozenset[str] | None = None
+
+    def around(self, rect: QtCore.QRect, open_at: frozenset[str] | None = None) -> None:
+        if open_at != self.open_at:
+            self.open_at = open_at
+            self.update()
+        if rect != self.geometry():
+            self.setGeometry(rect)
+
+    def flash(self) -> None:
+        self.thick = True
+        self.update()
+        QtCore.QTimer.singleShot(350, self, self._plain)
+
+    def _plain(self) -> None:
+        self.thick = False
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        color = QtGui.QColor(D.colour("dark", "agent"))
+        pen = QtGui.QPen(color, (4 if self.thick else 2.5) * self.share)
+        r = QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        if self.open_at is not None:
+            pen.setDashPattern(DASHES)
+            p.setPen(pen)
+            for side, a, b in (
+                ("left", r.topLeft(), r.bottomLeft()),
+                ("top", r.topLeft(), r.topRight()),
+                ("right", r.topRight(), r.bottomRight()),
+                ("bottom", r.bottomLeft(), r.bottomRight()),
+            ):
+                if side not in self.open_at:
+                    p.drawLine(a, b)
+            p.end()
+            return
+        p.setPen(pen)
+        color.setAlpha(round((110 if self.thick else 35) * self.share))
+        if self.height() < 90:  # a tint on a button or a row; only the ring on a whole panel
+            p.setBrush(color)
+        p.drawRoundedRect(r, D.RADII["medium"], D.RADII["medium"])
+        p.end()
+
+
+class Veil(Through):
+    """The window's own ground over what is not referred to, so strongly (0 to 1), with an opening
+    for each thing that is. From one state to the next it fades; clicks go through it."""
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
+        self.setObjectName("guide-veil")
+        self.fade_ms = FADE_MS
+        self.level, self.openings = 0.0, QtGui.QRegion()
+        self._before = 0.0, QtGui.QRegion()
+        self._share = 1.0
+        self._fade = QtCore.QVariantAnimation(self)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+        self._fade.valueChanged.connect(self._faded)
+
+    def cover(self, level: float, openings: QtGui.QRegion, fades: bool) -> bool:
+        """``fades``: something else is referred to now; else the same things have moved. Whether
+        it has just appeared."""
+        self.setGeometry(self.parentWidget().rect())
+        if (level, openings) == (self.level, self.openings):
+            return False
+        came = not self.isVisible() and level > 0
+        if not self.isVisible() and not level:
+            self.level, self.openings = level, openings
+            return False
+        if fades or level != self.level:
+            self._before = self.level, self.openings if self.level else openings
+            if not level:  # it goes as it was
+                openings = self.openings
+            self._share = 0.0
+        self.level, self.openings = level, openings
+        self.setVisible(True)
+        if self._share == 0.0:
+            self._fade.stop()
+            self._fade.setDuration(max(self.fade_ms, 1))
+            self._fade.start()
+            if self.fade_ms <= 0:
+                self.settle()
+        self.update()
+        return came
+
+    def settle(self) -> None:
+        """At once as it will be."""
+        self._fade.stop()
+        self._faded(1.0)
+
+    def _faded(self, share) -> None:
+        self._share = float(share)
+        if self._share >= 1.0 and not self.level:
+            self.hide()
+        self.update()
+
+    def off(self) -> None:
+        self._fade.stop()
+        self.level, self._share, self.openings = 0.0, 1.0, QtGui.QRegion()
+        self.hide()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        everything, new = QtGui.QRegion(event.rect()), self._share
+        was, before = self._before
+        old = 1.0 - new if new < 1.0 else 0.0
+        now_veiled, was_veiled = everything - self.openings, everything - before
+        p = QtGui.QPainter(self)
+        for region, much in (
+            (now_veiled & was_veiled, new * self.level + old * was),
+            (now_veiled - was_veiled, new * self.level),
+            (was_veiled - now_veiled, old * was),
+        ):
+            colour = QtGui.QColor(self.palette().window().color())
+            colour.setAlphaF(min(max(much, 0.0), 1.0))
+            for rect in region:
+                p.fillRect(rect, colour)
+        p.end()
+
+
+class Tether(Through):
+    """The line from the box's corner, and the arrow at its other end. ``share``: how strong it is,
+    for a secondary target less."""
+
+    def __init__(self, window: QtWidgets.QWidget, share: float = 1.0) -> None:
+        super().__init__(window)
         self.setObjectName("guide-line-to-target")
-        self.look = D.PATH_LOOKS[D.PATH_LOOK]
+        self.look, self.share = D.PATH_LOOKS[D.PATH_LOOK], share
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
 
     def head(self) -> float:
         """The arrow's length, in px."""
-        return 8 + 4 * self.look.thick
+        return 8 + 4 * self.thick()
+
+    def thick(self) -> float:
+        return self.look.thick * self.share
 
     def go(self, start: tuple[int, int], tip: tuple[int, int]) -> None:
         a, b = QtCore.QPointF(*start), QtCore.QPointF(*tip)
@@ -79,9 +216,9 @@ class Tether(Through):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         amber = QtGui.QColor(D.colour("dark", "agent"))
         halo = self.palette().window().color()
-        p.setOpacity(self.look.pointing)
+        p.setOpacity(self.look.pointing * (1 + self.share) / 2)
         for colour, more in ((halo, HALO), (amber, 0)):
-            pen = QtGui.QPen(colour, self.look.thick + 2 * more)
+            pen = QtGui.QPen(colour, self.thick() + 2 * more)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             p.drawLine(a, back)
@@ -143,4 +280,4 @@ class ZoneLayer(Through):
         p.end()
 
 
-__all__ = ["RING", "Tether", "Through", "ZoneLayer", "drawn", "plain"]
+__all__ = ["RING", "Light", "Tether", "Through", "Veil", "ZoneLayer", "drawn", "plain"]

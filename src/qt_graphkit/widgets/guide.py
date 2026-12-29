@@ -48,7 +48,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from graphkit_core.avatar import NEXT, may_shrink
+from graphkit_core.avatar import ALONE, NEXT, Around, may_shrink
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
@@ -64,6 +64,7 @@ from graphkit_core.guide import (
     Target,
 )
 from graphkit_core.mwidget import design as D
+from graphkit_core.screen_map import framed
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
@@ -78,12 +79,12 @@ from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
-from qt_graphkit.widgets.pointing import Through
+from qt_graphkit.widgets.pointing import Light, Through, drawn, plain
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
-from qt_graphkit.widgets.voice_mark import VoiceBars, VoiceMark
+from qt_graphkit.widgets.voice_mark import AvatarFace, VoiceBars, VoiceMark
 
 # design's agent role (D69): not the selection's colour, so the guide is never taken for one
 ACCENT = D.colour("dark", "agent")
@@ -92,7 +93,8 @@ GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
 MARK = 1.5  # the voice's mark, against the height of its name
-SMALL = (7, 2)  # em: the bars of the box in its small form
+SMALL = (3.2, 1.0)  # em: the bars of the box in its small form
+FACE, PLUS = 1.6, 1.7  # there, against the text: the face, and the sign that opens it again
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
@@ -239,39 +241,6 @@ class Pointer(Through):
         p.setPen(pen)
         p.setBrush(QtGui.QColor(ACCENT))
         p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in shape]))
-        p.end()
-
-
-class Light(Through):
-    """The ring around the target the pointer is at; thicker for a moment when it is pressed."""
-
-    def __init__(self, window: QtWidgets.QWidget) -> None:
-        super().__init__(window)
-        self.setObjectName("guide-light")
-        self.thick = False
-
-    def around(self, rect: QtCore.QRect) -> None:
-        if rect != self.geometry():
-            self.setGeometry(rect)
-
-    def flash(self) -> None:
-        self.thick = True
-        self.update()
-        QtCore.QTimer.singleShot(350, self, self._plain)
-
-    def _plain(self) -> None:
-        self.thick = False
-        self.update()
-
-    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
-        p = QtGui.QPainter(self)
-        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        color = QtGui.QColor(ACCENT)
-        p.setPen(QtGui.QPen(color, 4 if self.thick else 2.5))
-        color.setAlpha(110 if self.thick else 35)
-        if self.height() < 90:  # a tint on a button or a row; only the ring on a whole panel
-            p.setBrush(color)
-        p.drawRoundedRect(QtCore.QRectF(self.rect()).adjusted(2, 2, -2, -2), 6, 6)
         p.end()
 
 
@@ -440,10 +409,11 @@ class Callout(_Part):
         who.addWidget(self.shrink)
         self.voice.hide()
         self.pill = QtWidgets.QWidget()  # all there is of it in the small form (D103)
-        self.bars = VoiceBars()
+        self.face, self.bars = AvatarFace(), VoiceBars()
         moves = QtWidgets.QHBoxLayout(self.pill)
         moves.setContentsMargins(0, 0, 0, 0)
         moves.setSpacing(D.SPACE[1])
+        moves.addWidget(self.face)
         moves.addWidget(self.bars)
         moves.addWidget(self.grow)
         self.pill.hide()
@@ -521,6 +491,7 @@ class Callout(_Part):
         for choice in choices:
             b = QtWidgets.QPushButton(choice.replace("&", "&&"))
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setEnabled(answer is not None)  # on its way it takes no answer yet, and shows it
             b.pressed.connect(self._choice_pressed)
             b.clicked.connect(lambda _=False, c=choice: self._chosen(c))
             self.row.addWidget(b)
@@ -614,7 +585,7 @@ class Callout(_Part):
         self.ensurePolished()
         # given to each part: a new button else starts with the desktop's size for buttons
         parts = (self.text, self.question, self.said, self.reply, self.more, self.aloud)
-        for part in (*parts, self.shrink, self.grow):
+        for part in (*parts, self.shrink):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
@@ -636,7 +607,11 @@ class Callout(_Part):
         for part in self.buttons.values():  # small, the way to go on stays where it is the only one
             part.setVisible(not small or not (self._travels or self.elsewhere()))
         em = self.fontMetrics().height()
-        self.bars.setFixedSize(SMALL[0] * em, SMALL[1] * em)
+        self.bars.setFixedSize(round(SMALL[0] * em), round(SMALL[1] * em))
+        self.face.setFixedSize(round(FACE * em), round(FACE * em))
+        plus = QtGui.QFont(self.font())
+        plus.setPointSizeF(QtGui.QFontInfo(plus).pointSizeF() * PLUS)
+        self.grow.setFont(plus)
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         bold = QtGui.QFont(self.font())
@@ -799,6 +774,8 @@ class Found:
 class GuideDisplay(QtCore.QObject):
     """``graphkit_core.guide.Display`` over one window (a ``QMainWindow`` or any widget)."""
 
+    ALL_NODES = "graph.nodes"  # the target that is all the nodes together (D104)
+
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.window = window
@@ -944,7 +921,8 @@ class GuideDisplay(QtCore.QObject):
         self._lists[name] = _Entry(name, title, "row", safe, widget)
 
     def add_nodes(self, graph) -> None:
-        """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it."""
+        """The nodes a ``GraphWidget`` shows: ``node:<id>``. Pressing one selects it. All of them
+        together are ``graph.nodes``, with a frame around them as far as the view shows them."""
         self._graph = graph
         self.cue_layer = CueLayer(graph)
 
@@ -1008,7 +986,7 @@ class GuideDisplay(QtCore.QObject):
 
     def _labels(self) -> list[QtCore.QRect]:
         """Titles, other labels, buttons and fields to write in, each as wide as its words."""
-        out, mine = [], (self.callout_box, self.marker_bar)
+        out, mine = [], (self.callout_box, self.marker_bar, *self.avatar.referred.labels)
         kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit, QtWidgets.QAbstractButton)
         for part in (p for kind in kinds for p in self.window.findChildren(kind)):
             if part.window() is not self.window or not self._drawn(part):
@@ -1075,6 +1053,8 @@ class GuideDisplay(QtCore.QObject):
             if within.startswith(prefix):
                 every = (f"{prefix}:{n}" for n in names())
                 found += self._some(every, within, limit - len(found))
+        if self.ALL_NODES.startswith(within) and (t := self.target(self.ALL_NODES)) is not None:
+            found.append(t)
         if self._graph is not None and within.startswith("node"):
             names = (f"node:{n}" for n in self._graph.graph.nodes)
             found += self._some(names, within, limit - len(found))
@@ -1150,6 +1130,11 @@ class GuideDisplay(QtCore.QObject):
             elif not on:
                 note = "outside the view: frame it first"
             return Target(name, node.label, "node", True, on, note=note)
+        if name == self.ALL_NODES and self._graph is not None:
+            on, note = self._on_screen(self._graph.sync.node_graph.viewer())
+            if on and not note and self._rect(name) is None:
+                on, note = False, "outside the view: frame them first"
+            return Target(name, "All the shown nodes", "nodes", visible=on, note=note)
         if (row := self._row(name)) is not None:
             entry, item = row
             on, note = self._on_screen(entry.widget)
@@ -1214,6 +1199,9 @@ class GuideDisplay(QtCore.QObject):
             if rect.isEmpty():
                 return None
             return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
+        if name == self.ALL_NODES:
+            around = self._around_nodes()
+            return around[0] if around is not None else None
         if (row := self._row(name)) is not None:
             entry, item = row
             port = entry.widget.viewport()
@@ -1226,6 +1214,28 @@ class GuideDisplay(QtCore.QObject):
             return None
         w = entry.widget
         return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
+
+    def _around_nodes(self) -> tuple[QtCore.QRect, frozenset[str]] | None:
+        """The frame around all the nodes, and the sides at which they go on beyond the view."""
+        if self._graph is None:
+            return None
+        port = self._graph.sync.node_graph.viewer().viewport()
+        whole = self._graph.nodes_rect() if self._drawn(port) else None
+        if whole is None:
+            return None
+        m = D.SPACE[2]
+        found = framed(plain(whole.adjusted(-m, -m, m, m)), plain(port.rect()))
+        if found is None:
+            return None
+        return drawn(found[0]).translated(port.mapTo(self.window, QtCore.QPoint(0, 0))), found[1]
+
+    def _ring(self, name: str, rect: QtCore.QRect) -> tuple[QtCore.QRect, frozenset[str] | None]:
+        """Where the light around a target is, and where it is open (None: it is a ring)."""
+        if self._meant(name) == self.ALL_NODES:
+            around = self._around_nodes()
+            return rect, around[1] if around is not None else frozenset()
+        by = 2 if self._pages(self._meant(name)) is not None else 5  # lines are close together
+        return rect.adjusted(-by, -by, by, by).intersected(self.window.rect()), None
 
     def _spot(self, rect: QtCore.QRect, name: str | None = None) -> QtCore.QPoint:
         """Where in a target the pointer's tip goes: the middle of a button; toward the end of
@@ -1307,10 +1317,15 @@ class GuideDisplay(QtCore.QObject):
             places.halt()
 
     def prepare(
-        self, text: str, choices: Sequence[str], question: str, keep: Sequence[str]
+        self,
+        text: str,
+        choices: Sequence[str],
+        question: str,
+        keep: Sequence[str],
+        around: Around = ALONE,
     ) -> None:
         """What the callout will hold at the target that comes next: it goes there with it."""
-        self.avatar.next = text, tuple(choices), question, tuple(keep)
+        self.avatar.next = text, tuple(choices), question, tuple(keep), around
 
     def _glided(self, share) -> None:
         if self.avatar.travels:
@@ -1352,7 +1367,7 @@ class GuideDisplay(QtCore.QObject):
             return pages.widget(name)
         if (row := self._row(name)) is not None:
             return row[0].widget
-        if name.startswith("node:") and self._graph is not None:
+        if (name.startswith("node:") or name == self.ALL_NODES) and self._graph is not None:
             return self._graph.sync.node_graph.viewer()
         entry = self._entry(name)
         return entry.widget if entry is not None else None
@@ -1388,6 +1403,9 @@ class GuideDisplay(QtCore.QObject):
         keep: Sequence[str] = (),
     ) -> None:
         self._beside, self._keep = at, tuple(keep)
+        if (coming := self.avatar.next) is not None:  # it did not glide there
+            self.avatar.next = None
+            self.avatar.referred.refer(coming[4])
         if at is None:
             self._present(None)
             self._at = None
@@ -1469,7 +1487,9 @@ class GuideDisplay(QtCore.QObject):
             self._place_callout()
             return
         self._at = self._beside = None  # it is done: nothing points at it any more
+        self._keep = ()
         self.avatar.tether.hide()
+        self.avatar.referred.done()
         self._present(None)
         self.light.hide()
         self.pointer.hide()
@@ -1517,6 +1537,7 @@ class GuideDisplay(QtCore.QObject):
         self._show_marker(state, title)
         self.marker_bar.raise_()
         self._listen(state not in (IDLE, STOPPED))
+        self.avatar.referred.follow()  # the veil lifts while the window is the person's
 
     def _show_marker(self, state: str, title: str) -> None:
         self.marker_bar.show_state(state, title, self.guide.by, self.guide.can_pause)
@@ -1574,6 +1595,7 @@ class GuideDisplay(QtCore.QObject):
     # ---- keeping up with the window --------------------------------------------------------
     def _keep_up(self) -> None:
         """The target may have moved (a pan, a resize, a scroll): the parts go with it."""
+        self.avatar.referred.follow()
         if self._at is None or self._arrived is not None:
             return
         rect, goes = self._rect(self._at), self.avatar.leads(self._at)
@@ -1583,10 +1605,9 @@ class GuideDisplay(QtCore.QObject):
             self.avatar.point()
         if rect is None:
             return
-        by = 2 if self._pages(self._meant(self._at)) is not None else 5  # lines are close together
-        ring = rect.adjusted(-by, -by, by, by).intersected(self.window.rect())
-        if ring != self.light.geometry():
-            self.light.around(ring)
+        ring, open_at = self._ring(self._at, rect)
+        if ring != self.light.geometry() or open_at != self.light.open_at:
+            self.light.around(ring, open_at)
             self.light.raise_()
             self.marker_bar.raise_()
             self.callout_box.raise_()
@@ -1623,13 +1644,18 @@ class GuideDisplay(QtCore.QObject):
 
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
+        labels = self.avatar.referred.labels
         parts = (
+            self.avatar.referred.veil,
             self.avatar.layer,
+            *(x.light for x in labels),
             self.light,
             self.receding.chip,
             self.talk_panel,
             self.marker_bar,
+            *(x.line for x in labels),
             self.avatar.tether,
+            *labels,
             self.callout_box,
             self.pointer,
         )
@@ -1851,9 +1877,6 @@ class GuideDisplay(QtCore.QObject):
         """Where the talk panel stands when the person has not placed it: its own place, or the
         nearest one that covers no page's panel, above all not the buttons in it."""
 
-        def plain(r: QtCore.QRect) -> Rect:
-            return Rect(r.x(), r.y(), r.width(), r.height())
-
         frames: list[Rect] = []
         keep: list[Rect] = []
         for places in self._places:
@@ -1891,7 +1914,8 @@ class GuideDisplay(QtCore.QObject):
 
     def _own_parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """What the person works the guide with: a click there is not one on the window."""
-        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip
+        labels = self.avatar.referred.labels
+        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip, *labels
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
         parts, above = self._own_parts(), obj

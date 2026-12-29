@@ -3316,3 +3316,31 @@ an explanation and a question at once.
 **Not yet.** An agent's callout, and a place on a page of code or text, keep the loose pointer and the old rules. The map is of the main window
 only: a program is not always told where its windows stand, so no line goes from one to the other. A target that lies under a card
 is not noticed.
+
+## D104. What a step refers to, and the rest dimmed (provisional) — 2026-12-29
+
+**Context.** In the live review of D103 the box stood where it should. Several things at once could not be pointed at, a whole graph was
+framed by its window, and the small form still held too much.
+
+**Decided by the owner.**
+- **A secondary target has a label with a check box,** close against the box, and its line runs from there. A tick means "got it": label and
+  line go, and the target goes back to how it is when nobody speaks of it. The main target has none.
+- **What is not referred to is dimmed,** as a trial.
+- **All of a graph has a frame around its nodes,** like a selection, and not around its window.
+- **The small form is a face, a few calm bars and a larger plus sign.** Less is more here.
+- **The control strip has wider and less tall buttons, with more room above and below.** The presenter's radio buttons are now for the colours
+  of this strip and what it lies on, and for nothing else. The card and the box keep the rich look of D103.
+- **The box moves slowly for now,** so that one sees how it does (`avatar.LEISURE`).
+
+**How.**
+1. **The script says it:** `also = [{ target, says }]`, at most three, and `dim` from 0 to 0.6 (left out: 0.3). graphkit-core has the rules
+   (`avatar.Around`, `avatar.snuggle`).
+2. **A tick is no gate.** What is left goes with the step, and is there again when the person comes back to it. After a pause what was ticked
+   stays ticked. A click on a label does not pause the guide.
+3. **The veil (`widgets.referred`) has the window's own ground,** with an opening for the target, the panel it is in, what is in scope, and each
+   secondary target that is not ticked. Clicks go through it. It lifts while the guide is paused, and a step that refers to nothing in
+   the window dims nothing.
+4. **`graph.nodes` is a target.** Its frame is dashed, and open at a side where the graph goes on beyond the view. The box stands outside it
+   where there is room.
+5. **Five schemes for the strip** (`design.STRIP_LOOKS`): as now, teal, blue, violet, lines only. None is amber, which says where to look.
+6. **A rehearsal checks the labels:** each has a place of its own, a tick takes away that one only, and the rest is dimmed as the step says.

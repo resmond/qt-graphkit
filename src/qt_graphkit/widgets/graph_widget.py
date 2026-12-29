@@ -593,6 +593,16 @@ class GraphWidget(QtWidgets.QWidget):
         view = self.sync.node_graph.viewer()
         return view.mapFromScene(item.sceneBoundingRect()).boundingRect()
 
+    def nodes_rect(self) -> QtCore.QRect | None:
+        """What holds all the shown nodes, in the viewport's coordinates and maybe beyond it."""
+        whole = QtCore.QRectF()
+        for node_id in self.graph.nodes:
+            if (scene := self.sync._scene.get(node_id)) is not None:
+                whole = whole.united(scene.view.sceneBoundingRect())
+        if whole.isEmpty():
+            return None
+        return self.sync.node_graph.viewer().mapFromScene(whole).boundingRect()
+
     def card_sides(self) -> tuple[int, int]:
         """The width that tall cards cover at the view's left and right edge, so that what is
         fitted stays beside them; nothing when they would leave it under a quarter of the view."""

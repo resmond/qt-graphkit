@@ -6,7 +6,7 @@ smooth; ``follow`` is told it many times a second. When the voice ends the ring 
 disc.
 
 ``VoiceBars`` is the same for the box in its small form (D103): a row of bars, each a moment of the
-voice, the newest at the right.
+voice, the newest at the right. ``AvatarFace`` stands beside them (D104): who it is.
 """
 
 from __future__ import annotations
@@ -65,6 +65,29 @@ class VoiceMark(QtWidgets.QWidget):
         p.drawEllipse(middle, disc, disc)
 
 
+class AvatarFace(QtWidgets.QWidget):
+    """The avatar, for now a head and shoulders in the colour of the voice's lane."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("avatar-face")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        side = min(self.width(), self.height())
+        disc = QtGui.QPainterPath()
+        disc.addEllipse(QtCore.QRectF(0, 0, side, side))
+        colour = QtGui.QColor(D.path_colour("guide", scheme_at()))
+        p.fillPath(disc, colour)
+        body = QtGui.QPainterPath()
+        body.addEllipse(QtCore.QPointF(side * 0.5, side * 0.38), side * 0.17, side * 0.17)
+        body.addEllipse(QtCore.QPointF(side * 0.5, side * 0.98), side * 0.33, side * 0.36)
+        p.fillPath(body.intersected(disc), self.palette().window())
+
+
 class VoiceBars(QtWidgets.QWidget):
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__()
@@ -95,4 +118,4 @@ class VoiceBars(QtWidgets.QWidget):
             p.drawLine(QtCore.QPointF(x, middle - up), QtCore.QPointF(x, middle + up))
 
 
-__all__ = ["VoiceBars", "VoiceMark"]
+__all__ = ["AvatarFace", "VoiceBars", "VoiceMark"]
