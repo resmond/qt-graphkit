@@ -11,7 +11,9 @@ A host gives the sequence (``find``), the voice's words (``aloud``) and says whe
 
 **Answers** (2026-12-19): when the host's ``asks()`` names a question for the present step, a box
 under the words takes the person's answer (Enter keeps it, Shift+Enter starts a new line) and
-``answered(key, text)`` is emitted; ``answer_for(key)`` fills the box with the last one kept.
+``answered(key, text)`` is emitted; ``answer_for(key)`` fills the box with the last one kept. What
+was typed is kept without Enter too, when the person goes on or closes the window. The same answer
+is kept once, however often Enter is pressed.
 """
 
 from __future__ import annotations
@@ -67,6 +69,10 @@ class Page(QtWidgets.QTextBrowser):
             self.setHtml(page)
 
 
+KEPT = "Kept. Go on when you are ready."
+CHANGED = "Not kept yet: Enter keeps it, and so does going on"
+
+
 class AnswerBox(QtWidgets.QPlainTextEdit):
     """Enter keeps the answer, Shift+Enter starts a new line."""
 
@@ -101,6 +107,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self.asks: Callable[[], tuple[str, str] | None] = lambda: None
         self.answer_for: Callable[[str], str] = lambda key: ""  # the last answer kept
         self._asked: tuple[str, str] | None = None
+        self._kept = ""  # the answer to it that the host has
 
         self.title = QtWidgets.QLabel()
         self.title.setTextFormat(Qt.TextFormat.PlainText)
@@ -236,17 +243,23 @@ class PresenterWindow(QtWidgets.QWidget):
         asked = self.asks() if self.strip.track is not None else None
         if asked == self._asked:
             return
+        self.keep()
         self._asked = asked
         self.answer_part.setVisible(asked is not None)
         if asked is None:
             return
         key, question = asked
         self.question.setText(question)
-        last = self.answer_for(key)
+        last = self._kept = self.answer_for(key)
         self.answer.blockSignals(True)
         self.answer.setPlainText(last)
         self.answer.blockSignals(False)
-        self.answer_state.setText("Kept" if last else "")
+        self.answer_state.setText(KEPT if last else "")
+
+    def keep(self) -> None:
+        """What was typed and not kept yet, before the question goes."""
+        if self._asked is not None and self.answer.toPlainText().strip():
+            self._keep_answer(self.answer.toPlainText())
 
     def _keep_answer(self, text: str) -> None:
         if self._asked is None:
@@ -254,12 +267,14 @@ class PresenterWindow(QtWidgets.QWidget):
         if not text.strip():
             self.answer_state.setText("Nothing to keep yet")
             return
-        self.answered.emit(self._asked[0], text.strip())
-        self.answer_state.setText("Kept")
+        if text.strip() != self._kept:
+            self._kept = text.strip()
+            self.answered.emit(self._asked[0], self._kept)
+        self.answer_state.setText(KEPT)
 
     def _answer_edited(self) -> None:
-        if self.answer_state.text() == "Kept":
-            self.answer_state.setText("Changed: Enter keeps it")
+        text = self.answer.toPlainText().strip()
+        self.answer_state.setText("" if not text else KEPT if text == self._kept else CHANGED)
 
     def _words_page(self, notes: Notes) -> str:
         quiet, parts = self._quiet(), []

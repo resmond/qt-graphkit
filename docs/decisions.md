@@ -3086,6 +3086,8 @@ editor for its settings, and could not see what Step back had done. Now it is a 
 - The rules are graphkit-core's (`[step.expect]` with `changes` and `sees`, `[[step.detour]]`). The display here supplies `look` (a
   picture of a target without the guide's own pointer, outline and callout), `differ` (`seen_apart`: at least 60 pixels that differ by
   more than a faint shade) and `mend` (the one press that puts a detour right).
+- What is typed in the answer box is kept when the person goes on, ends the script or closes the window, not only with Enter; the same
+  answer is kept once. In the first review it was lost without Enter, and written again at each Enter.
 - A change counts only once nothing moves any more. A first frame, or a flicker, is none.
 - `GuideDisplay.presents` tells a host which target the guide is at, so it can keep a card open. `Found` says what stands in a target's
   way (`stands`, `mend`), and by which signal the person's own press is heard (`hand`).

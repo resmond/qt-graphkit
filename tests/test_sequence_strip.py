@@ -19,6 +19,7 @@ from graphkit_core.talk import Aloud
 
 from qt_graphkit._qt import Qt, QtCore, QtGui
 from qt_graphkit.widgets import PresenterWindow, SequenceStrip
+from qt_graphkit.widgets.presenter import CHANGED, KEPT
 
 
 class Walk(Track):
@@ -192,7 +193,7 @@ def test_a_question_takes_an_answer_with_enter(window, qtbot):
     track.go("a")
     window.follow()
     assert window.answer_part.isVisible() and window.question.text() == "Is it one idea?"
-    assert window.answer.toPlainText() == "earlier" and window.answer_state.text() == "Kept"
+    assert window.answer.toPlainText() == "earlier" and window.answer_state.text() == KEPT
     window.answer.clear()
     qtbot.keyClicks(window.answer, "two words")
     qtbot.keyClick(
@@ -201,7 +202,32 @@ def test_a_question_takes_an_answer_with_enter(window, qtbot):
     qtbot.keyClicks(window.answer, "focus")
     assert not got  # Shift+Enter is a new line
     qtbot.keyClick(window.answer, QtCore.Qt.Key.Key_Return)
-    assert got == [("a", "two words\nfocus")] and window.answer_state.text() == "Kept"
+    assert got == [("a", "two words\nfocus")] and window.answer_state.text() == KEPT
     track.go("b")
     window.follow()
     assert not window.answer_part.isVisible()
+
+
+def test_what_was_typed_is_kept_on_going_on_and_only_once(window, qtbot):
+    """In the first live review it was lost without Enter, and written again at each Enter."""
+    got = []
+    asked = {"now": ("a", "Easier?")}
+    window.now.track = Walk("a", "b", "c")
+    window.asks = lambda: asked["now"]
+    window.answered.connect(lambda key, text: got.append((key, text)))
+    window.follow()
+    qtbot.keyClicks(window.answer, "much clearer")
+    assert window.answer_state.text() == CHANGED and got == []
+    for _ in range(3):
+        qtbot.keyClick(window.answer, QtCore.Qt.Key.Key_Return)
+    assert got == [("a", "much clearer")] and window.answer_state.text() == KEPT
+    asked["now"] = ("b", "And this?")
+    window.follow()
+    assert got == [("a", "much clearer")] and window.answer.toPlainText() == ""
+    qtbot.keyClicks(window.answer, "without Enter")
+    asked["now"] = ("c", "The last?")
+    window.follow()
+    assert got[1:] == [("b", "without Enter")]
+    qtbot.keyClicks(window.answer, "and at the end")
+    window.close()
+    assert got[2:] == [("c", "and at the end")]
