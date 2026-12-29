@@ -3094,3 +3094,20 @@ editor for its settings, and could not see what Step back had done. Now it is a 
 
 **What it does not do.** `differ` sees that something changed, not that it is the right thing: somebody looks at the rehearsal's pictures.
 Of the ways to get lost, only those four are noticed.
+
+## D94. A rehearsal checks the voice too (provisional) — 2026-12-28
+
+A live review (D93) may be read aloud by a voice of the settings (D42). If that voice fails, the next one speaks, and at the last this
+computer's own. That is right while a person listens, but a rehearsal is silent and would pass.
+
+**Decided by the owner.** The rehearsal records every line ahead, and fails if the chosen voice did not say one. Each recording is
+heard back by a speech server and compared with the line.
+
+**How.**
+- graphkit-core `talk/proof.py` holds the rules, without Qt and without a sound. Only the voice that is asked first counts. A silent
+  recording fails, and one with less than nine words in ten right. Every difference is printed.
+- `script_check --voices` with `--screen` does it; `--hearing` names the speech server. With `--recordings` the recordings are kept,
+  so the person hears the ones that were checked.
+- A detour has `spoken` too, and its line is recorded ahead like the others.
+
+**What it does not do.** It cannot tell whether the voice is pleasant, nor what the loudspeaker does with it.
