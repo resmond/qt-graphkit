@@ -16,6 +16,8 @@ was typed is kept without Enter too, when the person goes on or closes the windo
 is kept once, however often Enter is pressed. Enter also takes the cursor out of
 the box, so that the space bar goes on.
 
+**While the voice reads** (D98) its own words stand large, and the one that is heard is lit.
+
 **One thing is amber** (D96), in the guide's own colour: the words while they are read
 aloud, then what the person is to do. The rule is
 ``graphkit_core.sequence.presenting.attention``; here it is drawn.
@@ -37,15 +39,18 @@ from graphkit_core.sequence.presenting import (
     WORDS,
     attention,
     go_on_says,
+    read_along,
     voice_head,
 )
 from graphkit_core.talk import Aloud
+from graphkit_core.talk.controls import SAYING, SILENT
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground
 from qt_graphkit.widgets.sequence import blend
+from qt_graphkit.widgets.spoken import SpokenWords
 
 EMPTY = (
     "Nothing is being shown yet",
@@ -57,6 +62,8 @@ LARGER = 1.25  # the words of the present step, beside the rest of the window
 GOES_ON = 1.5  # the button that goes on
 ROOM = (56, 42)  # em: the window's size, until the person gives it another
 LINES = 4  # of the words, at least
+BEAT_MS = 16  # between looks at which word is said
+BRIGHTER = 0.75  # the word that is said: how far from amber to the strongest text
 PAUSE_MS = 1200  # without a key: they are done typing
 NO_LIMIT = 16777215  # Qt's own largest size
 
@@ -79,9 +86,14 @@ class Page(QtWidgets.QTextBrowser):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.viewport().setAutoFillBackground(False)
         self._shown = self._of = ""
+        self.spoken = SpokenWords(self)
 
     def loadResource(self, _kind, _name):  # noqa: N802 - Qt override
         return None
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        self.spoken.paint()
 
     def show_html(self, page: str, of: str = "") -> None:
         """Another page starts at its top; the same one stays where it was scrolled to, also in
@@ -90,6 +102,7 @@ class Page(QtWidgets.QTextBrowser):
             bar = self.verticalScrollBar()
             at = bar.value() if of and of == self._of else 0
             self._shown, self._of = page, of
+            self.spoken.out()
             self.document().setDocumentMargin(3)  # its words begin where the heading above does
             self.setHtml(page)
             bar.setValue(at)
@@ -136,6 +149,8 @@ class PresenterWindow(QtWidgets.QWidget):
         self._kept = ""  # the answer to it that the host has
         self._typed = False  # the person did, at this question
         self.attention = NOWHERE  # what is amber
+        self._voiced = False  # the last callout was read aloud
+        self._said = ""  # the voice's own words, when they are the ones shown large
 
         self.path = ScriptpathControl()
         self.strip, self.menu = self.path.strip, self.path.menu
@@ -208,6 +223,10 @@ class PresenterWindow(QtWidgets.QWidget):
         self._pause.setSingleShot(True)
         self._pause.setInterval(PAUSE_MS)
         self._pause.timeout.connect(self._attend)
+        self._beat = QtCore.QTimer(self)
+        self._beat.setTimerType(Qt.TimerType.PreciseTimer)
+        self._beat.setInterval(BEAT_MS)
+        self._beat.timeout.connect(self._follow_voice)
         self._tick = QtCore.QTimer(self)
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self._show_time)
@@ -267,9 +286,13 @@ class PresenterWindow(QtWidgets.QWidget):
             return
         notes, strip = track.notes(), track.strip()
         said, can = go_on_says(strip, notes)
+        aloud = self.aloud()
+        if aloud is not None:
+            self._voiced = aloud.state != SILENT
+        self._said = read_along(notes, aloud, self._voiced)
         self.attention = attention(
             notes,
-            self.aloud(),
+            aloud,
             can,
             self._asked[1] if self._asked else "",
             typing=self._pause.isActive(),
@@ -284,6 +307,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self.go_on.setVisible(bool(said))
         self.words.show_html(self._words_page(notes), f"{strip.at}|{notes.title}|{strip.ended}")
         self.beside.show_html(self._beside_page(notes), f"{strip.at}|{strip.ended}")
+        self._light_words(aloud)
         scheme, on = scheme_at(), self.attention
         amber, asks = D.colour(scheme, "agent"), on == ANSWER or (on == DO and self._asked)
         palette = QtGui.QPalette(self.palette())
@@ -298,6 +322,22 @@ class PresenterWindow(QtWidgets.QWidget):
         )
         fill = f"background: {amber}; color: {D.colour(scheme, 'on-mark')}; border-color: {amber};"
         self._dress(self.go_on, f"#presenter-go-on {{ {fill} }}" if on == GO_ON else "")
+
+    def _light_words(self, aloud: Aloud | None) -> None:
+        """While the voice reads the large words, the one it says is lit (D98)."""
+        if self.attention != WORDS or not self._said or aloud is None or aloud.state != SAYING:
+            return
+        c = D.COLOURS[scheme_at()]
+        strong = blend(QtGui.QColor(c["agent"]), QtGui.QColor(c["title"]), BRIGHTER)
+        self.words.spoken.read(self._said, strong)
+        if not self._beat.isActive():
+            self._beat.start()
+
+    def _follow_voice(self) -> None:
+        aloud = self.aloud() if self.attention == WORDS and self._said else None
+        reads = aloud is not None and aloud.state == SAYING
+        if not self.words.spoken.light(aloud.now if reads else None) and not reads:
+            self._beat.stop()
 
     @staticmethod
     def _dress(widget: QtWidgets.QWidget, sheet: str) -> None:
@@ -369,11 +409,17 @@ class PresenterWindow(QtWidgets.QWidget):
 
     def _words_page(self, notes: Notes) -> str:
         """The question is left out where it stands above the answer box. What is read aloud is the
-        words without a heading of ours, if there are any."""
+        voice's own words, if they are known, in the place of the text on the main window (D98);
+        else the words without a heading of ours, if there are any."""
         quiet, parts = self._quiet(), []
         amber = D.colour(scheme_at(), "agent") if self.attention == WORDS else ""
-        own = any(not p.head for p in notes.words)
+        own = bool(self._said) or any(not p.head for p in notes.words)
+        if self._said:
+            colour = f"color:{amber};" if amber else ""
+            parts.append(f'<p style="{colour}margin:0">{html.escape(self._said)}</p>')
         for piece in notes.words:
+            if self._said and not piece.head:
+                continue
             if self._asked is not None and piece.text == self._asked[1]:
                 continue
             if piece.head:
@@ -415,7 +461,7 @@ class PresenterWindow(QtWidgets.QWidget):
         elif not notes.over:
             part("Next", plain("This is the last step"))
         aloud = self.aloud()
-        said = plain(aloud.text) if aloud else ""
+        said = plain(aloud.text) if aloud and not self._said else ""  # it stands large already
         if aloud and aloud.rest:
             said += (
                 f'<p style="margin-top:8px;margin-bottom:2px;color:{quiet}">'
@@ -526,6 +572,7 @@ class PresenterWindow(QtWidgets.QWidget):
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._tick.stop()
         self._pause.stop()
+        self._beat.stop()
         self.strip.show_track(None)
         super().closeEvent(event)
         self.closed.emit()

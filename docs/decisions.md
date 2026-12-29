@@ -3178,3 +3178,25 @@ title and time, the steps, their names, the moves.
   is the table's `window`; the card is `surface-raised`, in the light scheme `surface`.
 - **The whole title bar has one size, the timer's,** with the coloured mark of the talk family at its left.
 - **The moves are about 30% smaller** than D96 had them: 1.4 times the path's text. Their box is sunk to the shade of the window's ground.
+
+## D98. The word that is heard is lit (provisional) — 2026-12-29
+
+**Context.** While the voice reads, the presenter's window shows the words in amber (D96). The person wants to follow along word by word.
+Speech servers that tell when each word is said are asked for it since D53, and the times are kept with the recording.
+
+**Decided by the owner.**
+- **The word being said is brighter and bolder,** and this moves along the text with the voice.
+- **The voice's own words stand large** in the presenter's window. The text of the step stays in the callout in the main window.
+
+**How.**
+1. **graphkit-core says which word** (`talk.timing.stretches`, `Speaker.heard`, `Aloud.now`). A voice that does not tell its times is followed
+   by sentence: an estimate was up to 0.6 s late (D53), too much for a word.
+2. **Nothing moves.** Real bold is wider and would shift the line at every word. `widgets/spoken.py` draws the word over itself with
+   thicker letters. In the light scheme it gets darker, since brighter would fade there.
+3. **A word comes in 0.06 s and goes in 0.16 s.** The shortest words last 0.06 s. Those already said stay amber like the rest.
+4. **It waits for the loudspeaker:** 0.12 s for the player to start (D53), and `speech_delay` of the settings for a wireless one. Cues (D53)
+   and the place where a held voice goes on wait for `speech_delay` too.
+5. **Who types before the voice is done** has the amber in the answer box (D96), and no word is lit any more.
+6. **A rehearsal says** how many lines can be followed word by word.
+
+**What it does not do.** The callout in the main window is as it was. The delay of a loudspeaker is not measured, but set by hand.

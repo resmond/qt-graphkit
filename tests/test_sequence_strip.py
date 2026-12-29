@@ -414,3 +414,77 @@ def test_a_step_done_by_a_click_has_a_pointer(qtbot):
         w.line.resize(w.line.sizeHint())
         pictures.append(w.line.grab().toImage())
     assert pictures[0] != pictures[1]
+
+
+SAID = "Now look at the graph beside it, and at the card below it. Is it free?"
+
+
+@pytest.fixture
+def read_aloud(asked):
+    """The voice reads: its words are not those of the main window."""
+    track = asked.now.track
+    track.notes = lambda: Notes(
+        "Look", (Piece("Look here."), Piece("It moves.", "See")), spoken=SAID
+    )
+    asked.now.aloud = Aloud("coming", SAID)
+    asked.follow()
+    return asked
+
+
+def test_the_voices_own_words_stand_large_while_it_reads(read_aloud):
+    page = read_aloud.words.toPlainText()
+    assert page.startswith(SAID) and "Look here." not in page and "It moves." in page
+    assert SAID not in read_aloud.beside.toPlainText()  # once is enough
+    read_aloud.now.aloud = None  # between two callouts: no flash of the other words
+    read_aloud.follow()
+    assert read_aloud.words.toPlainText().startswith(SAID)
+    read_aloud.now.aloud = Aloud("silent", SAID)
+    read_aloud.follow()
+    assert read_aloud.words.toPlainText().startswith("Look here.")
+
+
+def test_the_word_that_is_heard_is_lit_where_it_stands(read_aloud, qtbot):
+    spoken, clock = read_aloud.words.spoken, [0.0]
+    spoken.clock = lambda: clock[0]
+    look_at = (SAID.index("graph"), SAID.index("graph") + 5)
+    before = read_aloud.words.viewport().grab().toImage()
+    read_aloud.now.aloud = Aloud("saying", SAID, now=look_at)
+    read_aloud.follow()
+    assert read_aloud._beat.isActive()
+    for clock[0] in (1.0, 1.1):
+        read_aloud._follow_voice()
+    assert spoken.lit == {look_at: 1.0}
+    ((word, place, _, _),) = spoken.places(look_at)
+    assert word == "graph"
+    after = read_aloud.words.viewport().grab().toImage()
+    k = after.devicePixelRatio()
+    changed = [
+        x
+        for x in range(after.width())
+        for y in range(int(place.top() * k), int(place.bottom() * k))
+        if after.pixel(x, y) != before.pixel(x, y)
+    ]
+    assert changed  # and nothing beside it moved
+    assert min(changed) >= place.left() * k - 3 and max(changed) <= place.right() * k + 3
+    then = (SAID.index("beside"), SAID.index("beside") + 6)
+    read_aloud.now.aloud = Aloud("saying", SAID, now=then)
+    clock[0] = 1.15
+    read_aloud._follow_voice()
+    assert 0 < spoken.lit[look_at] < 1 and 0 < spoken.lit[then] < 1  # one goes, the next comes
+    read_aloud.now.aloud = Aloud("said", SAID)
+    read_aloud.follow()
+    clock[0] = 2.0
+    read_aloud._follow_voice()
+    assert not spoken.lit and not read_aloud._beat.isActive()
+
+
+def test_a_sentence_over_two_lines_is_lit_on_both(read_aloud):
+    read_aloud.resize(420, 800)
+    QtWidgets.QApplication.processEvents()
+    page = read_aloud.words
+    page.spoken.read(SAID, QtGui.QColor("white"))
+    end = SAID.index(".") + 1
+    places = page.spoken.places((0, end))
+    assert len(places) > 1 and "".join(p[0] for p in places) == SAID[:end]
+    tops = [p[1].top() for p in places]
+    assert tops == sorted(set(tops))
