@@ -151,6 +151,7 @@ class GlowButton(QtWidgets.QPushButton):
 class PresenterWindow(QtWidgets.QWidget):
     closed = Signal()
     answered = Signal(str, str)  # (the host's key for the question, the answer)
+    zoned = Signal(bool)  # the quiet zones are to be shown in the main window (D103)
 
     def __init__(
         self,
@@ -171,7 +172,8 @@ class PresenterWindow(QtWidgets.QWidget):
         self._asked: tuple[str, str] | None = None
         self._kept = ""  # the answer to it that the host has
         self._typed = False  # the person did, at this question
-        # the main window's own box lets the words glide too (D101): here they are smaller
+        # the main window's own box lets the words glide too (D101): here they are smaller. The host
+        # says so, and when the person has shrunk that box (D103)
         self.words_in_main = False
         self.attention = NOWHERE  # what is amber
         self._voiced = False  # the last callout was read aloud
@@ -193,6 +195,12 @@ class PresenterWindow(QtWidgets.QWidget):
         self.go_on.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.pressed = QtWidgets.QLabel()
         self.pressed.setTextFormat(Qt.TextFormat.PlainText)
+        self.zones = QtWidgets.QCheckBox("Show the quiet zones")
+        self.zones.setToolTip(
+            "In the main window: where the box looks for room, and what it avoids"
+        )
+        self.zones.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.zones.toggled.connect(self.zoned)
         self.answer_part = QtWidgets.QWidget()
         self.question = QtWidgets.QLabel()
         self.question.setTextFormat(Qt.TextFormat.PlainText)
@@ -247,7 +255,10 @@ class PresenterWindow(QtWidgets.QWidget):
         layout.addWidget(self.path)
         layout.addWidget(self.looks)
         layout.addWidget(self.pages, 1)
-        layout.addWidget(self.pressed)
+        last = QtWidgets.QHBoxLayout()
+        last.addWidget(self.pressed, 1)
+        last.addWidget(self.zones)
+        layout.addLayout(last)
 
         self.again.clicked.connect(self._again)
         self.answer.kept.connect(self._entered)
@@ -343,7 +354,8 @@ class PresenterWindow(QtWidgets.QWidget):
         keeps.setRetainSizeWhenHidden(True)
         self.go_on.setSizePolicy(keeps)
         self.go_on.setVisible(bool(said))
-        small = self.words_in_main and self._said
+        # the question is only here: the box in the main window has what explains it
+        small = self.words_in_main and self._said and not (aloud is not None and aloud.asks)
         self.words.setFont(self._sized(1.0 if small else LARGER))
         self.words.show_html(self._words_page(notes), f"{strip.at}|{notes.title}|{strip.ended}")
         self.beside.show_html(self._beside_page(notes), f"{strip.at}|{strip.ended}")
@@ -589,6 +601,7 @@ class PresenterWindow(QtWidgets.QWidget):
         self.go_on.setMinimumHeight(0)  # the same, whatever it says: the words above stay
         self.go_on.setMinimumHeight(self.go_on.sizeHint().height())
         self.pressed.setFont(sized(0.85))
+        self.zones.setFont(sized(0.85))
         head, says = EMPTY
         self.empty.setFont(font)
         self.empty.setText(f'<p style="font-size:x-large"><b>{head}</b></p><p>{says}</p>')

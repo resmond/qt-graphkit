@@ -3284,3 +3284,35 @@ that speaks, and that reveals and stresses things as it goes.
 4. **A voice without a recording that can be looked at** (this computer's own, or an MP3 file) has a ring of one width while it speaks. The
    computer's own has no name of a person: the box says "Guide", as the lane does.
 5. **`Speaker.who`** gives the name to the box and to the lane.
+
+## D103. The speaking box moves, points and shrinks, on a map of the window (provisional) — 2026-12-29
+
+**Context.** The third step of the speaking avatar (D101, D102). In the live review the box was liked, but not where it stood, and it held
+an explanation and a question at once.
+
+**Decided by the owner.**
+- **A map of the window is part of the architecture:** panels, elements, what is in focus and in scope, and the quiet zones. It is there now,
+  is used wherever it gives value, and its limits are mended as they are met.
+- **The box goes along from step to step,** at a leisurely pace and never while the person reads. It stands about an inch from its target, on
+  the side away from the near edges, with a line from its corner to an arrow. This replaces the loose pointer. A large target has a frame.
+- **It covers nothing in scope.** Where it is crowded the line gets longer.
+- **It holds the explanation only.** The question is asked aloud, and its words stand in the presenter's window.
+- **The person can shrink it** to a few bars that move with the voice. It still points, and the words are large in the presenter's window.
+- **The quiet zones can be shown,** by a switch in the presenter's window that is off to begin with. Whether it stays is open.
+- **A look is found in rounds:** the last pick in the middle and one small step to either side. An end that is picked is the next middle.
+
+**How.**
+1. **The script says what, the window says where:** a step's `scope` names targets, and each step begins with a new measurement
+   (`Avatar.measure`). The panel that holds the target is in scope by itself.
+2. **The rules have no toolkit** (graphkit-core `screen_map`, `avatar`). Every place is weighed in inches: what it covers, how long the line is
+   and what that runs over, a wrong side, and the way there. While the person reads, only a place in scope makes it move.
+3. **Form and content are two things.** The form is the person's choice (`Callout.shrunk`); what it holds follows from the script. Without a
+   voice, or with something to choose or type, it is always full. On its way to press something it is small.
+4. **`spoken_question`** is the question for the ear, a line of its own after the rest. With no presenter's window open the box shows the
+   question, and the small form keeps its Next button: else there would be no way on.
+5. **The looks** (`PATH_LOOKS`: calmer, rich, stronger) are for the card and the box together.
+6. **A rehearsal checks both forms** at the size of the screen: over nothing in scope, near enough, and the line in front of the card.
+
+**Not yet.** An agent's callout, and a place on a page of code or text, keep the loose pointer and the old rules. The map is of the main window
+only: a program is not always told where its windows stand, so no line goes from one to the other. A target that lies under a card
+is not noticed.

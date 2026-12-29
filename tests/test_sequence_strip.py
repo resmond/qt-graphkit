@@ -541,7 +541,7 @@ def test_each_look_has_more_colour_than_the_one_before(asked):
     track.lanes = (("guide", "Ada"), ("person", "You"))
     asked.now.track.go("b")
     colourful = []
-    for name in ("plain", "restrained", "middle", "rich"):
+    for name in ("plain", "calmer", "rich", "stronger"):
         path.set_look(name)
         QtWidgets.QApplication.processEvents()
         image = path.grab().toImage()

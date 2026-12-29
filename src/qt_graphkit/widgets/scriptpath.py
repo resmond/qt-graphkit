@@ -171,7 +171,8 @@ class ScriptpathControl(QtWidgets.QFrame):
 
 
 class LookChoice(QtWidgets.QWidget):
-    """How much colour the card has, one of ``design.PATH_CHOICES``. ``chosen``: by the person."""
+    """How strong the card looks, and the speaking box with it (D103): one of
+    ``design.PATH_CHOICES``. ``chosen``: by the person."""
 
     chosen = Signal(str)
 
@@ -183,7 +184,7 @@ class LookChoice(QtWidgets.QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(D.SPACE[2])
         row.addStretch(1)
-        row.addWidget(QtWidgets.QLabel("Colours of the card:"))
+        row.addWidget(QtWidgets.QLabel("Look:"))
         for name, says in D.PATH_CHOICES:
             b = self.buttons[name] = QtWidgets.QRadioButton(says)
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click leaves the space bar as it was

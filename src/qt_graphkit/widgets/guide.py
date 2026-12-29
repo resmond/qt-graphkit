@@ -31,6 +31,10 @@ dialog) cannot be pointed at.
 glide along with it, as in the presenter's window. Above them stand the voice's name and a mark that
 moves with how loud it is (D102). An agent's callout keeps its text: what the
 voice says of that may be only a summary.
+
+**While a script leads** the callout goes along from step to step and points by itself
+(``widgets.avatar``, D103). It holds the explanation; the question stands in the window that leads,
+if one is open (``lead_from``). The person can shrink it to a few bars that move with the voice.
 """
 
 from __future__ import annotations
@@ -44,10 +48,21 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from graphkit_core.avatar import NEXT, may_shrink
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
-from graphkit_core.guide import AN_AGENT, CLOSED, HIDDEN, IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.guide import (
+    AN_AGENT,
+    CLOSED,
+    HIDDEN,
+    IDLE,
+    OFFERED,
+    PAUSED,
+    STOPPED,
+    Guide,
+    Target,
+)
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
@@ -56,17 +71,19 @@ from graphkit_core.talk.controls import SAID
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.accordion import Accordion
+from qt_graphkit.widgets.avatar import Avatar
 from qt_graphkit.widgets.channel import WINDOW, channel, component_of, tell, way_back
 from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
+from qt_graphkit.widgets.pointing import Through
 from qt_graphkit.widgets.receding import Receding
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page
 from qt_graphkit.widgets.talk import TalkPanel, add_targets
-from qt_graphkit.widgets.voice_mark import VoiceMark
+from qt_graphkit.widgets.voice_mark import VoiceBars, VoiceMark
 
 # design's agent role (D69): not the selection's colour, so the guide is never taken for one
 ACCENT = D.colour("dark", "agent")
@@ -75,6 +92,7 @@ GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
 CALLOUT_WIDTH = 24  # em, at most
 MARK = 1.5  # the voice's mark, against the height of its name
+SMALL = (7, 2)  # em: the bars of the box in its small form
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
@@ -174,18 +192,7 @@ class Places(Protocol):
     def own(self, obj: QtWidgets.QWidget) -> bool: ...  # a click there keeps the guide going
 
 
-class _Through(QtWidgets.QWidget):
-    """Something drawn over the window that never takes a click."""
-
-    def __init__(self, window: QtWidgets.QWidget) -> None:
-        super().__init__(window)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.hide()
-
-
-class Pointer(_Through):
+class Pointer(Through):
     """The agent's pointer: an arrow whose tip is at ``tip()``. ``sideways``: it points right,
     from the margin of a page, beside a line."""
 
@@ -235,7 +242,7 @@ class Pointer(_Through):
         p.end()
 
 
-class Light(_Through):
+class Light(Through):
     """The ring around the target the pointer is at; thicker for a moment when it is pressed."""
 
     def __init__(self, window: QtWidgets.QWidget) -> None:
@@ -396,6 +403,14 @@ class Callout(_Part):
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window, "guide-callout")
         self.answer: Callable[[str, str], None] | None = None
+        self.look = D.PATH_LOOKS[D.PATH_LOOK]
+        # whether another window shows the question, and has the way to go on (D103)
+        self.elsewhere: Callable[[], bool] = lambda: False
+        self.formed: Callable[[], None] = lambda: None  # told: the person chose the other form
+        self.shrunk = False  # the person's choice; ``small``: how it is now
+        self.small = self._travels = False
+        self._offers: tuple[str, ...] = ()
+        self._replies = False
         self.markdown = ""  # as the agent wrote it
         self._appeared = 0.0
         self._early = False  # the last press on a choice came too soon
@@ -411,7 +426,27 @@ class Callout(_Part):
         who.setSpacing(D.SPACE[1])
         who.addWidget(self.mark)
         who.addWidget(self.name, 1)
+        self.shrink, self.grow = QtWidgets.QToolButton(), QtWidgets.QToolButton()
+        for button, sign, says in (
+            (self.shrink, "\u2013", "Shrink it: the words stay in the presenter's window"),
+            (self.grow, "+", "Show the words here again"),
+        ):
+            button.setText(sign)
+            button.setToolTip(says)
+            button.setAccessibleName(says)
+            button.setAutoRaise(True)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(self._other_form)
+        who.addWidget(self.shrink)
         self.voice.hide()
+        self.pill = QtWidgets.QWidget()  # all there is of it in the small form (D103)
+        self.bars = VoiceBars()
+        moves = QtWidgets.QHBoxLayout(self.pill)
+        moves.setContentsMargins(0, 0, 0, 0)
+        moves.setSpacing(D.SPACE[1])
+        moves.addWidget(self.bars)
+        moves.addWidget(self.grow)
+        self.pill.hide()
         self.words = Page()  # the voice's own, in place of the text (D101)
         self.words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.words.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -446,6 +481,7 @@ class Callout(_Part):
         self.box = QtWidgets.QVBoxLayout(self)
         self.box.setContentsMargins(12, 10, 12, 10)
         for part in (
+            self.pill,
             self.voice,
             self.text,
             self.words,
@@ -471,14 +507,13 @@ class Callout(_Part):
         question: str = "",
     ) -> None:
         self.answer = answer
+        self._offers, self._replies = tuple(choices), reply
         self._appeared = time.monotonic()
         self.markdown, self.asked, self.speaks = text, question, ""
         self.words.spoken.out()
-        self.question.setVisible(bool(question))
         self.said.clear()
         self.said.hide()
         self.reply.clear()
-        self.reply.setVisible(reply)
         _clear(self.row)
         self.buttons = {}
         if choices:
@@ -492,6 +527,36 @@ class Callout(_Part):
             b.show()  # now: in a callout that is on the screen it has no size else
             self.buttons[choice] = b
         self._fit()
+
+    # ---- its form (D103) -----------------------------------------------------------------------
+    def _other_form(self) -> None:
+        self.shrunk = not self.shrunk
+        self._fit()
+        self.formed()
+
+    def travel(self, on: bool) -> None:
+        """It only goes to press something: small, with nothing to read."""
+        if on != self._travels:
+            self._travels = on
+            self._fit()
+
+    def dress(self, led: bool) -> None:
+        """Its ground has a little of the voice's colour while a script leads."""
+        palette = QtGui.QPalette(self.parentWidget().palette())
+        role = QtGui.QPalette.ColorRole.Window
+        if led:
+            palette.setColor(role, blend(palette.color(role), self.mark.colour(), self.look.box))
+        if palette.color(role) != self.palette().color(role):
+            self.setPalette(palette)
+            if self.speaks:
+                self._fit()
+
+    @property
+    def explains(self) -> bool:
+        """There is nothing in it to choose but to go on, and a script leads elsewhere: so the
+        question stands there, and here is only what explains it."""
+        only = set(self._offers) <= {NEXT} and not self._replies
+        return only and bool(self.markdown or self.speaks) and self.elsewhere()
 
     def speak(self, said: str, reads: bool, who: str = "") -> bool:
         """Show the voice's own words instead of the text ("": the text), in amber until they were
@@ -518,11 +583,10 @@ class Callout(_Part):
     def offer_more(self, now: str) -> bool:
         """The rest can be read aloud, or stopped (``Talk.more_now``); whether that changed."""
         words = "" if not now else "Stop (Space)" if now == STOP_READING else "More (Space)"
-        if words == self.more.text() and bool(words) == self.more.isVisibleTo(self):
+        if words == self.more.text():
             return False
         self.more.setText(words)
         self.more.setToolTip("" if now == STOP_READING else "Read the rest aloud")
-        self.more.setVisible(bool(words))
         self._fit()
         return True
 
@@ -531,7 +595,6 @@ class Callout(_Part):
         if hint == self.aloud.text():
             return False
         self.aloud.setText(hint)
-        self.aloud.setVisible(bool(hint))
         self._fit()
         return True
 
@@ -539,11 +602,10 @@ class Callout(_Part):
         """The question is answered: its controls go, the text stays until the next step. With
         nothing ``said`` (a press, a verdict) it all goes: what it spoke about is done."""
         self.answer = None
-        self.reply.hide()
+        self._offers, self._replies = (), False
         _clear(self.row)
         self.buttons = {}
-        self.said.setText(f"You: {said}")
-        self.said.setVisible(bool(said))
+        self.said.setText(f"You: {said}" if said else "")
         self._fit()
         if not said:
             self.hide()
@@ -551,14 +613,30 @@ class Callout(_Part):
     def _fit(self) -> None:
         self.ensurePolished()
         # given to each part: a new button else starts with the desktop's size for buttons
-        for part in (self.text, self.question, self.said, self.reply, self.more, self.aloud):
+        parts = (self.text, self.question, self.said, self.reply, self.more, self.aloud)
+        for part in (*parts, self.shrink, self.grow):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
-        self.text.setVisible(bool(self.markdown) and not self.speaks)
-        self.words.setVisible(bool(self.speaks))
-        self.voice.setVisible(bool(self.speaks))
-        self.line.setVisible(bool((self.markdown or self.speaks) and self.asked))
+        may = may_shrink(bool(self.speaks), self._offers, self._replies)
+        small = self.small = self._travels or (self.shrunk and may)
+        asks = bool(self.asked) and not self.explains
+        self.pill.setVisible(small)
+        self.grow.setVisible(not self._travels)
+        self.shrink.setVisible(may)
+        self.text.setVisible(bool(self.markdown) and not self.speaks and not small)
+        self.words.setVisible(bool(self.speaks) and not small)
+        self.voice.setVisible(bool(self.speaks) and not small)
+        self.question.setVisible(asks and not small)
+        self.line.setVisible(asks and bool(self.markdown or self.speaks) and not small)
+        self.said.setVisible(bool(self.said.text()) and not small)
+        self.reply.setVisible(self._replies and not small)
+        self.more.setVisible(bool(self.more.text()) and not small)
+        self.aloud.setVisible(bool(self.aloud.text()) and not small)
+        for part in self.buttons.values():  # small, the way to go on stays where it is the only one
+            part.setVisible(not small or not (self._travels or self.elsewhere()))
+        em = self.fontMetrics().height()
+        self.bars.setFixedSize(SMALL[0] * em, SMALL[1] * em)
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         bold = QtGui.QFont(self.font())
@@ -770,6 +848,12 @@ class GuideDisplay(QtCore.QObject):
         self._listening = False
         window.installEventFilter(self)
         self.guide = Guide(self)
+        self.avatar = Avatar(self)  # the callout, while it goes along with a script (D103)
+        self.callout_box.elsewhere = self._led_elsewhere
+        self.callout_box.formed = self._formed
+        # told whether the person has shrunk the callout: the words then glide only in the window
+        # that leads (D103)
+        self.shrinks: list[Callable[[bool], None]] = []
         self.talk_panel = TalkPanel(window, self.guide.talk)  # hidden until the host shows it
         self.talk_panel.aside = self._talk_aside
         self.receding = Receding(self.talk_panel)  # once a host starts it, it rests as a chip
@@ -891,8 +975,17 @@ class GuideDisplay(QtCore.QObject):
 
     def lead_from(self, window: QtWidgets.QWidget) -> None:
         """A window the person leads the guide from (a presenter's): a click there is not one on the
-        host's window, so it does not pause the guide. Nothing in it is a target."""
+        host's window, so it does not pause the guide. Nothing in it is a target. While it is open
+        it has a script's questions, and the callout only what explains them (D103)."""
         self.leading.append(window)
+
+    def _formed(self) -> None:
+        self._place_callout()
+        for told in self.shrinks:
+            told(self.callout_box.shrunk)
+
+    def _led_elsewhere(self) -> bool:
+        return self.guide.scripted and any(w.isVisible() for w in self.leading)
 
     def add_text(self, page: QtWidgets.QTextEdit) -> None:
         """A page of words that no callout should cover while there is room elsewhere."""
@@ -1148,7 +1241,10 @@ class GuideDisplay(QtCore.QObject):
     def move_to(self, name: str, arrived: Callable[[], None]) -> None:
         name = self._meant(name)
         self.halt()
-        self.callout_box.hide()  # what it said was about the last target
+        goes = self.avatar.leads(name)
+        if not goes:
+            self.avatar.away()
+            self.callout_box.hide()  # what it said was about the last target
         self._beside = None
         self._present(name)
         there = self._widget(name)
@@ -1174,6 +1270,12 @@ class GuideDisplay(QtCore.QObject):
             still = self.glide_ms <= 0 or not self.window.isVisible()
             pages.bring(name, 0 if still else round(self.glide_ms * 0.9))
         self.light.hide()
+        if goes:
+            self.pointer.hide()
+            ms = self.avatar.set_out(name)
+            self._follow.start()
+            self._set_out(ms if self.glide_ms > 0 else 0)
+            return
         self.pointer.clearMask()
         if not self.pointer.isVisible():
             self.pointer.move_tip(self.window.rect().center())
@@ -1181,11 +1283,14 @@ class GuideDisplay(QtCore.QObject):
         self.pointer.raise_()
         self._from = QtCore.QPointF(self.pointer.tip())
         self._follow.start()
-        if self.glide_ms <= 0 or not self.window.isVisible():
+        self._set_out(self.glide_ms)
+
+    def _set_out(self, ms: int) -> None:
+        if ms <= 0 or not self.window.isVisible():
             self._glided(1.0)
             self._arrive()
             return
-        self._glide.setDuration(self.glide_ms)
+        self._glide.setDuration(ms)
         self._glide.setStartValue(0.0)
         self._glide.setEndValue(1.0)
         self._glide.start()
@@ -1201,7 +1306,16 @@ class GuideDisplay(QtCore.QObject):
         for places in self._places:
             places.halt()
 
+    def prepare(
+        self, text: str, choices: Sequence[str], question: str, keep: Sequence[str]
+    ) -> None:
+        """What the callout will hold at the target that comes next: it goes there with it."""
+        self.avatar.next = text, tuple(choices), question, tuple(keep)
+
     def _glided(self, share) -> None:
+        if self.avatar.travels:
+            self.avatar.moved(share)
+            return
         rect = self._rect(self._at) if self._at else None
         if rect is None:
             return
@@ -1212,6 +1326,9 @@ class GuideDisplay(QtCore.QObject):
         arrived, self._arrived = self._arrived, None
         if arrived is None:  # halted
             return
+        if self.avatar.travels:
+            self.avatar.arrived()
+            self._beside = self._at
         self._keep_up()
         arrived()
         if self._at is not None and (widget := self._widget(self._at)) is not None:
@@ -1277,11 +1394,15 @@ class GuideDisplay(QtCore.QObject):
             self.light.hide()
             self.pointer.hide()
         self._listen(True)  # for Space, also before the person let the guide start
+        self.callout_box.travel(False)
+        self.callout_box.dress(self.guide.scripted)
         self.callout_box.say(text, choices, reply, answer, question)
+        self._speak()  # its words may be the voice's: then it has its size at once
         self._place_callout()
         self.callout_box.show()
         self.callout_box.raise_()
         self.pointer.raise_()
+        self.avatar.point()
         if choices or reply:
             QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
 
@@ -1326,17 +1447,20 @@ class GuideDisplay(QtCore.QObject):
             if box.speaks:  # it was answered, or something else is asked: they stay as they are
                 return box.speak(box.speaks, False)
             return False
-        reads = talk.aloud().state != SAID
-        if said and reads and not self._beat.isActive():
+        aloud = talk.aloud()
+        reads = aloud.state != SAID and not aloud.asks
+        if said and aloud.state != SAID and not self._beat.isActive():
             self._beat.start()
         return box.speak(said, bool(said) and reads, talk.speaker.who() or "Guide")
 
     def _follow_voice(self) -> None:
         box, aloud = self.callout_box, self.guide.talk.aloud()
         reads = box.speaks and box._reads and aloud is not None and aloud.text == box.speaks
+        sounds = reads or (box.speaks and aloud is not None and aloud.asks)
         lit = box.words.spoken.light(aloud.lit if reads else None)
-        moves = box.mark.follow(aloud.loud if reads else None)
-        if not (lit or moves or reads):
+        loud = aloud.loud if sounds else None
+        moves = [box.mark.follow(loud), box.bars.follow(loud)]  # both: the form may change
+        if not (lit or any(moves) or sounds):
             self._beat.stop()
 
     def settle(self, said: str) -> None:
@@ -1345,6 +1469,7 @@ class GuideDisplay(QtCore.QObject):
             self._place_callout()
             return
         self._at = self._beside = None  # it is done: nothing points at it any more
+        self.avatar.tether.hide()
         self._present(None)
         self.light.hide()
         self.pointer.hide()
@@ -1442,6 +1567,7 @@ class GuideDisplay(QtCore.QObject):
         self._listen(False)
         self._at = self._beside = None
         self._present(None)
+        self.avatar.away()
         for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
             part.hide()
 
@@ -1450,9 +1576,11 @@ class GuideDisplay(QtCore.QObject):
         """The target may have moved (a pan, a resize, a scroll): the parts go with it."""
         if self._at is None or self._arrived is not None:
             return
-        rect = self._rect(self._at)
+        rect, goes = self._rect(self._at), self.avatar.leads(self._at)
         self.light.setVisible(rect is not None)
-        self.pointer.setVisible(rect is not None)
+        self.pointer.setVisible(rect is not None and not goes)
+        if goes:
+            self.avatar.point()
         if rect is None:
             return
         by = 2 if self._pages(self._meant(self._at)) is not None else 5  # lines are close together
@@ -1473,7 +1601,8 @@ class GuideDisplay(QtCore.QObject):
         the target itself."""
         over = [r for where in self.in_use if (r := where()) is not None]
         over = [r for r in over if not r.contains(target)]
-        for part in (self.light, self.pointer):
+        parts = (self.light, self.avatar.tether if self.avatar.leads(self._at) else self.pointer)
+        for part in parts:
             left = QtGui.QRegion(part.geometry())
             for r in over:
                 left -= QtGui.QRegion(r)
@@ -1495,10 +1624,12 @@ class GuideDisplay(QtCore.QObject):
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
         parts = (
+            self.avatar.layer,
             self.light,
             self.receding.chip,
             self.talk_panel,
             self.marker_bar,
+            self.avatar.tether,
             self.callout_box,
             self.pointer,
         )
@@ -1528,7 +1659,11 @@ class GuideDisplay(QtCore.QObject):
 
     def _place_callout(self) -> None:
         """Beside its target, on the first side with room; never over the target if it can be
-        helped. Without a target: in the middle of the window, below its centre."""
+        helped. Without a target: in the middle of the window, below its centre. While a script
+        leads its own rules say where (``avatar``)."""
+        if self.guide.state not in (OFFERED, IDLE) and self.avatar.leads(self._beside):
+            self.avatar.place()
+            return
         box, window = self.callout_box, self.window
         w, h = box.width(), box.height()
         room = room_above(window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)

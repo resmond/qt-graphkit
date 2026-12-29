@@ -4,6 +4,9 @@ It has the colour of the voice's lane on the path (``design.path_colour``), neve
 says where to look. How loud the voice is comes from graphkit-core (``Aloud.loud``), already
 smooth; ``follow`` is told it many times a second. When the voice ends the ring sinks back to the
 disc.
+
+``VoiceBars`` is the same for the box in its small form (D103): a row of bars, each a moment of the
+voice, the newest at the right.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from graphkit_core.avatar import BARS, Bars
 from graphkit_core.mwidget import design as D
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
@@ -18,6 +22,7 @@ from qt_graphkit.widgets.look import scheme_at
 
 SINKS = 0.35  # s from the loudest to nothing, when the voice has ended
 DISC, WIDEST = 0.24, 0.5  # the disc and the ring's reach, of the mark's width
+BAR = 0.6  # a bar's width, of the room each has
 STILL, GLOW = 0.55, 0.45  # how clearly the disc is seen when it is silent, and the ring
 
 
@@ -60,4 +65,34 @@ class VoiceMark(QtWidgets.QWidget):
         p.drawEllipse(middle, disc, disc)
 
 
-__all__ = ["VoiceMark"]
+class VoiceBars(QtWidgets.QWidget):
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        super().__init__()
+        self.setObjectName("voice-bars")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.clock, self.bars = clock, Bars()
+
+    def follow(self, loud: float | None) -> bool:
+        """As ``VoiceMark.follow``."""
+        before = list(self.bars.levels)
+        moves = self.bars.follow(loud, self.clock())
+        if list(self.bars.levels) != before:
+            self.update()
+        return moves
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        step, middle = self.width() / BARS, self.height() / 2
+        wide = step * BAR
+        for i, level in enumerate(self.bars.levels):
+            colour = QtGui.QColor(D.path_colour("guide", scheme_at()))
+            colour.setAlphaF(STILL + (1 - STILL) * level)
+            pen = QtGui.QPen(colour, wide)  # a line with round ends: at rest a dot
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            x, up = (i + 0.5) * step, max((self.height() - wide) * level / 2, 0.01)
+            p.drawLine(QtCore.QPointF(x, middle - up), QtCore.QPointF(x, middle + up))
+
+
+__all__ = ["VoiceBars", "VoiceMark"]
