@@ -40,7 +40,7 @@ from typing import Protocol
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
-from graphkit_core.guide import AN_AGENT, IDLE, PAUSED, STOPPED, Guide, Target
+from graphkit_core.guide import AN_AGENT, CLOSED, HIDDEN, IDLE, PAUSED, STOPPED, Guide, Target
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
@@ -66,6 +66,8 @@ CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
 LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
 DEAF_MS = 400  # a new callout's choices take no click for so long: a double click is one answer
 SETTLE_MS = 150  # after a page's panel last moved, before the talk panel steps aside
+LEAST_SEEN = 60  # pixels that differ before a person sees that something changed
+FAINT = 24  # of 255: a smaller difference in a pixel is not seen
 BREAK = "\u200b"  # takes no room; a line may break there
 _MODIFIERS = (
     Qt.Key.Key_Control,
@@ -109,6 +111,25 @@ def png_bytes(image: QtGui.QImage, max_side: int) -> bytes:
     buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
     image.save(buf, "PNG")
     return bytes(buf.data())
+
+
+def seen_apart(before: QtGui.QImage, after: QtGui.QImage) -> bool:
+    """Whether a person sees a difference between two pictures of the same thing."""
+    if before.size() != after.size():
+        return True
+    kind = QtGui.QImage.Format.Format_RGB32
+    # as wide as whole groups of four: a row of the grey picture then has no unused bytes at its
+    # end, which hold anything and would count as a change
+    apart = QtGui.QImage((before.width() + 3) // 4 * 4, before.height(), kind)
+    apart.fill(QtGui.QColor("black"))
+    p = QtGui.QPainter(apart)
+    p.drawImage(0, 0, before.convertToFormat(kind))
+    p.setCompositionMode(QtGui.QPainter.CompositionMode.CompositionMode_Difference)
+    p.drawImage(0, 0, after.convertToFormat(kind))
+    p.end()
+    image = apart.convertToFormat(QtGui.QImage.Format.Format_Grayscale8)
+    grey = bytes(image.constBits())  # ``image`` is kept: its bits go with it
+    return len(grey) - len(grey.translate(None, bytes(range(FAINT, 256)))) >= LEAST_SEEN
 
 
 class Places(Protocol):
@@ -590,6 +611,8 @@ class _Entry:
     widget: QtWidgets.QWidget
     press: Callable[[], None] | None = None
     checked: Callable[[], bool] | None = None  # whether it is so already; else the button says
+    stands: str = ""  # what stands in the way of using it (``graphkit_core.guide.STANDS``)
+    mend: tuple[str, Callable[[], None]] | None = None
 
 
 @dataclass(frozen=True)
@@ -601,6 +624,9 @@ class Found:
     press: Callable[[], None] | None = None  # only for what changes no more than the view
     checked: bool | None = None  # what opens and folds: whether it is open
     bring: Callable[[], None] | None = None  # scrolls to it
+    stands: str = ""  # what stands in the way of using it (``graphkit_core.guide.STANDS``)
+    # how the person puts that right, by one press: the words on the button, and what it does
+    mend: tuple[str, Callable[[], None]] | None = None
 
 
 class GuideDisplay(QtCore.QObject):
@@ -717,7 +743,11 @@ class GuideDisplay(QtCore.QObject):
         if f is None:
             return None
         checked = None if f.checked is None else lambda: f.checked
-        return _Entry(name, f.title, "row", f.press is not None, f.widget, f.press, checked)
+        press = f.press  # a button that is not safe is the person's: a stand-in for them clicks it
+        if press is None and isinstance(f.widget, QtWidgets.QAbstractButton):
+            press = f.widget.click
+        safe = f.press is not None
+        return _Entry(name, f.title, "row", safe, f.widget, press, checked, f.stands, f.mend)
 
     def remove(self, name: str) -> None:
         """``name`` is no target any more."""
@@ -939,6 +969,8 @@ class GuideDisplay(QtCore.QObject):
             return None
         w = entry.widget
         on, note = self._on_screen(w)
+        if entry.stands in (HIDDEN, CLOSED):
+            on, note = False, note or entry.stands
         down = isinstance(w, QtWidgets.QAbstractButton) and w.isCheckable()
         if name in self._lists:
             note = note or f"{w.count()} rows: within '{name}:'"
@@ -951,6 +983,8 @@ class GuideDisplay(QtCore.QObject):
             w.isEnabled(),
             entry.checked() if entry.checked is not None else w.isChecked() if down else None,
             note,
+            stands=entry.stands,
+            mend=entry.mend[0] if entry.mend is not None else "",
         )
 
     def _on_screen(self, w: QtWidgets.QWidget) -> tuple[bool, str]:
@@ -997,7 +1031,7 @@ class GuideDisplay(QtCore.QObject):
                 return None
             return QtCore.QRect(port.mapTo(self.window, rect.topLeft()), rect.size())
         entry = self._entry(name)
-        if entry is None or not self._drawn(entry.widget):
+        if entry is None or entry.stands in (HIDDEN, CLOSED) or not self._drawn(entry.widget):
             return None
         w = entry.widget
         return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
@@ -1247,6 +1281,25 @@ class GuideDisplay(QtCore.QObject):
 
     def picture(self, max_side: int) -> bytes:
         return png_bytes(self.window.grab().toImage(), max_side)
+
+    def mend(self, name: str) -> None:
+        """The person chose to put right what stands in the way of a target."""
+        entry = self._entry(self._meant(name))
+        if entry is not None and entry.mend is not None:
+            entry.mend[1]()
+
+    def look(self, name: str) -> QtGui.QImage | None:
+        """The target as it is drawn now, without what lies over it: the guide's own parts would
+        else make every step look like a change."""
+        widget = self._widget(self._meant(name))
+        if widget is None or not self._drawn(widget):
+            return None
+        return widget.grab().toImage()
+
+    def differ(self, before: object, after: object) -> bool:
+        if before is None or after is None:
+            return before is not after
+        return seen_apart(before, after)
 
     def clear(self) -> None:
         self.halt()

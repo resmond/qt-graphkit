@@ -97,6 +97,7 @@ class MWidgets(QtCore.QObject):
         self.cards: dict[str, QtCore.QObject] = {}  # MWidgetCard by id
         self.facts: dict[str, Callable[[], str]] = {}  # "<card>/<section>": the quiet fact
         self.bodies: dict[str, MWidgetCardBody] = {}  # cards built from their spec's items
+        self.editors: dict[str, MWidgetEditor] = {}  # those open now
         self.followers: dict[str, list[Callable[[list[tuple[str, str, bool]]], None]]] = {}
         self.bottom: Bottom | None = None  # where the cards it lists stand (``stand_along``)
         self.asked: dict[str, Layout] = {}  # what a script or an agent asked of an MWidget
@@ -386,7 +387,14 @@ class MWidgets(QtCore.QObject):
         return out
 
     def edit(self, mwidget: str, parent: QtWidgets.QWidget | None = None) -> MWidgetEditor:
-        dialog = MWidgetEditor(self, mwidget, parent)
+        """Its editor, beside the window: what it changes can be tried, and undone, meanwhile."""
+        dialog = self.editors.get(mwidget)
+        if dialog is not None:  # open already: one of each
+            dialog.raise_()
+            dialog.activateWindow()
+            return dialog
+        dialog = self.editors[mwidget] = MWidgetEditor(self, mwidget, parent)
+        dialog.finished.connect(lambda _=0: self.editors.pop(mwidget, None))
         card = self.cards.get(mwidget)
         if card is not None:  # expanded while its editor is open
             card.set_editing(True)
@@ -864,10 +872,15 @@ class MWidgetEditor(QtWidgets.QDialog):
     def __init__(self, mw: MWidgets, mwidget: str, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self.mw, self.id = mw, mwidget
-        self.setWindowTitle(f"Edit: {mw.specs[mwidget].title}")
-        self.setModal(True)
+        spec = mw.specs[mwidget]
+        own = spec.title.rpartition(" ")[2].lower()  # "Bottom bar" says what it is itself
+        name = spec.title if own in ("bar", "panel", spec.shape) else f"{spec.title} {spec.shape}"
+        self.setWindowTitle(f"Arrange the {name}")
         self.setMinimumWidth(560)
         outer = QtWidgets.QVBoxLayout(self)
+        # first: its ticks were taken for the settings themselves
+        self.about = QtWidgets.QLabel(f"This changes the {spec.shape}, not the settings on it.")
+        outer.addWidget(self.about)
         self.grid = QtWidgets.QGridLayout()
         outer.addLayout(self.grid)
         outer.addStretch(1)
@@ -908,7 +921,7 @@ class MWidgetEditor(QtWidgets.QDialog):
             down.setEnabled(i < len(rows) - 1)
             up.clicked.connect(lambda _=False, r=p.ref: self.mw.move(self.id, r, -1))
             down.clicked.connect(lambda _=False, r=p.ref: self.mw.move(self.id, r, 1))
-            shown = QtWidgets.QCheckBox("shown")
+            shown = QtWidgets.QCheckBox("show this row")
             shown.setChecked(not p.hidden)
             shown.toggled.connect(lambda on, r=p.ref: self.mw.set_hidden(self.id, r, not on))
             where = QtWidgets.QComboBox()

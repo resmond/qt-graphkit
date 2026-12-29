@@ -1,0 +1,67 @@
+"""What a live review needs of the guide: how a target looks, and what stands in its way."""
+
+import pytest
+from graphkit_core.guide import CLOSED, GREYED, HIDDEN, GuideError
+from test_guide import window  # noqa: F401 - the fixture
+
+from qt_graphkit._qt import QtGui
+from qt_graphkit.widgets.guide import LEAST_SEEN, Found, seen_apart
+
+
+def picture(dots=0, colour="white", width=100):
+    image = QtGui.QImage(width, 50, QtGui.QImage.Format.Format_ARGB32)
+    image.fill(QtGui.QColor("black"))
+    for i in range(dots):
+        image.setPixelColor(i % width, i // width, QtGui.QColor(colour))
+    return image
+
+
+def test_what_a_person_sees_as_a_change():
+    assert not seen_apart(picture(), picture())
+    for width in (97, 98, 99):  # rows with unused bytes at their end are the same too
+        assert not any(seen_apart(picture(width=width), picture(width=width)) for _ in range(5))
+    assert not seen_apart(picture(), picture(LEAST_SEEN - 1))  # a speck
+    assert seen_apart(picture(), picture(LEAST_SEEN))
+    assert seen_apart(picture(LEAST_SEEN), picture())
+    assert not seen_apart(picture(), picture(500, "#050505"))  # too faint
+    assert seen_apart(picture(), QtGui.QImage(10, 10, QtGui.QImage.Format.Format_ARGB32))
+
+
+def test_the_guides_own_parts_are_no_change(window):  # noqa: F811
+    d = window.guide_display
+    before = d.look("rows")
+    d.move_to("rows", lambda: None)
+    d.callout("Here", "rows", ("Next",), False, None)
+    assert d.callout_box.isVisible() and d.light.isVisible()
+    assert not d.differ(before, d.look("rows"))
+    window.rows.setCurrentRow(1)
+    assert d.differ(before, d.look("rows"))
+    window.rows.hide()
+    assert d.look("rows") is None
+    assert d.differ(before, None) and not d.differ(None, None)
+
+
+def test_what_stands_in_the_way_and_how_it_is_put_right(window):  # noqa: F811
+    d, now = window.guide_display, {}
+    mended = []
+    d.add_found("row", now.get, lambda: list(now))
+    now["save"] = Found("Save", window.accept)
+    t = d.target("row:save")
+    assert (t.visible, t.safe, t.stands_so) == (True, False, "")
+    d.press("row:save")  # by the hand, as a stand-in for the person does
+    assert window.saved == [1]
+    d.guide.start("Show")
+    d.choose("Start")
+    with pytest.raises(GuideError, match="only the person"):
+        d.guide.press("row:save")
+    for stands in (HIDDEN, CLOSED):
+        put = ("Show it again", lambda s=stands: mended.append(s))
+        now["save"] = Found("Save", window.accept, stands=stands, mend=put)
+        t = d.target("row:save")
+        assert (t.visible, t.stands_so, t.mend) == (False, stands, "Show it again")
+        d.mend("row:save")
+    assert mended == [HIDDEN, CLOSED]
+    window.accept.setEnabled(False)
+    now["save"] = Found("Save", window.accept)
+    assert d.target("row:save").stands_so == GREYED
+    d.mend("row:save")  # nothing to do is no error

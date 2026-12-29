@@ -120,6 +120,36 @@ def test_the_editor_lists_rows_and_publish_follows_authority(mw, qtbot):
     ed.close()
 
 
+def test_the_editor_cannot_be_taken_for_the_settings(mw, qtbot):
+    ed = mw.edit("bottom")
+    qtbot.addWidget(ed)
+    assert ed.windowTitle().startswith("Arrange the ") and "Edit" not in ed.windowTitle()
+    assert ed.layout().itemAt(0).widget() is ed.about
+    assert ed.about.text() == "This changes the bar, not the settings on it."
+    assert ed.grid.itemAtPosition(0, 3).widget().text() == "show this row"
+    assert not ed.isModal()  # what it changes can be tried and undone while it is open
+    assert mw.editors == {"bottom": ed} and mw.edit("bottom") is ed  # one of each
+    ed.close()
+    assert mw.editors == {}
+
+
+@pytest.mark.parametrize(
+    "title, shape, says",
+    [
+        ("View", "card", "Arrange the View card"),
+        ("Bottom bar", "bar", "Arrange the Bottom bar"),
+        ("Talk panel", "card", "Arrange the Talk panel"),
+        ("Quick notes", "card", "Arrange the Quick notes card"),
+    ],
+)
+def test_the_editor_names_what_it_arranges(qtbot, tmp_path, title, shape, says):
+    m = MWidgets({"x": Spec("x", title, shape)}, Store(tmp_path / "a"), Defaults(tmp_path / "b"))
+    ed = m.edit("x")
+    qtbot.addWidget(ed)
+    assert ed.windowTitle() == says
+    ed.close()
+
+
 def test_a_card_is_not_a_bar(tmp_path):
     m = MWidgets({"c": Spec("c", "Card")}, Store(tmp_path / "a"), Defaults(tmp_path / "b"))
     with pytest.raises(ValueError, match="not a bar"):
