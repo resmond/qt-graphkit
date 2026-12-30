@@ -48,10 +48,11 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from graphkit_core.avatar import ALONE, NEXT, Around, may_shrink
+from graphkit_core.avatar import ALONE, BOTH, NEXT, ONLY_BARS, ONLY_FACE, Around, may_shrink
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
+from graphkit_core.floating import DRAGS, LEFT, MOVE, press
 from graphkit_core.guide import (
     AN_AGENT,
     CLOSED,
@@ -65,7 +66,7 @@ from graphkit_core.guide import (
 )
 from graphkit_core.mwidget import design as D
 from graphkit_core.options import Choices
-from graphkit_core.screen_map import framed
+from graphkit_core.screen_map import LARGE, area, framed
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
@@ -379,6 +380,13 @@ class Callout(_Part):
         self.formed: Callable[[], None] = lambda: None  # told: the person chose the other form
         self.shrunk = False  # the person's choice; ``small``: how it is now
         self.small = self._travels = False
+        self._small_size, self._small_shows = 1.0, BOTH  # as the person picked them (D107)
+        # the person drags it: whether it can be now, to where, and that they let go
+        self.grabs: Callable[[], bool] = lambda: False
+        self.drags: Callable[[QtCore.QPoint], None] = lambda _to: None
+        self.drops: Callable[[], None] = lambda: None
+        self._drag: tuple[QtCore.QPoint, QtCore.QPoint] | None = None  # the mouse, the box
+        self._dragging = False
         self._offers: tuple[str, ...] = ()
         self._replies = False
         self.has_options = False
@@ -519,6 +527,45 @@ class Callout(_Part):
             self._travels = on
             self._fit()
 
+    def small_as(self, size: float, shows: str) -> bool:
+        """The small form in another size (1: as it was), and what it shows; whether that is so."""
+        if (size, shows) == (self._small_size, self._small_shows):
+            return False
+        self._small_size, self._small_shows = size, shows
+        self._fit()
+        return self.small
+
+    # ---- dragged by the person (D107) ----------------------------------------------------------
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        mods = event.modifiers()
+        held = Qt.KeyboardModifier
+        what = press(
+            LEFT if event.button() == Qt.MouseButton.LeftButton else "",
+            bool(mods & held.ControlModifier),
+            bool(mods & held.AltModifier),
+            bool(mods & held.ShiftModifier),
+        )
+        if what == MOVE and self.grabs():
+            self._drag = event.globalPosition().toPoint(), self.pos()
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self._drag is None or not event.buttons() & Qt.MouseButton.LeftButton:
+            return
+        began, was = self._drag
+        way = event.globalPosition().toPoint() - began
+        if not self._dragging and way.manhattanLength() >= DRAGS:
+            self._dragging = True
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+        if self._dragging:
+            self.drags(was + way)
+
+    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        if self._drag is not None:
+            self._drag, self._dragging = None, False
+            self.unsetCursor()
+            self.drops()
+
     def dress(self, led: bool) -> None:
         """Its ground has a little of the voice's colour while a script leads."""
         palette = QtGui.QPalette(self.parentWidget().palette())
@@ -617,12 +664,17 @@ class Callout(_Part):
         for part in self.buttons.values():  # small, the way to go on stays where it is the only one
             part.setVisible(not small or not (self._travels or self.elsewhere()))
         em = self.fontMetrics().height()
+        self.face.setVisible(self._small_shows != ONLY_BARS)
+        self.bars.setVisible(self._small_shows != ONLY_FACE)
+        own, em = em, em * self._small_size
         self.bars.setFixedSize(round(SMALL[0] * em), round(SMALL[1] * em))
         self.face.setFixedSize(round(FACE * em), round(FACE * em))
         bold = QtGui.QFont(self.font())
         bold.setBold(True)
+        bold.setPointSizeF(QtGui.QFontInfo(bold).pointSizeF() * self._small_size)
         self.grow.setFont(bold)
         self.grow.setFixedSize(round(PLUS * em), round(PLUS * em))
+        em = own
         c = D.COLOURS[scheme_at()]
         self.grow.setStyleSheet(  # it looks like the button that it is (D105)
             f"#guide-grow {{ background: {c['surface-raised']}; color: {c['title']}; "
@@ -866,6 +918,8 @@ class GuideDisplay(QtCore.QObject):
         # the box stands off it (D105)
         self.fronts: list[QtWidgets.QWidget] = []
         self.keep_off: list[Callable[[], QtCore.QRect | None]] = []
+        # where one of them opens, which is free until then: the box does not stand there (D107)
+        self.kept_free: list[Callable[[], QtCore.QRect | None]] = []
         self.options: Choices | None = None  # what a person may choose at a step (``offer``)
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
@@ -980,6 +1034,11 @@ class GuideDisplay(QtCore.QObject):
         """What a person may choose at a step (D105): the host's."""
         self.options = choices
         choices.watch(self.avatar.counts)
+        self.avatar.dress_small()
+
+    def is_large(self, rect: QtCore.QRect) -> bool:
+        """Whether this is so much of the window that things have to stand on it."""
+        return area(plain(rect)) >= LARGE * area(plain(self.window.rect()))
 
     def lead_from(self, window: QtWidgets.QWidget, asks: bool = True) -> None:
         """A window the person leads the guide from (a presenter's): a click there is not one on the
@@ -1682,6 +1741,7 @@ class GuideDisplay(QtCore.QObject):
         self._keep_up()
         if self.callout_box.isVisible():
             self._place_callout()
+            self.avatar.referred.tidy()
 
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""

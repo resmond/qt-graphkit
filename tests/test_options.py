@@ -3,7 +3,7 @@ in the main window (D105)."""
 
 import pytest
 from graphkit_core import moving, see_through
-from graphkit_core.avatar import END, OFF
+from graphkit_core.avatar import ACROSS, DOWN, END, SHOWS, SIZE
 from graphkit_core.model import Node
 from graphkit_core.options import Choices
 from graphkit_core.screen_map import shared
@@ -50,7 +50,8 @@ def w(led, qtbot):  # noqa: F811
     corner.move(1300, 800)
     corner.show()
     d.add("corner", "Far", corner, safe=True)
-    d.offer(Choices((moving.PACE, moving.WAY, see_through.DEPTH, see_through.BLUR, OFF, END)))
+    some = (moving.PACE, moving.WAY, see_through.DEPTH, see_through.BLUR, END)
+    d.offer(Choices((*some, ACROSS, DOWN, SIZE, SHOWS)))
     led.run = ScriptRun(read_script(SCRIPT), d.guide)
     led.run.next()
     d.choose("Start")
@@ -64,9 +65,9 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
     assert bubble.isVisible() and not shared(box, where) and w.rect().contains(bubble.geometry())
     assert not bubble.geometry().intersects(d._rect("accept"))
     assert bubble.geometry().size().width() >= bubble.inside.width()
-    assert list(bubble.buttons) == ["pace", "way"] and bubble.buttons["pace"]["1.5"].isChecked()
+    assert list(bubble.buttons) == ["pace", "way"] and bubble.buttons["pace"]["0.75"].isChecked()
     bubble.buttons["way"]["fade"].click()
-    assert d.options.now("way") == "fade" and d.options.now("pace") == "1.5"
+    assert d.options.now("way") == "fade" and d.options.now("pace") == "0.75"
     assert bubble in d._own_parts()  # a click there does not pause the guide
     d.callout_box.options.click()
     assert not bubble.isVisible()
@@ -165,7 +166,16 @@ def panel(w):
     return p
 
 
-def test_the_scriptpath_stands_at_the_bottom_left_and_moves_the_script(w, panel, qtbot):
+@pytest.fixture
+def opened(panel):
+    panel.pin(True)
+    QtWidgets.QApplication.processEvents()  # its parts get their places one after the other
+    panel.settle()
+    return panel
+
+
+def test_the_scriptpath_stands_at_the_bottom_left_and_moves_the_script(w, opened, qtbot):
+    panel = opened
     assert panel.isVisible() and w.rect().contains(panel.geometry())
     assert w.rect().bottom() - panel.geometry().bottom() < 20
     graph = w.display._rect("graph")
@@ -182,7 +192,8 @@ def test_the_scriptpath_stands_at_the_bottom_left_and_moves_the_script(w, panel,
     assert not panel.isVisible()
 
 
-def test_it_shows_what_is_under_it_and_the_mouse_brings_it_back(w, panel, qtbot):
+def test_it_shows_what_is_under_it_and_the_mouse_brings_it_back(w, opened, qtbot):
+    panel = opened
     d, through = w.display, Qt.WidgetAttribute.WA_TransparentForMouseEvents
     panel._covers = False
     w.graph.graph.add_node(Node("n1", "Thing", "one"))
@@ -208,9 +219,9 @@ def shown(w):
 def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
     d, bubble = w.display, w.display.avatar.referred.bubble
     d.glide_ms = 20
-    assert shown(w) == ["1", "1.5", "2"]
+    assert shown(w) == ["0.5", "0.75", "1"]
     bubble.buttons["pace"]["1"].click()
-    assert shown(w) == ["1", "1.5", "2"]
+    assert shown(w) == ["0.5", "0.75", "1"]
     bubble.show_me.click()
     qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
     assert shown(w) == ["0.75", "1", "1.5"] and bubble.isVisible()
@@ -275,7 +286,8 @@ def turn(panel, mods, up=True, sideways=False):
     QtWidgets.QApplication.sendEvent(panel, event)
 
 
-def test_it_is_dragged_by_its_title_and_stays_there(w, panel, qtbot):
+def test_it_is_dragged_by_its_title_and_stays_there(w, opened, qtbot):
+    panel = opened
     title, was, told = panel.control.title, panel.pos(), []
     panel.floated.connect(lambda: told.append(panel.floats.to_json()))
     left, here = Qt.MouseButton.LeftButton, title.rect().center()
@@ -296,10 +308,12 @@ def test_it_is_dragged_by_its_title_and_stays_there(w, panel, qtbot):
     panel.place()
     assert panel.pos() == there
     panel.reset()
+    panel.pin(True)
     assert panel.pos() == was
 
 
-def test_ctrl_and_the_wheel_scale_it_and_alt_makes_it_clearer(w, panel):
+def test_ctrl_and_the_wheel_scale_it_and_alt_makes_it_clearer(w, opened):
+    panel = opened
     wide = panel.width()
     turn(panel, CTRL)
     assert panel.floats.scale == 1.1 and panel.width() > wide
@@ -312,13 +326,16 @@ def test_ctrl_and_the_wheel_scale_it_and_alt_makes_it_clearer(w, panel):
     assert panel.floats.scale == 1.1 and panel.through == pytest.approx(0.1)
     kept = panel.floats.to_json()
     panel.reset()
-    assert panel.width() == wide and not panel.through
+    assert not panel.unfolded and not panel.through  # the bar again
+    panel.pin(True)
+    assert panel.width() == wide
     panel.restore(kept)
     panel.look()
     assert panel.floats.scale == 1.1 and panel.through == pytest.approx(0.1)
 
 
-def test_ctrl_and_a_right_click_open_its_options(w, panel, qtbot):
+def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
+    panel = opened
     right = Qt.MouseButton.RightButton
     qtbot.mousePress(panel.control.title, right)
     assert not panel.options.isVisible()
@@ -336,7 +353,8 @@ def test_ctrl_and_a_right_click_open_its_options(w, panel, qtbot):
     assert not panel.options.isVisible()
 
 
-def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, panel):
+def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, opened):
+    panel = opened
     d = w.display
     node = QtCore.QRect(panel.pos() + QtCore.QPoint(100, 60), QtCore.QSize(80, 40))
     d.avatar._nodes = lambda: [node]
@@ -355,3 +373,159 @@ def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, panel
         panel.look()
         w.now += see_through.RESTS + 0.01
     assert panel.mask().isEmpty()
+
+
+# ---- it folds, the distances, and what the person drags (D107) ----
+def rest(w, panel, spot):
+    w.at = panel.mapToGlobal(spot)
+    for _ in range(2):
+        panel.look()
+        w.now += see_through.RESTS + 0.01
+
+
+def test_it_begins_as_a_bar_that_the_resting_mouse_opens_and_a_click_pins(w, panel, qtbot):
+    bar, folded = panel.geometry(), panel.folded
+    assert folded.isVisible() and not panel.control.isVisible() and bar.height() > bar.width()
+    assert folded.step.text() == "step 1 [3]" and folded.buttons["next"].isEnabled()
+    assert w.rect().contains(bar) and folded.rect().contains(folded.box.geometry())
+    for b in folded.buttons.values():
+        assert b.width() >= b.sizeHint().width() and b.height() >= b.sizeHint().height()
+    rest(w, panel, folded.mapTo(panel, folded.step.geometry().center()))
+    assert panel.unfolded and panel.control.isVisible() and panel.width() > 4 * bar.width()
+    assert panel.x() <= bar.x() and panel.geometry().right() >= bar.right()
+    w.at = QtCore.QPoint(-9999, -9999)
+    panel.look()
+    w.now += see_through.LEAVES + 0.01
+    panel.look()
+    assert not panel.unfolded and panel.geometry() == bar
+    told = []
+    panel.floated.connect(lambda: told.append(panel.floats.to_json()["pinned"]))
+    qtbot.mouseClick(folded.step, Qt.MouseButton.LeftButton)
+    w.now += 99
+    panel.look()
+    assert panel.unfolded and told == [True] and panel.icon.isChecked()
+    w.at = panel.icon.mapToGlobal(panel.icon.rect().center())
+    panel.icon.click()
+    assert not panel.unfolded and told == [True, False]
+    w.now += 99
+    panel.look()  # the mouse that folded it is still there
+    assert not panel.unfolded
+
+
+def test_the_bars_buttons_do_not_open_it_and_move_the_script(w, panel, qtbot):
+    b, told = panel.folded.buttons, []
+    rest(w, panel, b["next"].mapTo(panel, b["next"].rect().center()))
+    assert not panel.unfolded
+    b["next"].click()
+    at(w, qtbot, "far")
+    assert panel.folded.step.text() == "step 2 [3]" and w.display.guide.state == "driving"
+    b["previous"].click()
+    at(w, qtbot, "one")
+    panel.done.connect(lambda: told.append(True))
+    b["done"].click()
+    assert told == [True]
+
+
+def test_it_unfolds_out_of_the_bar_and_the_box_does_not_go_away_for_it(w, panel, qtbot):
+    box, bar = w.display.callout_box, panel.geometry()
+    assert not box.geometry().intersects(panel._opened)
+    w.display.glide_ms, stood = 40, box.pos()
+    panel.pin(True)
+    first = panel.mask().boundingRect()
+    assert first.width() < panel.width() and first.translated(panel.pos()).contains(bar.center())
+    qtbot.waitUntil(lambda: panel.mask().isEmpty(), timeout=2000)
+    panel.pin(False)
+    assert panel.unfolded  # on its way back
+    qtbot.waitUntil(lambda: not panel.unfolded, timeout=2000)
+    assert panel.geometry() == bar and panel.mask().isEmpty() and box.pos() == stood
+
+
+def test_the_box_is_dragged_with_all_that_is_open_and_stays_until_the_next_step(w, qtbot):
+    d, box = w.display, w.display.callout_box
+    referred = d.avatar.referred
+    (label,), bubble = referred.labels, referred.bubble
+    parts = (box, label, bubble)
+    was = [p.pos() for p in parts]
+    by = QtCore.QPoint(260, 240)
+    qtbot.mousePress(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
+    box.drags(box.pos() + by)
+    assert [p.pos() - q for p, q in zip(parts, was, strict=True)] == [by] * 3
+    line = d.avatar.tether
+    assert line.isVisible() and line.start.toPoint().toTuple() == d.avatar.start
+    assert d.avatar.start in ((box.x(), box.y()), (box.x() + box.width(), box.y()))
+    qtbot.mouseRelease(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
+    there = box.pos()
+    d.room_changed()
+    d._place_callout()
+    assert box.pos() == there == was[0] + by and d.guide.state == "driving"
+    assert bubble.isVisible() and not bubble.geometry().intersects(box.geometry())
+    w.run.go("far")
+    at(w, qtbot, "far")
+    w.run.go("one")
+    at(w, qtbot, "one")
+    assert box.pos() != there
+
+
+def test_dragged_to_the_edge_all_of_it_stays_in_the_window(w, qtbot):
+    d, box = w.display, w.display.callout_box
+    qtbot.mousePress(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
+    box.drags(QtCore.QPoint(9999, 9999))
+    qtbot.mouseRelease(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
+    parts = [box, *d.avatar.referred.labels, d.avatar.referred.bubble]
+    assert all(w.rect().contains(p.geometry()) for p in parts), [p.geometry() for p in parts]
+    for i, p in enumerate(parts):
+        assert not any(p.geometry().intersects(q.geometry()) for q in parts[:i])
+
+
+def test_what_is_put_on_the_box_or_its_labels_makes_them_go_and_nothing_else_does(w, panel):
+    d, box = w.display, w.display.callout_box
+    assert d.avatar.grab()
+    d.avatar.drag(QtCore.QPoint(700, 520))  # where there is room around it
+    d.avatar.drop()
+    bubble, stood = d.avatar.referred.bubble, box.pos()
+
+    def put(at):
+        panel.floats = panel.floats.moved(panel._room, plain(QtCore.QRect(at, panel.size())))
+        panel.place()
+        d.room_changed()
+
+    put(QtCore.QPoint(w.width() - 100, w.height() - 300))
+    assert box.pos() == stood
+    put(bubble.geometry().center())
+    assert not bubble.geometry().intersects(panel.geometry())
+    put(box.pos())
+    assert not box.geometry().intersects(panel.geometry()) and bubble.isVisible()
+
+
+def test_the_small_form_is_as_one_picks_and_show_me_shows_it(w, qtbot):
+    d, box = w.display, w.display.callout_box
+    wide = box.bars.width()
+    d.options.pick("small-size", "1.3")
+    assert box.bars.width() > wide
+    d.options.pick("small-shows", "face")
+    assert box.bars.isHidden() and not box.face.isHidden()
+    d.options.pick("small-shows", "bars")
+    assert box.face.isHidden() and not box.bars.isHidden()
+    text = SCRIPT.replace('options = ["pace", "way"]', 'options = ["small-size", "small-shows"]')
+    w.run.leave()
+    w.run = ScriptRun(read_script(text), d.guide)
+    w.run.next()
+    d.choose("Start")
+    at(w, qtbot, "one")
+    d.glide_ms, seen = 30, []
+    d.avatar.referred.bubble.show_me.click()
+    qtbot.waitUntil(lambda: (seen.append(box.small), not d.avatar.moving)[1], timeout=5000)
+    assert seen[0] and not box.small
+
+
+def test_another_distance_counts_when_it_comes_back(w, qtbot):
+    from graphkit_core.avatar import gaps
+
+    d, box = w.display, w.display.callout_box
+    before = gaps(plain(box.geometry()), plain(d._rect("accept")))
+    d.options.pick("down", "2")
+    d.glide_ms = 20
+    d.avatar.show_me()
+    qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
+    after = gaps(plain(box.geometry()), plain(d._rect("accept")))
+    assert after[1] - before[1] > 40, (before, after)

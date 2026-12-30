@@ -179,6 +179,12 @@ class OptionsBubble(QtWidgets.QFrame):
         self._unfolded(start)
         self._folds.start()
 
+    def shift(self, by: QtCore.QPoint) -> None:
+        """What it folds out of is moved, and it goes along."""
+        self.settle()
+        self._whole = self._whole.translated(by)
+        self.move(self.pos() + by)
+
     def settle(self) -> None:
         if self.isVisible():
             self._folds.stop()

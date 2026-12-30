@@ -3400,3 +3400,34 @@ that fits what it leads to. The scriptpath in the main window was there to try o
 5. **Behind the boxes** means that these are cut out of the panel: they are seen whole, and take their own clicks. Lines still run under it.
 6. **While it gives way, clicks and the wheel go to what is under it.** The mouse has to rest on it before the moves above work.
 7. **It begins at the bottom left of the graph,** and stays where it was dragged, in the same share of a window of another size.
+
+## D107. Two distances, a box that can be dragged, and a scriptpath that folds to a bar (provisional) — 2026-12-30
+
+**Context.** The live review of D106. The bracket was liked best, but the distance from a target was one slanted length. The scriptpath took
+much room for what is needed most of the time. And things moved when nobody expected it: letting go of the scriptpath on the speaking box
+made the box jump, and letting go of it on a label or on the options left them lying on each other.
+
+**Decided by the owner.**
+- **The distance to the side and the distance above or below are two things.** The box takes one of the four corners around its target, the
+  one that faces away from the window's edges, and keeps both. Another corner is taken only if that one is covered or has no room. Labels
+  follow the same rule with smaller distances.
+- **The bracket is where a line ends;** the arrow, the ball and "as it fits" stay as picks.
+- **See-through and blurred is how a panel gives way;** "behind the boxes" stays as a pick.
+- **The scriptpath folds sideways to a narrow bar:** icon, "step 3 [12]", Prev, Next, Done. It begins folded. The mouse resting on it opens
+  it, and it folds when the mouse has left. A click on free ground pins it open, a click on the icon folds it.
+- **The speaking box can be dragged.** Labels, options and lines go with it, and it stays where it was put until the next step. Moving the
+  scriptpath sends it off only if the two would lie on each other.
+- **A check box has two uses,** "got it" and choosing things, and says which. The second is built when a query needs it.
+
+**How.**
+1. **The rules are graphkit-core's:** `avatar.ACROSS`, `DOWN`, `SIZE` and `SHOWS` (spreads), `avatar.stand` (corners first, then straight
+   beside), `floating.Folds` (rest, leave, pin), `floating.folded_in` (where the bar is).
+2. **The two distances count for every target,** not only for a frame. Straight beside or above costs extra, so it is what is left where no
+   corner has room, as at a row that is as wide as the window.
+3. **Resting on Prev, Next or Done does not open the bar:** the button would go from under the hand.
+4. **The bar is always within the open control,** at the same edges, so the mouse that opened it is on it, wherever it stands.
+5. **The box keeps off the place where the control opens** (`GuideDisplay.kept_free`), though not at any price. Else it would go away each
+   time the mouse comes by.
+6. **After the icon folded it, the mouse has to leave** before resting opens it again.
+7. **Done leaves the script;** it can be taken up again. The panel only says so (`PathPanel.done`), the host does it.
+8. **The options try more places:** where no corner of the box is free, the bubble slides along its sides.

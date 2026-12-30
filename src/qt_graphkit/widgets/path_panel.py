@@ -11,12 +11,18 @@ their own clicks.
 it by its title or its free ground, Ctrl + wheel scales it, Ctrl + right-click opens its options,
 Alt + wheel changes how much shows through. It begins at the bottom left of the graph, beside an
 open card. Where the person put it, it stays (``floats``, which the host keeps).
+
+**It folds sideways** (D107, ``floating.Folds``): it begins as a narrow bar (``path_bar``). The
+mouse resting on the bar opens it, a click pins it open, a click on its icon folds it. The bar is
+always within the open one, so the mouse that opened it is on it. The speaking box keeps off the
+place where it opens, so that it does not go away each time the mouse comes by.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from graphkit_core import floating as F
 from graphkit_core import see_through as T
@@ -31,6 +37,7 @@ from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
 from qt_graphkit.widgets.options_bubble import FOLDS_MS, HOLDS_MS, OptionsBubble
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
+from qt_graphkit.widgets.path_bar import FoldedPath, fit_icon, path_icon
 from qt_graphkit.widgets.pointing import drawn, plain
 from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground, shade
 
@@ -39,6 +46,7 @@ WIDE = 46  # em
 LOOKS_MS = 60  # how often it looks where the mouse is
 COVERS_MS = 400  # and what lies under it
 FADES_MS = 180
+UNFOLDS_MS = 200
 TUNES = 1.2  # s after the wheel: so long one sees how clear it is now, though the mouse is on it
 NOTCH = 120  # of the wheel, as Qt counts
 COARSE = 14  # px that become one when what is behind is blurred
@@ -46,7 +54,8 @@ COARSE = 14  # px that become one when what is behind is blurred
 
 class PathPanel(QtWidgets.QWidget):
     shown_changed = Signal(bool)
-    floated = Signal()  # the person moved or scaled it, or made it clearer
+    floated = Signal()  # the person moved, scaled or pinned it, or made it clearer
+    done = Signal()  # they are done with the script
 
     def __init__(self, display: GuideDisplay, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__(display.window)
@@ -59,6 +68,24 @@ class PathPanel(QtWidgets.QWidget):
         self.control = ScriptpathControl()
         self.control.compact()
         self.control.bar.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.icon = path_icon()
+        self.icon.setToolTip("Fold the scriptpath to a narrow bar")
+        self.control.bar.layout().insertWidget(0, self.icon)
+        self.folded = FoldedPath(self.control)
+        self.folded.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.folded.buttons["done"].clicked.connect(lambda _=False: self.done.emit())
+        for part in (*self.folded.buttons.values(), self.icon, self.folded.icon):
+            part.setCursor(Qt.CursorShape.ArrowCursor)
+        self.icon.clicked.connect(lambda _=False: self.pin(False))
+        self.folded.icon.clicked.connect(lambda _=False: self.pin(True))
+        self.folds = F.Folds()
+        self.unfolded = False  # what is seen: the whole control, or the bar
+        self._opened = self._bar = QtCore.QRect()  # where each of them is, or would be
+        self._unfolds = QtCore.QVariantAnimation(self)
+        self._unfolds.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+        self._unfolds.setDuration(UNFOLDS_MS)
+        self._unfolds.valueChanged.connect(lambda _much: self._shape())
+        self._unfolds.finished.connect(self._unfolding_ended)
         self.floats = F.Floating()
         self._base: QtGui.QFont | None = None  # before it is scaled
         self._drag: tuple[QtCore.QPoint, QtCore.QPoint] | None = None  # the mouse, the panel
@@ -81,6 +108,8 @@ class PathPanel(QtWidgets.QWidget):
         air = D.SPACE[1]  # for the shadow
         around.setContentsMargins(air, air, air, air)
         around.addWidget(self.control)
+        around.addWidget(self.folded)
+        self.control.hide()
         room.addWidget(self.inside)
         self._clear = QtWidgets.QGraphicsOpacityEffect(self.inside)
         self._clear.setEnabled(False)
@@ -100,6 +129,7 @@ class PathPanel(QtWidgets.QWidget):
             display.fronts.append(part)
         display.keep_off.append(self.where)
         display.keep_off.append(self._options_at)
+        display.kept_free.append(self._opens_at)
         if display.options is not None:
             display.options.watch(self._picked)
         self.hide()
@@ -124,10 +154,13 @@ class PathPanel(QtWidgets.QWidget):
         wanted = strip is not None and not strip.ended
         if strip is not None:
             self.control.title.setText(strip.title)
+            self.folded.show_strip(strip)
         if wanted == self.isVisible():
             return
         self.setVisible(wanted)
         if wanted:
+            self.folds = F.Folds()
+            self._unfold(self.floats.pinned, at_once=True)
             self.place()
             self._timer.start()
             self.display.raise_parts()
@@ -147,11 +180,16 @@ class PathPanel(QtWidgets.QWidget):
         own.setPointSizeF(max(QtGui.QFontInfo(font).pointSizeF() * share, 6.0))
         self.setFont(own)
         self.control.set_font(own)
+        self.folded.set_font(own)
+        fit_icon(self.icon, own)
         self.place()
 
     # ---- where it is ---------------------------------------------------------------------------
     def where(self) -> QtCore.QRect | None:
         return self.geometry() if self.isVisible() else None
+
+    def _opens_at(self) -> QtCore.QRect | None:
+        return self._opened if self.isVisible() else None
 
     def place(self) -> None:
         window = self.display.window
@@ -159,8 +197,13 @@ class PathPanel(QtWidgets.QWidget):
         room = room_above(window).adjusted(gap, gap, -gap, -gap)
         wide = min(WIDE * self.fontMetrics().height(), room.width())
         self.control.strip.moves.setMinimumWidth(0)
-        self.layout().activate()
-        size = QtCore.QSize(wide, min(self.sizeHint().height(), room.height()))
+        air = 2 * self.inside.layout().contentsMargins().left()
+        self.folded.layout().invalidate()  # a smaller font is else not seen
+        self.folded.layout().activate()
+        high = self._high(wide - air) + air
+        size = QtCore.QSize(wide, min(high, room.height()))
+        bar = self.folded.sizeHint()
+        bar = bar.width() + air, bar.height() + air
         self._room = plain(room)
         home = drawn(self.floats.at(self._room, (size.width(), size.height()), self._begins(size)))
         cards = (
@@ -173,12 +216,34 @@ class PathPanel(QtWidgets.QWidget):
                 if c.isVisible() and c.window() is window
             ]
         )
-        at = drawn(clear_place(plain(room), plain(home), cards)) if cards else home
+        opened = clear_place(plain(room), plain(home), cards) if cards else plain(home)
+        share = self.floats.share or (0.0, 1.0)
+        self._opened = drawn(opened)
+        self._bar = drawn(F.folded_in(opened, bar, share, plain(room)))
+        at = self._opened if self.unfolded else self._bar
         if at != self.geometry():
+            by = at.topLeft() - self.pos()
             self.setGeometry(at)
             self._looked = -1.0
+            self._shape()
             if self.options.isVisible():
-                self._fold_out()
+                if self._drags:
+                    self.options.shift(by)
+                else:
+                    self._fold_out()
+
+    def _high(self, wide: int) -> int:
+        """How high the control is at this width. It may be hidden: then Qt does not fit it."""
+        control, strip = self.control, self.control.strip
+        control.resize(wide, control.height())
+        for again in (False, True):
+            for part in (strip.box, strip.moves, strip, control):
+                part.layout().invalidate()
+            for part in (control, strip, strip.moves, strip.box):
+                part.layout().activate()
+            if not again:
+                strip._fit()
+        return control.sizeHint().height()
 
     def _begins(self, size: QtCore.QSize) -> tuple[float, float]:
         """At the bottom left of the graph."""
@@ -188,6 +253,81 @@ class PathPanel(QtWidgets.QWidget):
             x = port.mapTo(self.display.window, QtCore.QPoint(0, 0)).x() + D.SPACE[1]
             left = (x - self._room.x) / max(self._room.width - size.width(), 1)
         return min(max(left, 0.0), 1.0), 1.0
+
+    # ---- the bar and the whole of it (D107) ----------------------------------------------------
+    def pin(self, on: bool) -> None:
+        """The person wants it open until they fold it; or it folds now."""
+        if not on:
+            self.folds.fold()
+            self.options.hide()
+        if on != self.floats.pinned:
+            self._keep(replace(self.floats, pinned=on))
+        self._show_pin()
+        self.look()
+
+    def _show_pin(self) -> None:
+        for icon in (self.icon, self.folded.icon):
+            icon.setChecked(self.floats.pinned)
+
+    def _unfold(self, on: bool, at_once: bool = False) -> None:
+        """Show the whole of it, or the bar. It grows out of the bar, and back into it."""
+        self._show_pin()
+        runs = self._unfolds.state() == QtCore.QAbstractAnimation.State.Running
+        aim = bool(self._unfolds.endValue()) if runs else self.unfolded
+        if on == aim and not at_once:
+            return
+        now = float(self._unfolds.currentValue()) if runs else float(self.unfolded)
+        self._unfolds.stop()
+        if at_once or self.display.glide_ms <= 0:
+            self._show_whole(on)
+            return
+        self._unfolds.setStartValue(now)
+        self._unfolds.setEndValue(float(on))
+        self._unfolds.start()
+        self._show_whole(True)
+
+    def _show_whole(self, on: bool) -> None:
+        self.unfolded = on
+        self.control.setVisible(on)
+        self.folded.setVisible(not on)
+        self.place()
+        self._shape()
+        if self.through:
+            self._look_behind()
+        if self.isVisible():
+            self.display.avatar.referred.dim()  # the rest is not dimmed where it is
+            if on:
+                self._make_room()
+
+    def _make_room(self) -> None:
+        """What had to stand where it opens goes from there."""
+        d = self.display
+        parts = (d.callout_box, *d.avatar.referred.parts)
+        if any(p.isVisible() and p.geometry().intersects(self.geometry()) for p in parts):
+            d.room_changed()
+
+    def _unfolding_ended(self) -> None:
+        if not self._unfolds.endValue():
+            self._show_whole(False)
+        self._shape()
+
+    def _shape(self) -> None:
+        """So much of it is seen: without the boxes that are in front of it, and as far as it is
+        unfolded."""
+        whole = QtGui.QRegion(self.rect())
+        seen = self._cut if self._cut is not None else whole
+        if self._unfolds.state() == QtCore.QAbstractAnimation.State.Running:
+            much, bar = float(self._unfolds.currentValue()), self._bar.translated(-self.pos())
+            a, b = QtCore.QRectF(bar), QtCore.QRectF(self.rect())
+            part = QtCore.QRectF(
+                a.topLeft() + (b.topLeft() - a.topLeft()) * much,
+                a.bottomRight() + (b.bottomRight() - a.bottomRight()) * much,
+            )
+            seen = seen & QtGui.QRegion(part.toAlignedRect())
+        if seen == whole:
+            self.clearMask()
+        else:
+            self.setMask(seen)
 
     # ---- the mouse moves of all that floats ----------------------------------------------------
     def _keep(self, floats: F.Floating) -> None:
@@ -229,10 +369,15 @@ class PathPanel(QtWidgets.QWidget):
             self.place()
 
     def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
-        moved, self._drag, self._drags = self._drags, None, False
+        was, moved = self._drag, self._drags
+        self._drag, self._drags = None, False
         if moved:
             self.floated.emit()
+            if self.options.isVisible():
+                self._fold_out()
             self.display.room_changed()
+        elif was is not None and not self.floats.pinned:
+            self.pin(True)
 
     def wheelEvent(self, event) -> None:  # noqa: N802 - Qt override
         what = F.wheel(**self._held(event))
@@ -280,6 +425,8 @@ class PathPanel(QtWidgets.QWidget):
     def restore(self, kept: object) -> None:
         """As the host kept it (``floats.to_json()``)."""
         self.floats = F.Floating.from_json(kept)
+        if not self.floats.pinned:
+            self.folds.fold()
         if self._base is not None:
             self.set_font(self._base)
 
@@ -288,6 +435,7 @@ class PathPanel(QtWidgets.QWidget):
         self._tuned = -TUNES
         if self._base is not None:
             self.set_font(self._base)
+        self.pin(False)
         self.display.room_changed()
         if self.isVisible():
             self.look()
@@ -342,16 +490,31 @@ class PathPanel(QtWidgets.QWidget):
             self._covers = self._in_the_way()
             if self.through:
                 self._look_behind()
-        spot, depth = self.mapFromGlobal(self.mouse()), self._depth()
+        mouse, depth = self.mouse(), self._depth()
+        self._look_at_the_fold(self.display.window.mapFromGlobal(mouse), now)
+        spot = self.mapFromGlobal(mouse)
         seen = self.rect().contains(spot) and (self._cut is None or self._cut.contains(spot))
         here = (spot.x(), spot.y()) if seen else None
         covers = self._covers and depth != T.FRONT
         on = self.state.follow(covers, here, now)
         self._behind_boxes(on and depth == T.BEHIND)
-        gives = on and depth == T.GIVES
+        gives = on and depth == T.GIVES and self.unfolded  # the bar takes its clicks at once
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, gives)
         clear = on or depth == T.FRONT or now - self._tuned < TUNES
         self._to(self.floats.clear_in(depth, T.THROUGH[depth]) if clear else 0.0)
+
+    def _look_at_the_fold(self, spot: QtCore.QPoint, now: float) -> None:
+        """Whether it is open now. ``spot``: the mouse, in the window."""
+        inside = self.geometry().contains(spot)
+        if self.folds.open:  # it may be lower than the bar was: there the mouse is on it too
+            inside = inside or self._bar.contains(spot)
+        elif inside:
+            inside = not self.folded.on_a_button(self.folded.mapFrom(self.display.window, spot))
+        held = self._drag is not None or self.options.isVisible()
+        if self._drag is not None and not self.folds.open:
+            return  # a bar that is dragged stays one
+        at = (spot.x(), spot.y()) if inside else None
+        self._unfold(self.folds.follow(at, now, self.floats.pinned, held))
 
     def _behind_boxes(self, on: bool) -> None:
         """The boxes of the graph are cut out of it, so that they are in front."""
@@ -364,10 +527,7 @@ class PathPanel(QtWidgets.QWidget):
         if cut == self._cut:
             return
         self._cut = cut
-        if cut is None:
-            self.clearMask()
-        else:
-            self.setMask(cut)
+        self._shape()
 
     def _depth(self) -> str:
         choices = self.display.options
@@ -426,6 +586,10 @@ class PathPanel(QtWidgets.QWidget):
         self.options.settle()
         self._looked = -1.0
         self.look()
+        if self._unfolds.state() == QtCore.QAbstractAnimation.State.Running:
+            on = bool(self._unfolds.endValue())
+            self._unfolds.stop()
+            self._show_whole(on)
         if self._fades.state() == QtCore.QAbstractAnimation.State.Running:
             much = float(self._fades.endValue())
             self._fades.stop()
@@ -458,7 +622,7 @@ class PathPanel(QtWidgets.QWidget):
             QtGui.QPainter.RenderHint.Antialiasing | QtGui.QPainter.RenderHint.SmoothPixmapTransform
         )
         card = QtGui.QPainterPath()
-        at = QtCore.QRectF(self.control.geometry())
+        at = QtCore.QRectF((self.control if self.unfolded else self.folded).geometry())
         card.addRoundedRect(at, D.RADII["xlarge"], D.RADII["xlarge"])
         p.setClipPath(card)
         p.fillPath(card, QtGui.QColor(shade(scheme_at())))

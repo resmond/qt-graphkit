@@ -25,7 +25,7 @@ from qt_graphkit.widgets.mwidget import MWidgetCardBody
 from qt_graphkit.widgets.options_bubble import HOLDS_MS
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
 from qt_graphkit.widgets.pointing import Light, Tether, ZoneLayer, drawn, plain
-from qt_graphkit.widgets.referred import TOURS, Referred
+from qt_graphkit.widgets.referred import FORMS, TOURS, Referred
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
@@ -53,8 +53,13 @@ class Avatar(QtCore.QObject):
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = moving.GLIDE  # how it goes now
         self._leg = 0  # of what ``show_me`` shows
-        self._stood_off = ""  # how far from a frame it was asked to stand
-        self._places: dict[str, tuple] = {}  # at this step: where it stood for each of these
+        self._stood_off = rules.OFF  # how far off it was asked to stand
+        self._held = False  # the person drags it
+        self._put = False  # they did, at this step: there it stays
+        self._put_on: list[QtCore.QRect] = []  # what it was put on, though it is in use
+        self._places: dict[
+            tuple[float, float], tuple
+        ] = {}  # at this step: where it stood for each of these
         self._compares = ""  # the spread of which two picks are shown one after the other
         self._then: str | None = None  # the second of them, still to come
         self._holds = QtCore.QTimer(self)
@@ -70,6 +75,8 @@ class Avatar(QtCore.QObject):
         self._looks = QtCore.QTimer(self)
         self._looks.setInterval(LOOKS_MS)
         self._looks.timeout.connect(self._look_again)
+        box = self.box
+        box.grabs, box.drags, box.drops = self.grab, self.drag, self.drop
         self.referred = Referred(self)  # the labels, the veil over the rest, the options (D104)
         self.set_look(D.PATH_LOOK)
 
@@ -95,6 +102,58 @@ class Avatar(QtCore.QObject):
         known = choices is not None and spread.name in choices.spreads
         return choices.now(spread.name) if known else spread.first
 
+    def off(self) -> tuple[float, float]:
+        """How far from its target it should stand, to the side and up or down, in inches."""
+        return float(self._chosen(rules.ACROSS)), float(self._chosen(rules.DOWN))
+
+    # ---- the person drags it (D107) ------------------------------------------------------------
+    def grab(self) -> bool:
+        """The mouse goes down on it; whether it can be dragged now."""
+        if not self.leads(self.display._beside) or self.travels or self._leg:
+            return False
+        self.stop()
+        self.at, self._held = plain(self.box.geometry()), True
+        return True
+
+    def drag(self, to: QtCore.QPoint) -> None:
+        """Its corner there, whole in the window."""
+        if not self._held:  # the script went on meanwhile
+            return
+        room, box = room_above(self.display.window), self.box
+        x = max(min(to.x(), room.right() + 1 - box.width()), room.left())
+        y = max(min(to.y(), room.bottom() + 1 - box.height()), room.top())
+        by = QtCore.QPoint(x, y) - box.pos()
+        box.move(x, y)
+        self._put, self.at = True, plain(box.geometry())
+        self._from = self._to = QtCore.QPointF(box.pos())
+        self._point()
+        self.referred.shift(by)
+
+    def drop(self) -> None:
+        if self._held:
+            self._held = False
+            self._put_on = self._under()
+            self.referred.tidy()
+
+    def _under(self) -> list[QtCore.QRect]:
+        """What is in use and lies under it."""
+        some = [r for where in self.display.keep_off if (r := where()) is not None]
+        return [r for r in some if r.intersects(self.box.geometry())]
+
+    def _stays_put(self) -> bool:
+        """The person put it here. It goes only if they then put something else on it."""
+        if self._put and all(r in self._put_on for r in self._under()):
+            size, room = (self.box.width(), self.box.height()), room_above(self.display.window)
+            at = drawn(rules.kept_at(self.at, size, self.start))
+            at.moveRight(min(at.right(), room.right()))
+            at.moveBottom(min(at.bottom(), room.bottom()))
+            at.moveTopLeft(QtCore.QPoint(max(at.left(), room.left()), max(at.top(), room.top())))
+            self.at = plain(at)
+            self._from = self._to = QtCore.QPointF(at.topLeft())
+            return True
+        self._put = False
+        return False
+
     # ---- the map of the window -----------------------------------------------------------------
     def panels(self) -> list[QtWidgets.QWidget]:
         """The window's panels that are seen now."""
@@ -113,7 +172,9 @@ class Avatar(QtCore.QObject):
         add(M.PANEL, [*cards, d._talk_rect()])
         entries = [e for e in d._entries.values() if e.kind == "button"]
         add(M.BUTTON, [r for e in entries if (r := d._rect(e.name)) is not None])
-        in_use = [r for where in (*d.in_use, *d.keep_off) if (r := where()) is not None]
+        in_use = [where() for where in (*d.in_use, *d.keep_off)]
+        in_use = [r for r in in_use if r is not None]
+        add(M.KEPT, [r for where in d.kept_free if (r := where()) is not None])
         if d.marker_bar.isVisible():
             in_use.append(d.marker_bar.geometry())
         add(M.IN_USE, in_use)
@@ -160,6 +221,7 @@ class Avatar(QtCore.QObject):
         The time that takes, in ms."""
         d, box = self.display, self.box
         self.stop()
+        self._held = self._put = False
         self.travels, self._way, self._places = True, self._chosen(moving.WAY), {}
         self.tether.hide()
         seen, self._left = box.isVisible() or self._left, False
@@ -208,8 +270,8 @@ class Avatar(QtCore.QObject):
         if self.at is not None and last is not None:
             last = rules.kept_at(self.at, size, self.start)
         screen = self.measure(name)
-        self._stood_off = self._chosen(rules.OFF)
-        there = rules.stand(screen, size, last, reads, float(self._stood_off))
+        self._stood_off = self.off()
+        there = rules.stand(screen, size, last, reads, self._stood_off)
         self.at, self.start, self._tip = there.at, there.start, there.tip
         self._places[self._stood_off] = self.at, self.start
         self._to = QtCore.QPointF(there.at.x, there.at.y)
@@ -270,9 +332,10 @@ class Avatar(QtCore.QObject):
         if self.moving or not box.isVisible() or self.at is None or d.glide_ms <= 0:
             return
         starts = QtCore.QPointF(box.pos())
-        if self._stood_off != self._chosen(rules.OFF):  # it comes back to another place
-            if (known := self._places.get(self._chosen(rules.OFF))) is not None:
-                (self.at, self.start), self._stood_off = known, self._chosen(rules.OFF)
+        if self._stood_off != self.off():  # it comes back to another place
+            self._put = False
+            if (known := self._places.get(self.off())) is not None:
+                (self.at, self.start), self._stood_off = known, self.off()
             else:
                 self._decide(d._beside, reads=False, last=None)
         self._home = QtCore.QPointF(self.at.x, self.at.y)
@@ -289,7 +352,9 @@ class Avatar(QtCore.QObject):
         self.tether.hide()
         self._out = QtCore.QPointF(x, y)
         way = self._chosen(moving.WAY)
-        self._small = way == moving.SMALL
+        choices = d.options
+        asked = choices.open(self.referred.around.options) if choices is not None else ()
+        self._small = way == moving.SMALL or bool(FORMS & {*asked, self._compares})
         if self._small:
             box.travel(True)
         self._start_leg(moving.GLIDE if way == moving.AHEAD else way, starts, self._out)
@@ -343,6 +408,14 @@ class Avatar(QtCore.QObject):
         self.referred.bubble.mark()
         if name == rules.END.name:
             self.point()
+        elif name in FORMS:
+            self.dress_small()
+
+    def dress_small(self) -> None:
+        """The small form as the person picked it."""
+        size, shows = float(self._chosen(rules.SIZE)), self._chosen(rules.SHOWS)
+        if self.box.small_as(size, shows) and self.box.isVisible() and not self.moving:
+            self.display._place_callout()
 
     def _end_tour(self) -> None:
         if not self._leg:
@@ -370,9 +443,13 @@ class Avatar(QtCore.QObject):
         """The step goes on, but something changed: the box's size, the target, the window. It stays
         where it is unless it stands on something in scope now."""
         d, box = self.display, self.box
-        if self.travels:
+        if self.travels or self._held:
             return
         self.stop()
+        if self._stays_put():
+            self.moved(1.0)
+            self.point()
+            return
         last = plain(box.geometry()) if box.isVisible() else None
         self._places = {}
         stays = self._decide(d._beside, reads=True, last=last)
@@ -418,6 +495,7 @@ class Avatar(QtCore.QObject):
             or framed
             or not self.leads(d._at)
             or not self.box.isVisible()
+            or rect.intersects(self.box.geometry())  # dragged onto it
         ):
             self.tether.hide()
             d.light.outline(True)

@@ -12,7 +12,7 @@ from graphkit_core.talk.controls import ON, SPEAKING
 from test_guide import Window
 from test_talk_panel import FakeVoice
 
-from qt_graphkit._qt import Qt, QtWidgets
+from qt_graphkit._qt import Qt, QtCore, QtWidgets
 from qt_graphkit.widgets import GuideDisplay
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
 from qt_graphkit.widgets.pointing import plain
@@ -96,6 +96,9 @@ def test_it_points_by_itself_and_the_loose_pointer_is_gone(led, qtbot):
 def test_it_glides_there_with_its_new_words_and_the_line_comes_at_the_end(led, qtbot):
     at(led, qtbot, "button")
     d = led.display
+    assert d.avatar.grab()
+    d.avatar.drag(QtCore.QPoint(1200, 20))  # from where the person put it
+    d.avatar.drop()
     d.glide_ms = 200
     before = d.callout_box.pos()
     led.run.go("whole")

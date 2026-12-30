@@ -33,7 +33,9 @@ from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colo
 if TYPE_CHECKING:
     from qt_graphkit.widgets.avatar import Avatar
 
-TOURS = frozenset((MOVES.PACE.name, MOVES.WAY.name, rules.OFF.name))  # seen only as it goes
+FORMS = frozenset((rules.SIZE.name, rules.SHOWS.name))  # of the small form
+OFFS = frozenset((rules.ACROSS.name, rules.DOWN.name))  # how far it stands
+TOURS = FORMS | OFFS | {MOVES.PACE.name, MOVES.WAY.name}  # seen only as it goes
 TICKED_MS = 300  # the tick is seen before its label goes
 
 
@@ -265,9 +267,33 @@ class Referred(QtCore.QObject):
             ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
         ]
         gaps = [x.apart for x in self.labels]
-        places = rules.snuggle(box, sizes, screen, self.avatar.start, gaps, taken)
+        off = self.avatar.off()
+        places = rules.snuggle(box, sizes, screen, self.avatar.start, gaps, taken, off)
         for label, at in zip(self.labels, places, strict=True):
             label.move(at.x, at.y)
+
+    def shift(self, by: QtCore.QPoint) -> None:
+        """The person drags the box: labels, options and lines go with it."""
+        for label in self.labels:
+            label.move(label.pos() + by)
+        if self.bubble.isVisible():
+            self.bubble.shift(by)
+        self._beside = plain(self.display.callout_box.geometry())
+        self.point()
+
+    def tidy(self) -> None:
+        """New places for the labels and the options, if one of them has none of its own now: after
+        the box was dragged, or something was put on them."""
+        d, room = self.display, self.display.window.rect()
+        seen = [p for p in self.parts if p.isVisible()]
+        taken = [r for where in d.keep_off if (r := where()) is not None]
+        taken += [r for r in map(d._rect, self.names()) if r is not None and not d.is_large(r)]
+        if any(
+            not room.contains(p.geometry()) or any(p.geometry().intersects(r) for r in taken)
+            for p in seen
+        ):
+            self._beside = None
+            self.point()
 
     # ---- the veil ------------------------------------------------------------------------------
     def names(self) -> list[str]:
