@@ -3827,3 +3827,32 @@ second live review of offered answers (D120) the owner asked for answers made of
 
 **What it does not do.** A letter typed in the note is not a link, and nothing checks that the words use a letter that exists. A
 thing that cannot be seen (a node that is scrolled away, a card that is closed) has no circle until it can.
+
+## D122. A question asks the person to select some nodes, each with a letter (provisional) — 2026-12-31
+
+**Context.** D121 put a letter in a circle on each thing a quick note is about. The idea behind it was an answer made of things on
+the screen and words about them, asked for by a guide script's question.
+
+**Decided by the owner.**
+- **One question of a script asks the person to select nodes** from a list the script gives, and those nodes are lit.
+- **Exactly so many** as the script says, and the script goes on only then.
+- **Each node that is selected has its letter in a circle,** the emblem of D121, and the answer refers to the nodes by letter.
+
+**How.**
+1. **In a step:** `select = { of = ["node:shapes", "node:sketch", "node:paths"], count = 2 }` (graphkit-core
+   `speaking_box.selecting`). It needs a question and `wait = "next"`, and does not stand beside offered answers.
+2. **Lit:** the nodes to select from are among what the step is about, so the veil leaves them as they are and dims the rest, and
+   the speaking box covers none of them.
+3. **A click in the graph is for the selection** while the script leads and such a question is asked: on a lit node it selects it or
+   takes it back, elsewhere it does nothing. The graph's own selection is left alone, and the click does not pause the script. When
+   as many are selected as are asked for, one more is not taken.
+4. **Going on:** the step needs the target `selection:full` (D87). Until it is there, Next says what is asked, "Select 2 of the 4
+   lit nodes first", with the choice to wait or to go on without. What was selected stays while that is said.
+5. **What is kept** (`sequence.answers`): the answer's line has `selected`, letter to node. A host is told when the selection changes
+   (`GuideDisplay.on_selected`) and asks what is selected (`selected`, `selected_says`); a stand-in selects through the same door
+   (`selectable`, `select_node`).
+
+**What it does not do.** Only nodes can be selected, not rows or buttons. Nothing but the dimmed rest marks a node that may be
+selected. A letter typed in the answer is not checked against the letters that exist.
+
+**Provisional** until the owner has been through its live review (`examples/speaking-box/scripts/select-nodes.toml`).

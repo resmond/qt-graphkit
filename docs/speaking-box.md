@@ -25,6 +25,7 @@ the box. That code is fenced in `widgets/guide.py` and is the first thing named 
 | `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
 | `options = ["pace"]` | The open picks that a step is about (`pace`, `across`, `down`). The box's menu marks them; nothing folds out by itself |
 | `options = [{ kind = "answer", says = "Yes" }, { kind = "answer", says = "No" }]` | Answers that the step offers to its `question`. They fold out of the box by themselves, where the box takes the answer. They may stand beside picks in the same list |
+| `select = { of = ["node:a", "node:b", "node:c"], count = 2 }` | The question asks the person to select so many of these nodes. They are lit, each one that is selected gets a letter in a circle, and the answer refers to them by letter. Next goes on once so many are selected |
 | `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
 | `<first>...</first>` in `text`, `spoken`, `spoken_more` | What is said on the first pass only. On a repeat it is left out, and the box offers **Explain again** |
 
@@ -69,6 +70,12 @@ offers an answer at a step without a question, and one with two answers that say
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
   question.
+- **Select the nodes a question asks for.** The nodes to select from are lit and the rest is dimmed. A
+  click on one selects it and puts the next letter on it, in a circle; a click on it again takes it
+  back, and the others keep their letters. No more are taken than are asked for. The answer typed in
+  the answer box refers to the nodes by their letters ("a hides b"), and is kept with which letter
+  stood for which node. Next goes on once as many are selected as are asked for; before that it says
+  what is asked.
 - **Explain again**, a button in the box at a step that left something out: on a repeat pass a script
   leaves out what it marks for the first pass only, and this says the step once more in all its words.
   The step keeps them for the rest of the walkthrough. The small form has no room for the button.

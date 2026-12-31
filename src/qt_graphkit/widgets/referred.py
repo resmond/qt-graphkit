@@ -12,6 +12,10 @@ A step no longer folds its options out by itself: it only names the picks it is 
 would be more work than typing it. They are offered only where the box takes the answer itself.
 Beside them is a pencil that the person turns on to add a comment to the answer they click.
 
+**A question may ask the person to select some nodes** (D122; ``graphkit_core.speaking_box
+.selecting``): the nodes to select from are among what the step is about, so the veil leaves them
+lit, and each one that is selected has its letter in a circle (``widgets.emblems``).
+
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
 step, and is there again when the person comes back to it. Where the labels stand is graphkit-core's
@@ -38,11 +42,13 @@ from graphkit_core.space import Rect
 from graphkit_core.speaking_box import lines as L
 from graphkit_core.speaking_box import offers as O
 from graphkit_core.speaking_box import referred as R
+from graphkit_core.speaking_box import selecting as C
 from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box import stand as P
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import arranger
+from qt_graphkit.widgets.emblems import EmblemLayer
 from qt_graphkit.widgets.options import Options
 from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colour, drawn, plain
 
@@ -138,6 +144,12 @@ class Referred(QtCore.QObject):
         self.adjusting: tuple[str, ...] = ()
         self._menu: QtWidgets.QMenu | None = None
         leader.box.menus = self.open_menu
+        # what the step's question asks the person to select, and the letters on what is selected
+        self.selecting: C.Selection | None = None
+        self._asked: C.Selection | None = None  # the last one that was asked
+        self.letters = EmblemLayer(leader.display.window)
+        self.letters.where = leader.display.where
+        self.selected: Callable[[], None] = lambda: None  # told: another node is, or one less
         self._was: object = None  # what the veil was open for
 
     @property
@@ -149,6 +161,13 @@ class Referred(QtCore.QObject):
         """A step begins, or the same one goes on."""
         labelled = self.ticks.refer(around)
         self._drop()
+        if around.select is None:
+            self.selecting = None  # something else is said meanwhile: what was selected waits
+        elif self._asked is not None and self._asked.select == around.select:
+            self.selecting = self._asked  # the same question again: what was selected stays
+        else:
+            self.selecting = self._asked = C.Selection(around.select)
+        self._letter()
         for n, also in labelled:
             self.labels.append(self._label(also, n))
         box, choices = self.leader.box, self.display.options
@@ -180,6 +199,19 @@ class Referred(QtCore.QObject):
             self._fill()
         self.leader.box.fit()
         self._folded(W.HAND)
+
+    # ---- what the question asks to select --------------------------------------------------------
+    def select(self, target: str) -> bool:
+        """A click on one of the nodes that may be selected: it is selected, with the next
+        letter, or taken back. False: nothing changed."""
+        if self.selecting is None or not self.selecting.toggle(target):
+            return False
+        self._letter()
+        self.selected()
+        return True
+
+    def _letter(self) -> None:
+        self.letters.show(self.selecting.letters() if self.selecting is not None else {})
 
     def menu(self) -> QtWidgets.QMenu:
         """What the box's "⋯" offers: each pick that is still open (ticked: it is folded out;
@@ -304,6 +336,8 @@ class Referred(QtCore.QObject):
 
     def off(self) -> None:
         self._drop()
+        self.selecting = self._asked = None
+        self.letters.clear()
         self.adjusting = ()
         self.leader.box.has_menu = False
         self.ticks.off()
@@ -321,9 +355,11 @@ class Referred(QtCore.QObject):
 
     # ---- keeping up ----------------------------------------------------------------------------
     def follow(self) -> None:
-        """The labels, lines and lights where the box and the targets are now, and the veil."""
+        """The labels, lines and lights where the box and the targets are now, the letters on
+        what is selected, and the veil."""
         self.point()
         self.dim()
+        self.letters.place()
 
     def point(self) -> None:
         d, box = self.display, self.display.speaking_box

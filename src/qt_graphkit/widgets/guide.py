@@ -56,6 +56,7 @@ from graphkit_core.cues import Cue
 from graphkit_core.guide import (
     AN_AGENT,
     CLOSED,
+    DRIVING,
     HIDDEN,
     IDLE,
     OFFERED,
@@ -666,6 +667,11 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         window.installEventFilter(self)
         self.guide = Guide(self)
         self.leader = BoxLeader(self)  # the callout, while it goes along with a script (D103)
+        # a step's question may ask to select nodes (D122): the target that is there once as many
+        # are selected as are asked for, and told to a host that another one is, or one less
+        self.add_found("selection", self._selection_found, self._selection_names)
+        self.on_selected: Callable[[], None] = lambda: None
+        self.leader.referred.selected = lambda: self.on_selected()
         self.speaking_box.elsewhere = self._led_elsewhere
         self.speaking_box.formed = self._formed
         self.speaking_box.resized = self._place_callout
@@ -1418,6 +1424,59 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
             raise ValueError(f"the callout does not offer {choice!r} now (it offers: {offered})")
         box.answer("choice", choice)
 
+    # ---- a question that asks to select nodes (``graphkit_core.speaking_box.selecting``) --------
+    def selectable(self) -> tuple[tuple[str, ...], int]:
+        """The nodes the question asked now lets the person select from, and how many it asks
+        for ((), 0: it asks for none)."""
+        asked = self.leader.referred.selecting
+        return (asked.select.of, asked.select.count) if asked is not None else ((), 0)
+
+    def selected(self) -> dict[str, str]:
+        """What is selected for it: letter to node."""
+        asked = self.leader.referred.selecting
+        return asked.kept() if asked is not None else {}
+
+    def selected_says(self) -> str:
+        """The same in words, for an answer that has none of its own."""
+        asked = self.leader.referred.selecting
+        return asked.said() if asked is not None else ""
+
+    def select_node(self, name: str) -> bool:
+        """A click on a node that may be selected, also for a stand-in: it is selected, or taken
+        back. False: nothing changed."""
+        return self.leader.referred.select(name)
+
+    def _selection_names(self) -> list[str]:
+        asked = self.leader.referred.selecting
+        return ["full"] if asked is not None and asked.full else []
+
+    def _selection_found(self, key: str) -> Found | None:
+        if key != "full" or not self._selection_names() or self._graph is None:
+            return None
+        asked = self.leader.referred.selecting
+        return Found(f"{asked.select.count} nodes selected", self._graph)
+
+    def _selecting_click(self, obj, event) -> bool:
+        """While a script's question asks to select nodes, a click in the graph is for that: on
+        one of the lit nodes it selects it or takes it back, elsewhere it does nothing."""
+        asked, kinds = self.leader.referred.selecting, QtCore.QEvent.Type
+        pressed = (kinds.MouseButtonPress, kinds.MouseButtonRelease, kinds.MouseButtonDblClick)
+        if asked is None or self._graph is None or event.type() not in pressed:
+            return False
+        if event.button() != Qt.MouseButton.LeftButton or self.guide.state != DRIVING:
+            return False
+        port = self._graph.sync.node_graph.viewer().viewport()
+        if obj is not port:
+            return False
+        if event.type() == kinds.MouseButtonPress:
+            at = port.mapTo(self.window, event.position().toPoint())
+            for name in asked.select.of:
+                rect = self.where(name)
+                if rect is not None and rect.contains(at):
+                    self.select_node(name)
+                    break
+        return True
+
     def offered(self) -> tuple[Entry, ...]:
         """The answers that the speaking box offers to the question asked now, where they are
         folded out (``graphkit_core.speaking_box.offers``)."""
@@ -1784,6 +1843,8 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         elif obj is self.window and kind == QtCore.QEvent.Type.ChildAdded:
             # a panel docked again goes to the top of the window's children
             arranger.soon(self, "raise", self.raise_parts)
+        elif self._listening and self._selecting_click(obj, event):
+            return True
         elif (
             self._listening
             and kind in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.KeyRelease)
