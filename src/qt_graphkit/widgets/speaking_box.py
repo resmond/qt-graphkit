@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 
 from graphkit_core.floating import DRAGS, LEFT, MOVE, OPTIONS, RIGHT, press
 from graphkit_core.mwidget import design as D
+from graphkit_core.sequence.telling import EXPLAIN
 from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
 from graphkit_core.talk import STOP_READING
 
@@ -159,6 +160,12 @@ class SpeakingBox(Part):
         self.more = QtWidgets.QPushButton()
         self.more.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.more.hide()
+        # a repeat left something out of the step, and the person may ask for it (``telling``)
+        self.again = QtWidgets.QPushButton(EXPLAIN)
+        self.again.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.again.setToolTip("Say this step once more, with what a first pass explains")
+        self.again.hide()
+        self._again = False
         self.said = QtWidgets.QLabel()
         self.said.setTextFormat(Qt.TextFormat.PlainText)
         self.said.setWordWrap(True)
@@ -189,6 +196,7 @@ class SpeakingBox(Part):
         last = QtWidgets.QHBoxLayout()
         last.addWidget(self.options)
         last.addWidget(self.more)
+        last.addWidget(self.again)
         last.addLayout(self.row, 1)
         self.box.addLayout(last)
         self.box.addWidget(self.aloud, 0, Qt.AlignmentFlag.AlignRight)
@@ -334,6 +342,15 @@ class SpeakingBox(Part):
         self.fit()
         return True
 
+    def offer_again(self, on: bool) -> bool:
+        """What it says left out what only a first pass says, and that can be asked for again
+        (``sequence.telling``); whether that changed."""
+        if on == self._again:
+            return False
+        self._again = on
+        self.fit()
+        return True
+
     def offer_aloud(self, hint: str) -> bool:
         """What the person may say instead; whether that changed."""
         if hint == self.aloud.text():
@@ -359,7 +376,7 @@ class SpeakingBox(Part):
         self.ensurePolished()
         may = may_shrink(bool(self.speaks), self._offers, self._replies)
         # given to each part: a new button else starts with the desktop's size for buttons
-        parts = (self.text, self.question, self.said, self.reply, self.more, self.aloud)
+        parts = (self.text, self.question, self.said, self.reply, self.more, self.again, self.aloud)
         self.options.setFont(self.font())
         self.options.setVisible(self.has_options and not (self._travels or self.shrunk and may))
         for part in (*parts, self.shrink):
@@ -379,6 +396,7 @@ class SpeakingBox(Part):
         self.said.setVisible(bool(self.said.text()) and not small)
         self.reply.setVisible(self._replies and not small)
         self.more.setVisible(bool(self.more.text()) and not small)
+        self.again.setVisible(self._again and not small)
         self.aloud.setVisible(bool(self.aloud.text()) and not small)
         for part in self.buttons.values():  # small, the way to go on stays where it is the only one
             part.setVisible(not small or not (self._travels or self.elsewhere()))

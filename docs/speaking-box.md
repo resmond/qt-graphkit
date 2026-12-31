@@ -25,6 +25,7 @@ the box. That code is fenced in `widgets/guide.py` and is the first thing named 
 | `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
 | `options = ["pace"]` | Picks that are still open, offered in rounds: `pace`, `across`, `down` |
 | `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
+| `<first>...</first>` in `text`, `spoken`, `spoken_more` | What is said on the first pass only. On a repeat it is left out, and the box offers **Explain again** |
 
 A script that offers a pick which is not open is refused when it is read, with the file, the step and the
 reason. So is one that names a kind of entry which is not built.
@@ -38,6 +39,9 @@ reason. So is one that names a kind of entry which is not built.
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
   question.
+- **Explain again**, a button in the box at a step that left something out: on a repeat pass a script
+  leaves out what it marks for the first pass only, and this says the step once more in all its words.
+  The step keeps them for the rest of the walkthrough. The small form has no room for the button.
 - **Ctrl + right-click on the box** folds out its own settings, in place of what the step asks, and away
   again.
 - **Drag it** by any free place in it. Its labels, its options and all lines go with it, and it stays

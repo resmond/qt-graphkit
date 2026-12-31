@@ -621,3 +621,50 @@ def test_a_text_that_is_read_as_it_is_and_an_agents_callout_keep_their_looks(led
     led.display.choose("Start")
     led.display.guide.point("accept", "`save()` writes it.", spoken="It writes it.")
     assert box.text.isVisible() and not box.words.isVisible()
+
+
+# ---- a repeat, and "Explain again" (``graphkit_core.sequence.telling``) --------------------------
+MARKED = SCRIPT.replace(
+    'spoken = "This button is yours to press."',
+    'spoken = "This button is yours to press. <first>It keeps what you did.</first>"',
+)
+
+
+def repeated(window, pass_):
+    from graphkit_core.sequence.run import ScriptRun
+    from graphkit_core.sequence.script import read_script
+    from graphkit_core.sequence.telling import Telling
+
+    window.talk.choose(SPEAKING, ON)
+    window.run = ScriptRun(read_script(MARKED, Telling(pass_=pass_)), window.display.guide)
+    window.run.next()
+    window.display.choose("Start")
+    return window.display.speaking_box
+
+
+def test_a_first_pass_says_it_all_and_offers_nothing_more(window):
+    box = repeated(window, "first")
+    assert box.words.toPlainText() == "This button is yours to press. It keeps what you did."
+    assert not box.again.isVisible()
+
+
+def test_on_a_repeat_the_box_offers_to_explain_the_step_again(window):
+    box = repeated(window, "repeat")
+    assert box.words.toPlainText() == "This button is yours to press."
+    assert box.again.isVisible() and box.again.text() == "Explain again"
+    assert box.rect().contains(box.again.geometry())  # the box has room for it
+    click(window, box.again)
+    assert window.run.cursor.at == "a"  # the same step, in all its words
+    assert box.words.toPlainText() == "This button is yours to press. It keeps what you did."
+    assert not box.again.isVisible()  # nothing is left out of it any more
+    window.run.next()
+    assert window.run.cursor.at == "b" and not box.again.isVisible()  # nothing was marked there
+
+
+def test_the_small_form_has_no_room_for_it(window):
+    box = repeated(window, "repeat")
+    assert box.shrink.isVisible() and box.again.isVisible()
+    click(window, box.shrink)
+    assert box.small and not box.again.isVisible()
+    click(window, box.grow)
+    assert box.again.isVisible()

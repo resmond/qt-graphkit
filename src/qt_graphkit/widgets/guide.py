@@ -692,6 +692,7 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self._space = False  # the key is down, and went to the rest of a callout
         self.speaking_box.more.clicked.connect(lambda: self.guide.talk.more())
+        self.speaking_box.again.clicked.connect(lambda: self.guide.explain())
         self.answers = SpokenAnswers(self.guide)  # a host gives it to its line (D54)
         self._beat = arranger.every(self, "beat", BEAT_MS, self._follow_voice, precise=True)
         self.guide.talk.watch(self._offer_more)
@@ -1370,6 +1371,7 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self.speaking_box.travel(False)
         self.speaking_box.dress(self.guide.scripted)
         self.speaking_box.say(text, choices, reply, answer, question)
+        self.speaking_box.offer_again(self.guide.left_out())
         self._speak()  # its words may be the voice's: then it has its size at once
         self._place_callout()
         self.speaking_box.show()
