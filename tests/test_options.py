@@ -113,12 +113,15 @@ def test_a_step_folds_nothing_out_by_itself_and_the_menu_of_the_box_does(w, qtbo
     assert not bubble.isVisible() and referred.adjusting == ()
     referred.menu().actions()[2].trigger()
     assert bubble.isVisible() and list(bubble.buttons) == ["down"]
-    zones = referred.menu().actions()[-1]
+    zones, told = referred.menu().actions()[-1], []
+    d.leader.zone_watchers.append(told.append)  # another switch for them, as a host may have
     assert not zones.isChecked() and not d.leader.layer.isVisible()
     zones.trigger()
     assert d.leader.layer.isVisible() and referred.menu().actions()[-1].isChecked()
     referred.menu().actions()[-1].trigger()
-    assert not d.leader.layer.isVisible()
+    assert not d.leader.layer.isVisible() and told == [True, False]
+    d.leader.show_zones(False)  # nothing changed: nobody is told again
+    assert told == [True, False]
 
 
 def test_an_option_says_what_it_does_and_not_only_a_value(w):

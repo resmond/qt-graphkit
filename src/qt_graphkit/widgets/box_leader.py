@@ -58,6 +58,8 @@ class BoxLeader(QtCore.QObject):
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = T.GLIDE  # how it goes now
         self._lined = True  # its line comes out where this leg ends (not where it only goes away)
+        # told whether the quiet zones are shown: more than one switch may turn them on and off
+        self.zone_watchers: list[Callable[[bool], None]] = []
         self._stood_off = P.OFF  # how far off it was asked to stand
         self._held = False  # the person drags it
         self.put = P.Put()  # where they put it: there it stays until the next step
@@ -471,8 +473,13 @@ class BoxLeader(QtCore.QObject):
 
     # ---- the layer that shows the map ----------------------------------------------------------
     def show_zones(self, on: bool) -> None:
-        """The quiet zones, drawn over the window: the person's switch, off to begin with."""
+        """The quiet zones, drawn over the window: the person's switch, off to begin with. Every
+        switch for them is told (``zone_watchers``), so that all of them say the same."""
+        changed = on != self.layer.isVisible()
         self.layer.setVisible(on)
+        if changed:
+            for told in list(self.zone_watchers):
+                told(on)
         if on:
             self._looks.start()
             self._look_again()
