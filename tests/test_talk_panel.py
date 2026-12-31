@@ -702,19 +702,28 @@ def test_the_answer_box_is_one_line_until_it_is_clicked_and_then_three(window):
     cursor = notes.cursorRect()  # in the viewport: the typed line is seen, above the spare one
     assert 0 <= cursor.top() and cursor.bottom() <= notes.viewport().height()
     assert notes.viewport().height() <= notes.height() - line
+    assert notes.typing  # an answer is being typed: what holds it is told, and is wider
     kept = []
     notes.kept.connect(kept.append)
     QTest.keyClick(notes, Qt.Key.Key_Return)
-    assert kept == ["one\n" + "\n".join(f"line {n}" for n in range(6))]
-    window.button.setFocus()
-    assert notes.open  # with an answer in it, it stays open
+    answer = "one\n" + "\n".join(f"line {n}" for n in range(6))
+    assert kept == [answer]
+    # Enter keeps it and puts the box away: empty, one line, and it says so
+    assert not notes.open and not notes.typing and notes.height() == folded
+    assert notes.toPlainText() == "" and notes.placeholderText() == "Saved"
+    assert notes.saved == answer and not notes.hasFocus()
+    QTest.keyClick(notes, Qt.Key.Key_Return)  # nothing is typed: nothing is kept again
+    assert kept == [answer]
+    click(window, notes.viewport())  # a click takes it up again, with the kept answer to change
+    assert notes.open and notes.toPlainText() == answer and not notes.typing
     cleared = []
     notes.cleared.connect(lambda: cleared.append(True))
     notes.clear_button.click()
-    assert notes.toPlainText() == "" and cleared == [True]
+    assert notes.toPlainText() == "" and cleared == [True] and notes.saved == ""
     window.button.setFocus()
     QtWidgets.QApplication.processEvents()
     assert not notes.open and notes.height() == folded and told[-1] is False
+    assert notes.placeholderText() == "Leave a comment"
 
 
 def test_the_box_takes_the_answer_where_it_shows_the_question(led):
@@ -729,14 +738,22 @@ def test_the_box_takes_the_answer_where_it_shows_the_question(led):
     click(led, box.notes.viewport())
     assert box.notes.open and box.height() > high  # the box grows with it
     assert led.rect().contains(box.geometry())
+    usual = box.width()
     typed(led, box.notes, "It is clear.")
     assert box.unkept() == "It is clear." and led.display.guide.state == DRIVING  # no pause
+    assert box.width() > usual and box.notes.width() > usual  # typing: twice the room
+    assert led.rect().contains(box.geometry())
     QTest.keyClick(box.notes, Qt.Key.Key_Return)
     assert noted == ["It is clear."]
+    assert box.width() == usual and box.height() == high  # put away, at its own size again
+    assert box.notes.placeholderText() == "Saved" and box.unkept() == ""
+    click(led, box.notes.viewport())
+    assert box.notes.toPlainText() == "It is clear." and box.unkept() == ""  # it is kept
     box.notes.clear_button.click()
     assert noted == ["It is clear.", ""] and box.unkept() == ""
     box.show_note("Kept before.")  # what a host has for this question
-    assert box.notes.toPlainText() == "Kept before." and box.notes.open
+    assert box.notes.toPlainText() == "" and box.notes.placeholderText() == "Saved"
+    assert not box.notes.open and box.notes.saved == "Kept before."
     click(led, box.shrink)  # the small form has no room for it
     assert box.small and not box.notes.isVisible()
     click(led, box.grow)

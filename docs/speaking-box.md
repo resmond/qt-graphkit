@@ -42,7 +42,9 @@ reason. So is one that names a kind of entry which is not built.
   it began with.
 - **Answer the question in the box**, where no presenter's window is open and the host keeps answers:
   under the question is one line that is not in use until it is clicked, then three. The line below the
-  typed one stays empty, and the Clear button stands in it. Enter keeps the answer.
+  typed one stays empty, and the Clear button stands in it. While an answer is typed the box is twice as
+  wide. Enter keeps the answer: the box is emptied, one line again at its own width, and says "Saved"; a
+  click takes it up again with the kept answer in it.
 - **Fold the options away** and out again with the box's Options button. In the options: a pick counts at
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next

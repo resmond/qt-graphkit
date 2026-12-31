@@ -16,8 +16,10 @@ from qt_graphkit.widgets.look import scheme_at
 
 
 class ScriptNotes(QtWidgets.QPlainTextEdit):
-    """``kept``: Enter was pressed, with what is in it. ``cleared``: the person emptied it with its
-    button. ``folded``: it is one line or three now, so what holds it has another size."""
+    """``kept``: Enter was pressed, with what was in it; it is then empty, one line, and says
+    "Saved". ``cleared``: the person emptied it with its button. ``folded``: it is one line or
+    three now, or an answer is being typed or no longer (``typing``), so what holds it has
+    another size."""
 
     kept = Signal(str)
     cleared = Signal()
@@ -26,6 +28,8 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
         super().__init__()
         self.setObjectName("guide-notes")
         self.open = False
+        self.typing = False  # an answer is being typed: what holds it is wider meanwhile
+        self.saved = ""  # the answer that is kept, while the box is put away
         self.folded: Callable[[], None] = lambda: None
         self.setPlaceholderText(N.WAITS)
         self.setTabChangesFocus(True)
@@ -87,39 +91,74 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
             self.folded()
 
     def _follow(self) -> None:
-        """The typed line stays above the spare one: the view never lets text into it."""
+        """The typed line stays above the spare one: the view never lets text into it. Typing
+        has begun, or all of it was taken out again."""
         self.ensureCursorVisible()
+        typing = self.open and self.hasFocus() and bool(self.toPlainText())
+        if typing != self.typing:
+            self.typing = typing
+            self.folded()
 
-    # ---- the person ----------------------------------------------------------------------------
-    def show_text(self, text: str) -> None:
-        """What is kept for the question that is asked now; it is open if there is something."""
+    def _put(self, text: str) -> None:
         self.blockSignals(True)
         self.setPlainText(text)
         self.blockSignals(False)
-        self.set_open(not N.folds(text, self.hasFocus()))
+
+    # ---- the person ----------------------------------------------------------------------------
+    def show_text(self, text: str) -> None:
+        """What is kept for the question that is asked now: the box is put away, and says so."""
+        self.saved, self.typing = text.strip(), False
+        self._put("")
+        self.setPlaceholderText(N.says(self.saved))
+        self.open = False
+        self.fit()
+        self.folded()
+
+    def _take_up(self) -> None:
+        """It is in use: three lines, with the kept answer in it to change."""
+        if not self.open and self.saved and not self.toPlainText():
+            self._put(self.saved)
+            cursor = self.textCursor()
+            cursor.movePosition(cursor.MoveOperation.End)
+            self.setTextCursor(cursor)
+        self.set_open(True)
 
     def _clear(self) -> None:
+        self.saved = ""
+        self.setPlaceholderText(N.says(""))
         self.clear()
         self.cleared.emit()
         self.setFocus()
 
+    def _keep(self) -> None:
+        """Enter: the answer is kept, and the box is put away."""
+        text = self.toPlainText().strip()
+        if not text:
+            return
+        self.kept.emit(text)
+        self.clearFocus()
+        self.show_text(text)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        self.set_open(True)
+        self._take_up()
         super().mousePressEvent(event)
 
     def focusInEvent(self, event) -> None:  # noqa: N802 - Qt override
-        self.set_open(True)
+        self._take_up()
         super().focusInEvent(event)
 
     def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().focusOutEvent(event)
+        if self.typing:
+            self.typing = False
+            self.folded()
         if N.folds(self.toPlainText(), False):
             self.set_open(False)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
         enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         if enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            self.kept.emit(self.toPlainText())
+            self._keep()
             return
         super().keyPressEvent(event)
 

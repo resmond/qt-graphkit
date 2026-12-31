@@ -162,8 +162,9 @@ class _Glides(QtCore.QObject):
             for glide in list(self.now.values()):
                 glide.pause()
         elif kind == kinds.MouseButtonRelease:
-            for glide in list(self.now.values()):
-                glide.resume()
+            for glide in list(self.now.values()):  # one that began since the press is not held
+                if glide.state() == QtCore.QAbstractAnimation.State.Paused:
+                    glide.resume()
         return False
 
 

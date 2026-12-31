@@ -28,6 +28,7 @@ from graphkit_core.floating import DRAGS, LEFT, MOVE, OPTIONS, RIGHT, press
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence.telling import EXPLAIN
 from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
+from graphkit_core.speaking_box.notes import width as notes_width
 from graphkit_core.speaking_box.settings import MENU, MENU_TIP
 from graphkit_core.talk import STOP_READING
 
@@ -387,9 +388,10 @@ class SpeakingBox(Part):
         self.notes.show_text(text)
 
     def unkept(self) -> str:
-        """What is typed in the answer box now, for a host that keeps it before the question
-        goes."""
-        return self.notes.toPlainText().strip()
+        """What is typed in the answer box now and differs from what is kept, for a host that
+        keeps it before the question goes ("": nothing)."""
+        text = self.notes.toPlainText().strip()
+        return text if text != self.notes.saved else ""
 
     def _notes_folded(self) -> None:
         if self.isVisible():
@@ -494,6 +496,8 @@ class SpeakingBox(Part):
         pieces = re.findall(r"`([^`\n]+)`", f"{self.markdown}\n{self.asked}")
         code = max((self.fontMetrics().horizontalAdvance(p) for p in pieces), default=0) * 1.2
         widest = min(max(BOX_WIDTH * em, round(code) + 7 * em), BOX_WIDEST * em)
+        typing = self.notes.typing and self.notes.isVisible()
+        widest = round(notes_width(widest, typing))  # an answer that is typed has more room
         width = min(widest, self.parentWidget().width() - 2 * MARGIN)
         sides = self.box.contentsMargins()
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
@@ -507,7 +511,7 @@ class SpeakingBox(Part):
             label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
             label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
             label.setFixedHeight(max(label.heightForWidth(label.width()), 0))
-        self.notes.setFixedWidth(self.question.width())
+        self.notes.setFixedWidth(inner if typing else self.question.width())
         if self.speaks:
             self._fit_words(inner)
         self.last.invalidate()
