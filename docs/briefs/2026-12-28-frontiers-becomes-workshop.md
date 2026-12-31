@@ -2,7 +2,8 @@
 id: brief-2026-12-28-frontiers-becomes-workshop
 kind: brief
 track: T2
-status: in-progress
+status: done
+closed_by: qt-graphkit@01abafa
 read_first:
   - CLAUDE.md
   - ~/src/graphkit-core/docs/briefs/2026-12-28-frontiers-becomes-workshop.md
@@ -41,3 +42,16 @@ renamed the section and keeps the old names as aliases until the app has followe
 1. No current source, test or glossary line in this repository calls the section Frontiers.
 2. Tests, lint, format check and import contracts pass.
 3. The decision entry is written and the brief is marked done with `closed_by`.
+
+## Closing note, 2026-12-31
+Done as written, after graphkit-core's and qt-graphkit-app's briefs of the same name were closed (graphkit-core has no alias
+left: 42912b7).
+
+- **`docs/glossary.md`:** the entry is Workshop, with the same meaning; its avoid list begins with Frontiers and says that
+  Frontier now means leading-edge work.
+- **`src/qt_graphkit/widgets/explorer_foot.py`:** the docstring's list of sections.
+- **Nothing else names the section.** No source or test here used one of graphkit-core's old names.
+- **Point 4, the decision entry, is D118** (f28fb7e), written when graphkit-core's brief was done, since graphkit-core records
+  its decisions here. Its point 2 says how D82's points 5 and 6 are read. No second entry was written, and D82 keeps its words.
+
+**Checked:** 672 tests, lint, format and import contracts pass. Outside this brief the word is left only in D82 and D118.
