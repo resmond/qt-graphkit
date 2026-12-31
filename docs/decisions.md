@@ -3743,7 +3743,7 @@ to come back and work on it; until then it is a distraction.
 
 **To look at again:** when the panel is worked on.
 
-## D120. A step offers answers, and the button says Save while one is typed (provisional) — 2026-12-31
+## D120. A step offers answers, and the button says Save while one is typed — 2026-12-31
 
 **Context.** The owner went through two live reviews in one window and typed every answer into the speaking box. Most answers were
 "yes", often with a refinement in a second note. Once an answer was typed and Next was pressed without Enter: the note was kept, but
@@ -3793,6 +3793,9 @@ nothing said so, and it was typed again at the next step.
 as wide as the box ("across the bottom") is not built: nothing says yet when it would be that and not at one end. The owner's
 thought of a whole card of answers (radio buttons, check boxes) is an idea for later.
 
-**Provisional** until the owner has been through its live review once more (`examples/speaking-box/scripts/offered-answers.toml`).
+**Reviewed.** The owner went through `examples/speaking-box/scripts/offered-answers.toml` twice on 2026-12-31, in one window, and
+said after the second time that all of it is satisfied. Said then and not built: a question that is answered with one click
+asks for one thing, so a script should not call its choices "two answers"; and going on by itself after Enter on a typed answer,
+with a switch for it in the menu of the box.
 **Amends** D114 (what folds out by itself, where it stands, the button of the answer box, the time the line takes to come out)
 and D116 (answers are built).
