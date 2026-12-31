@@ -19,7 +19,8 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
     """``kept``: Enter was pressed, with what was in it; it is then empty, one line, and says
     "Saved". Taken up again it is empty and says nothing: each Enter is another note.
     ``cleared``: the person emptied it with its button. ``folded``: it is one line or three now,
-    or an answer is being typed or no longer (``typing``), so what holds it has another size."""
+    or an answer is being typed or no longer (``typing``), so what holds it has another size.
+    ``keep`` is Enter for who has a button for it; ``take_up`` puts it in use, empty."""
 
     kept = Signal(str)
     cleared = Signal()
@@ -119,20 +120,28 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
         """It is in use: three lines, empty, for a note; it no longer says that one is kept."""
         self.set_open(True)
 
+    def take_up(self) -> None:
+        """In use and empty, with the cursor in it: something is to be typed here now."""
+        self._put("")
+        self.setFocus()  # which takes it up
+        self._take_up()  # also where the window is not the active one
+        self._follow()
+
     def _clear(self) -> None:
         """What is typed goes; a note that was kept stays kept."""
         self.clear()
         self.cleared.emit()
         self.setFocus()
 
-    def _keep(self) -> None:
-        """Enter: the answer is kept, and the box is put away."""
+    def keep(self) -> bool:
+        """Enter: the answer is kept, and the box is put away. False: nothing was typed."""
         text = self.toPlainText().strip()
         if not text:
-            return
+            return False
         self.kept.emit(text)
         self.clearFocus()
         self.show_text(text)
+        return True
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._take_up()
@@ -153,7 +162,7 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
         enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         if enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            self._keep()
+            self.keep()
             return
         super().keyPressEvent(event)
 

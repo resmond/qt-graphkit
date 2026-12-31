@@ -736,7 +736,7 @@ def test_it_goes_by_what_its_description_says(w):
 
 
 # ---- the options as a described component (D88 to D90): entries, one door, one channel ----
-def test_the_options_draw_entries_and_only_settings_are_built(w):
+def test_the_options_draw_entries_and_settings_and_answers_are_built(w):
     from graphkit_core.options.entries import Entry, setting
 
     from qt_graphkit.widgets.options import DRAWS, Options
@@ -747,7 +747,7 @@ def test_the_options_draw_entries_and_only_settings_are_built(w):
     assert d.shows == ("hidden", "open") and d.starts == "hidden" and d.takes == ("show",)
     assert options.entries == (setting("pace"), setting("across"))  # as the step names them
     assert options.shown() == options.entries and list(options.buttons) == ["pace", "across"]
-    assert set(DRAWS) == {"setting"}  # the other three kinds are data, and have no drawer yet
+    assert set(DRAWS) == {"setting", "answer"}  # the other two kinds are data, with no drawer yet
     more = Entry("more", says="Why two distances?")
     with pytest.raises(KeyError):
         options.fill([setting("pace"), more], w.display.options, w.font())

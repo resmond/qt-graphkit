@@ -7,6 +7,10 @@ referred to, and the options that fold out of the box (D105; ``widgets.options``
 there folds out (``adjust``) and stays from step to step, until they choose it again or settle it.
 A step no longer folds its options out by itself: it only names the picks it is about.
 
+**But the answers a step offers to its question fold out by themselves** (2026-12-31;
+``graphkit_core.speaking_box.offers``), above what the person adjusts: an answer behind a menu
+would be more work than typing it. They are offered only where the box takes the answer itself.
+
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
 step, and is there again when the person comes back to it. Where the labels stand is graphkit-core's
@@ -28,9 +32,10 @@ from graphkit_core import screen_map as M
 from graphkit_core.components import words as W
 from graphkit_core.guide import DRIVING
 from graphkit_core.mwidget import design as D
-from graphkit_core.options.entries import setting
+from graphkit_core.options.entries import Entry, setting
 from graphkit_core.space import Rect
 from graphkit_core.speaking_box import lines as L
+from graphkit_core.speaking_box import offers as O
 from graphkit_core.speaking_box import referred as R
 from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box import stand as P
@@ -115,6 +120,12 @@ class Referred(QtCore.QObject):
         self.options.stops = leader.stop
         self.options.glides = lambda: self.display.glide_ms > 0
         self.options.changed.connect(self._fold)
+        # the answers the step offers to its question, where the box takes the answer itself
+        self.offered: tuple[Entry, ...] = ()
+        self.options.offers = lambda entry: (O.words(entry), O.tip(entry, leader.box.offers))
+        self.options.offers_title = O.TITLE
+        self.options.answered.connect(leader.box.choose)
+        leader.box.marks = lambda: self.options.choose(leader.box.chosen)
         leader.box.options.clicked.connect(lambda _=False: self._folded(W.HAND))
         self._beside: Rect | None = None  # where the box was when the labels got their places
         # the box's own settings are folded out, in place of what the person adjusts (D106)
@@ -138,11 +149,14 @@ class Referred(QtCore.QObject):
             self.labels.append(self._label(also, n))
         box, choices = self.leader.box, self.display.options
         box.has_menu = choices is not None
-        box.has_options = bool(self.adjusting) and choices is not None
+        adjusts = bool(self.adjusting) and choices is not None
+        self.offered = O.offered(around.answers, box.takes_notes, box.elsewhere())
+        box.has_options = adjusts or bool(self.offered)
         box.options.setChecked(box.has_options)
         if box.has_options:
             self._fill()
-        self._ask(W.HAND if box.has_options else W.SCRIPT)  # what they adjust stays; else none
+        # what they adjust stays, and offered answers fold out by themselves; else none
+        self._ask(W.HAND if adjusts else W.SCRIPT)
 
     # ---- what the person adjusts: the box's menu -------------------------------------------------
     def adjust(self, *names: str) -> None:
@@ -156,7 +170,7 @@ class Referred(QtCore.QObject):
         self.adjusting = () if names == self.adjusting else names
         choices.again(n for n in self.adjusting if n in choices.settled)
         self.settings = False
-        box.has_options = bool(self.adjusting)
+        box.has_options = bool(self.adjusting) or bool(self.offered)
         box.options.setChecked(box.has_options)
         if box.has_options:
             self._fill()
@@ -190,13 +204,16 @@ class Referred(QtCore.QObject):
         self._menu.popup(at.mapToGlobal(QtCore.QPoint(0, at.height())))
 
     def _fill(self) -> None:
-        """What the person adjusts, as entries of the kind setting; or the box's own settings."""
+        """The answers the step offers, and under them what the person adjusts, as entries of the
+        kind setting; or the box's own settings."""
         choices, font = self.display.options, self.leader.box.font()
+        self.options.chosen = self.leader.box.chosen
         if self.settings:
             names = [s.name for s in S.OF_THE_BOX if s.name in choices.spreads]
-            self.options.fill([setting(n) for n in names], choices, font, rounds=False)
+            entries = [*self.offered, *(setting(n) for n in names)]
+            self.options.fill(entries, choices, font, rounds=False)
             return
-        self.options.fill([setting(n) for n in self.adjusting], choices, font)
+        self.options.fill([*self.offered, *(setting(n) for n in self.adjusting)], choices, font)
 
     def _wanted(self) -> bool:
         """Whether the options are folded out: the box's settings, or what the step asks while
@@ -233,8 +250,10 @@ class Referred(QtCore.QObject):
         if self.adjusting and not self.settings and choices is not None:
             if not choices.open(self.adjusting):
                 self.adjusting = ()
-                box.has_options = False
-                box.options.setChecked(False)
+                box.has_options = bool(self.offered)  # the offered answers stay
+                box.options.setChecked(box.has_options)
+                if box.has_options:
+                    self._fill()
                 box.fit()
                 self._ask(W.HAND)
         self._beside = None
@@ -265,6 +284,7 @@ class Referred(QtCore.QObject):
         self.labels, self._beside, self.settings = [], None, False
         self.options.release()  # the work moves on: what was asked for at the box lets go
         self.leader.box.has_options = False
+        self.offered = ()
 
     def done(self) -> None:
         """Nothing is referred to any more: the veil fades."""
@@ -351,6 +371,7 @@ class Referred(QtCore.QObject):
                 label.move(at.x, at.y)
             lines = [self.leader.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
         if folded_out:
+            self.options.say_offers()  # the box has its choices by now
             size = self.options.inside.width(), self.options.inside.height()
             edge = 2 * D.BORDER["thick"]
             size = size[0] + edge, size[1] + edge

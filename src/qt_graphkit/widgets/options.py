@@ -6,8 +6,11 @@ and the box's own settings) and the scriptpath in the main window (its settings)
 D90): it belongs to another component, stands beside it and goes along with it.
 
 - **It draws entries** (``graphkit_core.options.entries``), each by the drawer of its kind
-  (``DRAWS``). Settings are the only kind that is built; an answer, "more about this" and a jump
-  each get a drawer of their own, and nothing else here changes for them.
+  (``DRAWS``). Settings and offered answers are built; "more about this" and a jump each get a
+  drawer of their own, and nothing else here changes for them.
+- **Offered answers stand first, in one row,** all at once and not in rounds. A click on one
+  says so (``answered``); what that means is its owner's, who also says what stands on each
+  (``offers``) and which one is chosen (``choose``).
 - **"Show me", "Compare" and "Settled" ask graphkit-core:** ``options.showing.Showing`` says what
   is shown, in which order and for how long, ``options.rounds.Choices`` what is asked in this
   round. A pick counts at once, and moves nothing under the hand.
@@ -36,7 +39,7 @@ from graphkit_core.mwidget import LayoutError, Refused, asks
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget.kinds import described
 from graphkit_core.options import Choices
-from graphkit_core.options.entries import SETTING, Entry, settings
+from graphkit_core.options.entries import ANSWER, SETTING, Entry, answers, in_order, settings
 from graphkit_core.options.showing import HOLD, HOLDS, ROUND, TOUR, Showing
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -64,6 +67,7 @@ class Options(QtWidgets.QFrame):
 
     changed = Signal()
     resets = Signal()
+    answered = Signal(object)  # the ``Entry`` of an offered answer that was clicked
 
     def __init__(
         self,
@@ -86,6 +90,13 @@ class Options(QtWidgets.QFrame):
         self.settled: dict[str, QtWidgets.QPushButton] = {}
         self.compare: dict[str, QtWidgets.QPushButton] = {}
         self.show_me = self.once_more = self.reset = None
+        # the offered answers, by what each says; its owner says what stands on one and its tip,
+        # and above them all; ``chosen``: the one that counts now
+        self.answers: dict[str, QtWidgets.QPushButton] = {}
+        self.offers: Callable[[Entry], tuple[str, str]] = lambda entry: (entry.says, "")
+        self.offers_title = ""
+        self.chosen = ""
+        self._offered: dict[str, Entry] = {}
         self.choices: Choices | None = None
         self.showing = Showing(None, tours)  # "Show me" and "Compare": the rule is graphkit-core's
         self.entries: tuple[Entry, ...] = ()  # what it holds, as its owner gave it
@@ -163,15 +174,16 @@ class Options(QtWidgets.QFrame):
         """``entries``: all that its owner has to offer here. ``rounds``: they are asked in
         rounds, two at a time, and the person may settle each; else all of them are there to
         stay. ``resets``: they belong to something that floats, which can be as it began."""
-        self.entries, self.choices, self.showing.choices = tuple(entries), choices, choices
+        self.entries, self.choices, self.showing.choices = in_order(entries), choices, choices
         self.rounds, self._resets, self._font = rounds, resets, QtGui.QFont(font)
         self._draw()
 
     def shown(self) -> tuple[Entry, ...]:
         """The entries that are drawn now: of settings asked in rounds, those still open."""
-        if not self.rounds:
+        names = settings(self.entries)
+        if not self.rounds or not names:
             return self.entries
-        asked = self.choices.open(settings(self.entries))
+        asked = self.choices.open(names)
         return tuple(e for e in self.entries if e.kind != SETTING or e.name in asked)
 
     def _draw(self) -> None:
@@ -182,16 +194,23 @@ class Options(QtWidgets.QFrame):
                 if w is not None:
                     w.hide()
                     w.deleteLater()
-        self.buttons, self.settled, self.compare = {}, {}, {}
+        self.buttons, self.settled, self.compare, self.answers = {}, {}, {}, {}
         self.show_me = self.once_more = self.reset = None
         colour = D.swatch_colour(D.STRIP.swatch, scheme_at())
+        c = D.COLOURS[scheme_at()]
         self.setStyleSheet(
             f"#guide-options {{ background: palette(window); border-radius: {D.RADII['large']}px; "
             f"border: {D.BORDER['thick']}px solid {colour}; }}"
+            # the offered answer that is chosen: in the colour of what it folds out of
+            f"#guide-answer:checked {{ background: {colour}; color: {c['surface']}; "
+            f"border: {D.BORDER['thin']}px solid {colour}; "
+            f"border-radius: {D.RADII['small']}px; padding: {D.SPACE[0]}px {D.SPACE[2]}px; }}"
         )
         font, shown = self._font, self.shown()
         bold = QtGui.QFont(font)
         bold.setBold(True)
+        if offered := answers(shown):
+            self._answers(offered, font, bold)
         for entry in shown:
             DRAWS[entry.kind](self, entry, font, bold)
         if not shown:
@@ -223,6 +242,43 @@ class Options(QtWidgets.QFrame):
         b.setToolTip(tip)
         b.clicked.connect(lambda _=False: call())
         return b
+
+    def _answers(self, offered: Sequence[Entry], font: QtGui.QFont, bold: QtGui.QFont) -> None:
+        """The answers a step offers to its question: side by side, the chosen one marked."""
+        if self.offers_title:
+            title = QtWidgets.QLabel(self.offers_title)
+            title.setFont(bold)
+            self.rows.addWidget(title)
+        line = QtWidgets.QHBoxLayout()
+        line.setSpacing(D.SPACE[1])
+        self._offered = {entry.says: entry for entry in offered}
+        for entry in offered:
+            words, tip = self.offers(entry)
+            b = self.answers[entry.says] = self._button(
+                words.replace("&", "&&"), tip, lambda e=entry: self._answered(e), font
+            )
+            b.setObjectName("guide-answer")
+            b.setCheckable(True)
+            b.setChecked(entry.says == self.chosen)
+            line.addWidget(b)
+        line.addStretch(1)
+        self.rows.addLayout(line)
+
+    def say_offers(self) -> None:
+        """What a click on each offered answer does may be another thing now: its owner is asked
+        again (the words stay, so nothing changes its size)."""
+        for says, b in self.answers.items():
+            b.setToolTip(self.offers(self._offered[says])[1])
+
+    def _answered(self, entry: Entry) -> None:
+        self.choose(self.chosen)  # the click itself marks nothing: its owner says what counts
+        self.answered.emit(entry)
+
+    def choose(self, says: str) -> None:
+        """The offered answer that counts now ("": none of them)."""
+        self.chosen = says
+        for name, b in self.answers.items():
+            b.setChecked(name == says)
 
     def _setting(self, entry: Entry, font: QtGui.QFont, bold: QtGui.QFont) -> None:
         """A setting: its title, one of its options picked, and the last two to compare. Asked in
@@ -353,10 +409,12 @@ class Options(QtWidgets.QFrame):
         self.inside.move(self._whole.topLeft() - at.topLeft() + QtCore.QPoint(edge, edge))
 
 
-# the drawer of each kind of entry. The other three kinds are defined as data
-# (``graphkit_core.options.entries``) and not built: each gets its drawer here
+# the drawer of each kind of entry. "More about this" and a jump are defined as data
+# (``graphkit_core.options.entries``) and not built: each gets its drawer here. The offered
+# answers are drawn together, in one row, before the rest (``_answers``)
 DRAWS: dict[str, Callable[[Options, Entry, QtGui.QFont, QtGui.QFont], None]] = {
     SETTING: Options._setting,
+    ANSWER: lambda _options, _entry, _font, _bold: None,
 }
 
 

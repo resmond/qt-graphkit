@@ -1,0 +1,155 @@
+"""Answers that a step offers to its question fold out of the speaking box, and the button that
+goes on reads Save while an answer is typed (graphkit-core ``speaking_box.offers``, ``notes``)."""
+
+import pytest
+from graphkit_core.options import Choices
+from graphkit_core.sequence.run import ScriptRun
+from graphkit_core.sequence.script import read_script
+from graphkit_core.speaking_box import offers as O
+from graphkit_core.speaking_box import settings as S
+from test_box_leader import at, led  # noqa: F401 - the fixture
+
+SCRIPT = """
+kind = "guide script"
+title = "A tour"
+[[step]]
+name = "one"
+title = "One"
+target = "accept"
+text = "It accepts."
+question = "Is it clear?"
+options = [
+  "pace",
+  { kind = "answer", says = "Yes" },
+  { kind = "answer", says = "No", comment = true },
+]
+[[step]]
+name = "press"
+title = "Press it"
+target = "show"
+text = "This shows it."
+question = "Does it show?"
+wait = "press"
+options = [{ kind = "answer", says = "Yes" }, { kind = "answer", says = "Not yet" }]
+[[step]]
+name = "plain"
+title = "No answers"
+target = "accept"
+text = "Only the box."
+question = "What is still hard?"
+[[step]]
+name = "end"
+title = "The end"
+text = "Thank you."
+"""
+
+
+@pytest.fixture
+def w(led, qtbot):  # noqa: F811
+    led.run.leave()
+    d, box = led.display, led.display.speaking_box
+    d.leader.referred.veil.fade_ms = 0
+    d.offer(Choices(S.ALL))
+    led.kept = []
+    box.takes_notes = True  # a host keeps answers
+    box.chose = lambda chosen, comment: led.kept.append((chosen, comment))
+    box.noted = lambda text: led.kept.append(text)
+    led.run = ScriptRun(read_script(SCRIPT), d.guide)
+    led.run.next()
+    d.choose("Start")
+    at(led, qtbot, "one")
+    return led
+
+
+def test_offered_answers_fold_out_by_themselves_above_what_is_adjusted(w, qtbot):
+    d, referred = w.display, w.display.leader.referred
+    box, bubble = d.speaking_box, referred.options
+    assert bubble.isVisible() and box.options.isVisible()  # nobody asked: the step offers them
+    assert list(bubble.answers) == ["Yes", "No"] and bubble.buttons == {}
+    assert [b.text() for b in bubble.answers.values()] == ["Yes", f"No {O.PENCIL}"]
+    assert bubble.answers["Yes"].toolTip() == O.TIP_GOES_ON
+    assert not bubble.geometry().intersects(box.geometry()) and w.rect().contains(bubble.geometry())
+    assert not any(b.isChecked() for b in bubble.answers.values())
+    assert box.notes.isVisible()  # the answer box stays, for an answer that fits none of them
+    referred.adjust("pace")  # the person adjusts a pick as well: it stands under the answers
+    assert list(bubble.answers) == ["Yes", "No"] and list(bubble.buttons) == ["pace"]
+    first = bubble.inside.layout().itemAt(0).widget()
+    assert first.text() == O.TITLE
+    bubble.settled["pace"].click()  # settled: the answers stay folded out
+    assert bubble.isVisible() and list(bubble.answers) == ["Yes", "No"] and not bubble.buttons
+    box.options.click()  # the box's own button folds them away, and out again
+    assert not bubble.isVisible()
+    box.options.click()
+    assert bubble.isVisible()
+    w.run.go("plain")
+    at(w, qtbot, "plain")  # a step that offers none: nothing is folded out
+    assert not bubble.isVisible() and not box.options.isVisible() and box.notes.isVisible()
+
+
+def test_a_plain_answer_is_kept_with_one_click_and_goes_on(w, qtbot):
+    d, bubble = w.display, w.display.leader.referred.options
+    bubble.answers["Yes"].click()
+    assert w.kept == [("Yes", "")]
+    at(w, qtbot, "press")  # it went on by itself
+    assert bubble.isVisible() and list(bubble.answers) == ["Yes", "Not yet"]
+    assert bubble.answers["Yes"].toolTip() == O.TIP  # the step waits for a press: no way to go on
+    bubble.answers["Not yet"].click()
+    assert w.kept[-1] == ("Not yet", "") and w.run.cursor.at == "press"
+    assert bubble.answers["Not yet"].isChecked() and not bubble.answers["Yes"].isChecked()
+    bubble.answers["Yes"].click()  # another one takes its place
+    assert w.kept[-1] == ("Yes", "") and bubble.answers["Yes"].isChecked()
+    assert not bubble.answers["Not yet"].isChecked()
+    d.speaking_box.show_note("Yes", "Not yet")  # a host says which one counts: it is marked
+    assert bubble.answers["Not yet"].isChecked() and not bubble.answers["Yes"].isChecked()
+
+
+def test_an_answer_with_a_comment_puts_the_answer_box_in_use_and_both_are_kept(w, qtbot):
+    d, bubble = w.display, w.display.leader.referred.options
+    box = d.speaking_box
+    bubble.answers["No"].click()
+    assert w.kept == [("No", "")] and w.run.cursor.at == "one"  # kept, and the step stays
+    assert bubble.answers["No"].isChecked() and box.notes.open and not box.notes.toPlainText()
+    box.notes.setPlainText("the letters are too small")
+    box.notes.keep()  # Enter
+    assert w.kept[-1] == ("No", "the letters are too small") and box.notes.saved
+    box.notes.setPlainText("and too pale")  # another note goes with the same choice
+    assert box.keep_typed() and w.kept[-1] == ("No", "and too pale")
+    box.show_note("", "")  # the next question: what is typed is a note of its own again
+    box.notes.setPlainText("nothing")
+    box.notes.keep()
+    assert w.kept[-1] == "nothing"
+
+
+def test_nothing_is_offered_while_another_window_has_the_question(w, qtbot):
+    d, bubble = w.display, w.display.leader.referred.options
+    w.beside.show()  # the presenter's window: it asks, and the box only explains
+    w.run.go("press")
+    at(w, qtbot, "press")
+    assert not bubble.isVisible() and d.leader.referred.offered == ()
+    assert not d.speaking_box.options.isVisible()
+    w.beside.hide()
+    w.run.go("one")
+    at(w, qtbot, "one")
+    assert bubble.isVisible() and list(bubble.answers) == ["Yes", "No"]
+
+
+def test_the_button_that_goes_on_reads_save_while_an_answer_is_typed(w, qtbot):
+    box = w.display.speaking_box
+    go_on = box.buttons["Next"]
+    assert go_on.text() == "Next" and not box.saves
+    box.notes.setPlainText("It is clear, mostly.")
+    assert go_on.text() == "Save" and box.saves and go_on.toolTip()
+    wide = go_on.width()
+    go_on.click()  # it keeps the note, as Enter does, and does not go on
+    assert w.kept == ["It is clear, mostly."] and w.run.cursor.at == "one"
+    assert go_on.text() == "Next" and box.notes.saved and not box.notes.open
+    assert go_on.width() == wide  # nothing moved under the hand
+    box.notes.setPlainText("And the rest?")
+    assert go_on.text() == "Save"
+    box.notes.setPlainText("")  # emptied again: it goes on
+    assert go_on.text() == "Next"
+    box.notes.setPlainText("It is clear, mostly.")  # what is kept already is nothing to save
+    assert go_on.text() == "Next"
+    go_on.click()
+    at(w, qtbot, "press")
+    assert w.kept == ["It is clear, mostly."]

@@ -26,7 +26,10 @@ from collections.abc import Callable, Sequence
 
 from graphkit_core.floating import DRAGS, LEFT, MOVE, OPTIONS, RIGHT, press
 from graphkit_core.mwidget import design as D
+from graphkit_core.options.entries import Entry
 from graphkit_core.sequence.telling import EXPLAIN
+from graphkit_core.speaking_box import notes as N
+from graphkit_core.speaking_box import offers as O
 from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
 from graphkit_core.speaking_box.notes import width as notes_width
 from graphkit_core.speaking_box.settings import MENU, MENU_TIP
@@ -171,8 +174,16 @@ class SpeakingBox(Part):
         self.takes_notes = False
         self.noted: Callable[[str], None] = lambda _text: None
         self.resized: Callable[[], None] = lambda: None  # told: it is another size, by itself
-        self.notes.kept.connect(lambda text: self.noted(text.strip()))
+        self.notes.kept.connect(lambda text: self._kept(text.strip()))
         self.notes.folded = self._notes_folded
+        self.notes.textChanged.connect(self._word_go_on)
+        # an offered answer was chosen (``speaking_box.offers``); told: it is kept, with the
+        # comment typed to it (""). ``chosen``: the one that counts for the question asked now,
+        # ``marks``: told that it is another. ``_comments``: the one that what is typed goes with
+        self.chose: Callable[[str, str], None] = lambda _chosen, _comment: None
+        self.chosen = ""
+        self.marks: Callable[[], None] = lambda: None
+        self._comments = ""
         # told: the person types an answer here (True), or is done with it (False)
         self.attends: Callable[[bool], None] = lambda _on: None
         self._attended = False
@@ -269,6 +280,11 @@ class SpeakingBox(Part):
             b.show()  # now: in a callout that is on the screen it has no size else
             self.buttons[choice] = b
         self.fit()
+
+    @property
+    def offers(self) -> tuple[str, ...]:
+        """The choices it offers now."""
+        return self._offers
 
     # ---- its form (D103) -----------------------------------------------------------------------
     def _other_form(self) -> None:
@@ -385,9 +401,63 @@ class SpeakingBox(Part):
         """The answer is typed here: a host keeps answers, and the question stands here."""
         return self.takes_notes and bool(self.asked) and not self.explains and not self.small
 
-    def show_note(self, text: str) -> None:
-        """The answer that is kept for the question asked now ("": none)."""
+    def show_note(self, text: str, chosen: str = "") -> None:
+        """The answer that is kept for the question asked now ("": none), and the offered answer
+        it chose ("": it was typed)."""
+        self._comments = ""
         self.notes.show_text(text)
+        self._mark(chosen)
+
+    def _mark(self, chosen: str) -> None:
+        if chosen != self.chosen:
+            self.chosen = chosen
+            self.marks()
+
+    @property
+    def saves(self) -> bool:
+        """Something is typed in the answer box that is not kept: the button that goes on keeps
+        it first (``speaking_box.notes``)."""
+        return self.notes_on and N.saves(self.notes.toPlainText(), self.notes.saved)
+
+    def _word_go_on(self) -> None:
+        """The button that goes on reads Save while it would keep an answer first."""
+        if (b := self.buttons.get(NEXT)) is not None:
+            typed = self.notes.toPlainText() if self.notes_on else ""
+            says = N.button(NEXT, typed, self.notes.saved)
+            if says != b.text():
+                b.setText(says)
+                b.setToolTip(N.SAVE_TIP if says == N.SAVE else "")
+
+    def _kept(self, text: str) -> None:
+        """A note is kept: by itself, or as the comment to the offered answer that was chosen."""
+        if self._comments:
+            self.chose(self._comments, text)
+        else:
+            self._mark("")  # a typed answer counts now
+            self.noted(text)
+
+    def keep_typed(self) -> bool:
+        """What is typed and not kept is kept now, for a host that does so before the question
+        goes. False: there was nothing."""
+        if not (text := self.unkept()):
+            return False
+        self._kept(text)
+        return True
+
+    def choose(self, entry: Entry) -> None:
+        """The person clicked an answer that the step offers: it is kept. A plain one goes on
+        where the box offers that; one with room for a comment puts the answer box in use, and
+        what is typed there is kept with it."""
+        if (time.monotonic() - self._appeared) * 1000 < self.deaf_ms:
+            return  # the second click of a double click on the step before
+        self._comments = entry.says if entry.comment else ""
+        self._mark(entry.says)
+        self.chose(entry.says, "")
+        if entry.comment:
+            if self.notes_on:
+                self.notes.take_up()
+        elif O.goes_on(entry, self._offers) and self.answer is not None:
+            self._answered("choice", NEXT)
 
     def unkept(self) -> str:
         """What is typed in the answer box now and differs from what is kept, for a host that
@@ -396,6 +466,7 @@ class SpeakingBox(Part):
         return text if text != self.notes.saved else ""
 
     def _notes_folded(self) -> None:
+        self._word_go_on()
         if self.notes.typing != self._attended:  # first: what follows may depend on it
             self._attended = self.notes.typing
             self.attends(self._attended)
@@ -445,6 +516,11 @@ class SpeakingBox(Part):
         for part in self.buttons.values():
             part.setFont(self.font())
         small = self.small = self._travels or (self.shrunk and may)
+        if (b := self.buttons.get(NEXT)) is not None and self.takes_notes:
+            wide = b.fontMetrics().horizontalAdvance  # as wide for either word: nothing moves
+            room = b.sizeHint().width() - wide(b.text())
+            b.setMinimumWidth(room + max(wide(NEXT), wide(N.SAVE)))
+            self._word_go_on()
         asks = bool(self.asked) and not self.explains
         self.pill.setVisible(small)
         self.grow.setVisible(not self._travels)
@@ -551,8 +627,12 @@ class SpeakingBox(Part):
         self._early = (time.monotonic() - self._appeared) * 1000 < self.deaf_ms
 
     def _chosen(self, choice: str) -> None:
-        if not self._early:  # when it was pressed counts, not when it was let go
-            self._answered("choice", choice)
+        if self._early:  # when it was pressed counts, not when it was let go
+            return
+        if choice == NEXT and self.saves:  # it reads Save: the note is kept, and it stays
+            self.notes.keep()
+            return
+        self._answered("choice", choice)
 
     def _answered(self, kind: str, value: str) -> None:
         if self.answer is not None:
