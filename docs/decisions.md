@@ -3799,3 +3799,31 @@ asks for one thing, so a script should not call its choices "two answers"; and g
 with a switch for it in the menu of the box.
 **Amends** D114 (what folds out by itself, where it stands, the button of the answer box, the time the line takes to come out)
 and D116 (answers are built).
+
+## D121. A letter in a circle on each thing a quick note is about — 2026-12-31
+
+**Context.** A quick note takes several things with it: the nodes selected in the graph, and the parts of the window that were
+chosen or picked (D85, D86). They were outlined and listed by name, so the words of a note could not point at one of them. In the
+second live review of offered answers (D120) the owner asked for answers made of things on the screen and words about them.
+
+**Decided by the owner.**
+- **A baby step: the emblem, and quick notes only.** A guide script's question that asks the person to select things of one kind is
+  the step after.
+- **The emblem is a letter inside a circle with a modest pastel ground.** No brackets, so that it is not taken for one of the
+  bracket notations.
+- **The note keeps which letter stood for which thing.** A letter stays as given while the note is open, and is not handed out again
+  when its thing is detached.
+
+**How.**
+1. **The rule is graphkit-core's** (`emblems`): letters in the order things are attached, a to z and then aa; a thing that is
+   attached again has its letter back; a note that is taken up again goes on from the letters it had. `Note.letters` is letter to
+   thing, a node as `node:<id>`, in the queue and in the Markdown the design loop reads.
+2. **Drawn here** (`widgets/emblems.py`): a circle on the top left corner of its thing, half on it, whole in the window, and a click
+   goes through it. Its colours are design values (`design.EMBLEM`), the same in every scheme.
+3. **The note's card** lists what is attached with the letters, each in a circle as a character, looks five times a second at what
+   is selected and where each thing is, and takes every circle away when it is put away. A host says where a thing is
+   (`NoteCard.where`).
+4. **Marks** (D39) are numbers that the person or an agent puts on things, and stay as they are.
+
+**What it does not do.** A letter typed in the note is not a link, and nothing checks that the words use a letter that exists. A
+thing that cannot be seen (a node that is scrolled away, a card that is closed) has no circle until it can.

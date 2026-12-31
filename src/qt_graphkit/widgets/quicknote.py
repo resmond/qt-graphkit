@@ -17,6 +17,7 @@ import threading
 import time
 from collections.abc import Callable
 
+from graphkit_core.emblems import Emblems, sign, things
 from graphkit_core.mwidget import design as D
 from graphkit_core.notes import (
     AROUND,
@@ -36,11 +37,14 @@ from graphkit_core.talk.dictation import Dictation, Speech, level, microphone, t
 from graphkit_core.talk.hearing import HearingConfig
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets import arranger
+from qt_graphkit.widgets.emblems import EmblemLayer
 from qt_graphkit.widgets.look import follow, scheme_at, text_k, wear_icon
 from qt_graphkit.widgets.overlays import window_room
 from qt_graphkit.widgets.unfolding import strip_style
 
 FOLD_LEAST = 80  # px of what is behind ⋯ that always show
+LOOKS_MS = 200  # how often it looks at what is selected, and where what has a letter is
 
 
 def note_style(scheme: str) -> str:
@@ -152,7 +156,12 @@ class Hearer(QtCore.QObject):
 
 class NoteCard(QtWidgets.QFrame):
     """A quick note (see the module's text). ``context()`` gives what goes with a note: nodes,
-    where, state, source, activity, titles (names of what may be picked)."""
+    where, state, source, activity, titles (names of what may be picked).
+
+    Each thing the note is about (a selected node, a part that was picked) has a letter in a
+    circle on it and before its name on the card, and the note keeps which letter stood for
+    which thing (``graphkit_core.emblems``; D121). The host says where a thing is in the
+    window (``where``: a node as "node:<id>", a picked part by its name)."""
 
     saved = Signal(object)  # Note (with an existing id when a bubble's note was changed)
     closed = Signal()
@@ -194,6 +203,13 @@ class NoteCard(QtWidgets.QFrame):
         self.targets: list[str] = []
         self.editing: Note | None = None  # the note a bubble handed back to change
         self.picking = True
+        # the letters of what the note is about: which, where each is, and their circles
+        self.emblems = Emblems()
+        self.where: Callable[[str], QtCore.QRect | None] = lambda _thing: None
+        self.layer = EmblemLayer(parent.window())
+        self.layer.where = lambda thing: self.where(thing)
+        self._lettered: dict[str, str] = {}
+        self._looks = arranger.every(self, "emblems", LOOKS_MS, self._look_again)
         self._reset()
 
         col = QtWidgets.QVBoxLayout(self)
@@ -374,6 +390,7 @@ class NoteCard(QtWidgets.QFrame):
             QtGui.QTextCursor.MoveOperation.End if add else QtGui.QTextCursor.MoveOperation.Start
         )
         self.targets = list(note.targets)
+        self.emblems = Emblems(note.letters)  # it goes on from the letters it had
         for t, b in self.tags.items():
             b.setChecked(t in note.tags)
         when = note.when[11:16]
@@ -388,6 +405,7 @@ class NoteCard(QtWidgets.QFrame):
         self.edit_left.emit()
         self.text.clear()
         self.targets = []
+        self.emblems = Emblems()
         for b in self.tags.values():
             b.setChecked(False)
         self.why.setText("")
@@ -457,10 +475,42 @@ class NoteCard(QtWidgets.QFrame):
             self.targets.append(target)
         self.refresh()
 
+    def lettered(self) -> dict[str, str]:
+        """What the note is about now, each thing with its letter."""
+        return self.emblems.follow(things(self.context()["nodes"], self.targets))
+
+    def _kept_letters(self) -> dict[str, str]:
+        """What the note keeps: letter to thing, of what it is about now."""
+        self.lettered()
+        return self.emblems.kept()
+
+    def _look_again(self) -> None:
+        """What is selected may be another thing now, and what has a letter may have moved."""
+        if self.lettered() != self._lettered:
+            self.refresh()
+        else:
+            self.layer.place()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._looks.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().hideEvent(event)
+        self._looks.stop()
+        self.layer.clear()
+        self._lettered = {}
+
     def refresh(self) -> None:
         c = self.context()
+        letters = self._lettered = self.lettered()
+        if self.isVisible():
+            self.layer.show(letters)
         names = [target_name(x, c.get("titles", {})) for x in self.targets]
         attached = list(c["nodes"]) + names
+        attached = [
+            f"{sign(at)} {name}" for at, name in zip(letters.values(), attached, strict=True)
+        ]
         self.nodes.setText(
             "📎 "
             + (", ".join(attached) if attached else "nothing attached: select nodes to attach them")
@@ -787,6 +837,7 @@ class NoteCard(QtWidgets.QFrame):
             spoken=self.heard_any,
             targets=self.targets,
             heard=" / ".join(self.heard_raw),
+            letters=self._kept_letters(),
         )
         changed = self.editing is not None
         if changed:
@@ -800,6 +851,7 @@ class NoteCard(QtWidgets.QFrame):
         # ready for the next one: the words, attachments and tags go; the card stays
         self.text.clear()
         self.targets = []
+        self.emblems = Emblems()  # and its letters begin again
         for b in self.tags.values():
             b.setChecked(False)
         self._reset()
