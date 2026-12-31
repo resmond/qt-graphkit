@@ -1,5 +1,6 @@
-"""Emblems, drawn: a letter in a circle on each thing a note is about, so that its words can refer
-to the thing by the letter (the rule is ``graphkit_core.emblems``; D121).
+"""Emblems, drawn: a letter in a small rounded box on each thing a note or an answer is about, so
+that its words can refer to the thing by the letter (the rule is ``graphkit_core.emblems``; D121,
+and D122 for its look: the guide's amber on a dark ground).
 
 ``EmblemLayer`` is over one window. Its owner says which thing has which letter (``show``) and
 where a thing is now (``where``: its place in the window, or None while it cannot be seen). A
@@ -17,7 +18,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 
 
 class Emblem(QtWidgets.QWidget):
-    """One letter in a circle."""
+    """One letter in its box."""
 
     def __init__(self, window: QtWidgets.QWidget, letter: str) -> None:
         super().__init__(window)
@@ -43,7 +44,7 @@ class Emblem(QtWidgets.QWidget):
         p.setPen(QtGui.QPen(QtGui.QColor(D.EMBLEM["edge"]), edge))
         p.setBrush(QtGui.QColor(D.EMBLEM["ground"]))
         inside = QtCore.QRectF(self.rect()).adjusted(edge, edge, -edge, -edge)
-        round_ = D.RADII["pill"]  # as round as it can be: a circle, or a pill for two letters
+        round_ = D.RADII[D.EMBLEM_CORNER]  # a box with round corners
         p.drawRoundedRect(inside, round_, round_)
         p.setPen(QtGui.QColor(D.EMBLEM["ink"]))
         p.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), self.letter)

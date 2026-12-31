@@ -52,6 +52,9 @@ def click(w, qtbot, name):
 def test_a_click_on_a_lit_node_selects_it_with_the_next_letter(w, qtbot):
     d, letters = w.display, w.display.leader.referred.letters
     assert d.selectable() == (("node:n1", "node:n2", "node:n3"), 2) and d.selected() == {}
+    outlines = d.leader.referred._outlines  # each node that may be selected has an amber outline
+    assert set(outlines) == {"node:n1", "node:n2", "node:n3"}
+    assert all(x.isVisible() and x.geometry().contains(d.where(n)) for n, x in outlines.items())
     assert d.target("selection:full") is None
     click(w, qtbot, "node:n2")
     assert d.selected() == {"a": "node:n2"} and w.told == [{"a": "node:n2"}]
@@ -108,3 +111,4 @@ def test_the_script_goes_on_only_when_so_many_are_selected(w, qtbot):
     d.choose("Next")
     at(w, qtbot, "end")
     assert d.selectable() == ((), 0) and not d.leader.referred.letters.drawn
+    assert not d.leader.referred._outlines  # and no outline stays

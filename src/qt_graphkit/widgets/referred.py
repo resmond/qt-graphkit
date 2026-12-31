@@ -171,6 +171,7 @@ class Referred(QtCore.QObject):
         self.letters = EmblemLayer(leader.display.window)
         self.letters.where = leader.display.where
         self.selected: Callable[[], None] = lambda: None  # told: another node is, or one less
+        self._outlines: dict[str, Light] = {}  # an amber outline on each node that may be selected
         self._was: object = None  # what the veil was open for
 
     @property
@@ -231,9 +232,22 @@ class Referred(QtCore.QObject):
         self.selected()
         return True
 
+    def _outline(self) -> None:
+        """An amber outline on each node that may be selected: they are what the question is
+        about, and that the rest is dimmed did not say so strongly enough."""
+        of = self.selecting.select.of if self.selecting is not None else ()
+        for name in [n for n in self._outlines if n not in of]:
+            light = self._outlines.pop(name)
+            light.hide()
+            light.deleteLater()
+        for name in of:
+            if name not in self._outlines:
+                self._outlines[name] = Light(self.display.window, R.SECOND)
+
     def _letter(self) -> None:
         """The letters on what is selected, and a label for each at the box."""
         letters = self.selecting.letters() if self.selecting is not None else {}
+        self._outline()
         self.letters.show(letters)
         for label in [x for x in self.labels if isinstance(x, Chosen)]:
             self.labels.remove(label)
@@ -422,6 +436,13 @@ class Referred(QtCore.QObject):
                     part.raise_()
         if stands and self.labels:
             box.raise_()
+        for name, light in self._outlines.items():
+            rect = d.where(name) if self._leads else None
+            if rect is not None:
+                light.around(d.ring_of(name, rect)[0])
+            if light.isVisible() != (rect is not None):
+                light.setVisible(rect is not None)
+                light.raise_()
         self.letters.place()  # the letters above the lines that end at their nodes
 
     @property

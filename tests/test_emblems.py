@@ -31,10 +31,9 @@ def test_a_circle_stands_on_the_corner_of_its_thing_and_follows_it(window):
     assert window.rect().contains(b) and b.topLeft() == QtCore.QPoint(0, 0)  # whole at the edge
     assert layer.at("node:Gone") is None  # it is not on the screen: no circle
     assert layer.drawn["node:Sketch"].letter == "a" and a.width() == a.height()
-    text = QtGui.QFontInfo(window.font()).pointSizeF()  # its letter is 3/4 bigger than the text
-    assert QtGui.QFontInfo(layer.drawn["pace"].font()).pointSizeF() == pytest.approx(
-        1.75 * text, 0.1
-    )
+    text = QtGui.QFontInfo(window.font()).pointSizeF()  # its letter is larger than the text
+    letter = QtGui.QFontInfo(layer.drawn["pace"].font()).pointSizeF()
+    assert letter == pytest.approx(D.EMBLEM_TEXT * text, 0.1) and D.EMBLEM_TEXT > 1.4
     assert layer.drawn["pace"].testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     places["node:Sketch"] = QtCore.QRect(500, 400, 160, 60)  # the graph was moved
     layer.place()
@@ -45,12 +44,13 @@ def test_a_circle_stands_on_the_corner_of_its_thing_and_follows_it(window):
     assert not layer.drawn
 
 
-def test_the_circle_is_pale_with_a_dark_letter(window):
+def test_the_box_is_dark_with_round_corners(window):
     emblem = Emblem(window, "a")
     emblem.show()
     picture = emblem.grab().toImage()
     ground = picture.pixelColor(emblem.width() // 2, 3)  # inside the circle, above the letter
     assert ground == QtGui.QColor(D.EMBLEM["ground"])
+    assert picture.pixelColor(0, 0) != ground  # its corner is round: the window shows there
     assert Emblem(window, "aa").width() > emblem.width()  # two letters: longer, as high
 
 

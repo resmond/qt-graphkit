@@ -3857,7 +3857,11 @@ the screen and words about them, asked for by a guide script's question.
 6. **The labels** are a step's labels (D104) of one more kind (`widgets.referred.Chosen`): they have their places with the others,
    before the options, and a click on one does not pause the script.
 
-**What it does not do.** Only nodes can be selected, not rows or buttons. Nothing but the dimmed rest marks a node that may be
-selected. A letter typed in the answer is not checked against the letters that exist.
+7. **After the live review of the first cut** ("other than that this was perfect"): each node that may be selected has a thin amber
+   outline, since leaving it undimmed did not say enough; and the emblem is the guide's own, for quick notes too: an amber letter
+   on a dark ground with an amber edge, a box with round corners, 15% smaller. This changes D121's pale circle.
 
-**Provisional** until the owner has been through its live review (`examples/speaking-box/scripts/select-nodes.toml`).
+**What it does not do.** Only nodes can be selected, not rows or buttons. A letter typed in the answer is not checked against the
+letters that exist.
+
+**Provisional** until the owner has seen the changes of point 7 (`examples/speaking-box/scripts/select-nodes.toml`).
