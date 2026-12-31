@@ -588,6 +588,27 @@ def test_the_property_panel_is_held_back_and_comes_again(widget, qtbot, mode):
     assert part.isVisible()
 
 
+@pytest.mark.parametrize("mode", ["docked", "floating"])
+def test_the_property_panel_stays_away_when_a_host_switches_it_off(widget, qtbot, mode):
+    widget.resize(900, 600)
+    widget.show()
+    widget.set_properties_mode(mode)
+    widget.load(["hub"], depth=0)
+    widget.set_properties_shown(False)
+    widget.select(["hub"])
+    box, card = widget.properties_box, widget.properties_card
+    assert not box.isVisible() and not card.isVisible()
+    assert widget.properties.node.id == "hub"  # it knows the node, for when it is shown again
+    widget.set_properties_mode("floating" if mode == "docked" else "docked")
+    assert not box.isVisible() and not card.isVisible()  # in the other form too
+    widget.set_properties_mode(mode)
+    widget.hold_properties(True)
+    widget.hold_properties(False)
+    assert not box.isVisible() and not card.isVisible()  # giving the room back brings nothing
+    widget.set_properties_shown(True)
+    assert (box if mode == "docked" else card).isVisible()
+
+
 def test_packed_lays_the_shown_nodes_out_as_a_tree(widget, qtbot):
     widget.show()
     widget.resize(1200, 800)

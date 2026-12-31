@@ -3723,3 +3723,22 @@ Maturity; ADR 0008's note of that day). The place where experiments live, and th
 5. **A section left unfolded and saved as `"frontiers"` is read as `"workshop"`** (`sections.kept_sections`), and this stays: it is a
    person's saved state, not a name in code. Only the new key is written.
 6. **`frontier` for the edge of a search** in a graph walk is the ordinary word and is left alone.
+
+## D119. The selected node's properties are off until they are switched on — 2026-12-31
+
+**Context.** The Properties panel (D27) came up with every selected node, as a card over the graph or as a side panel. The owner wants
+to come back and work on it; until then it is a distraction.
+
+**Decided by the owner.**
+1. **Off by default, in both forms.** Selecting a node shows no properties, neither the card nor the side panel.
+2. **A tick brings it back:** *Show the selected node's properties* in the settings window, beside *Float over the graph*. It starts
+   off for everyone; a settings file from before has no such line and reads as off.
+
+**How.**
+- **graphkit-core:** the setting `properties_shown`, false by default (`settings.store`).
+- **qt-graphkit:** `GraphWidget(properties_shown=...)` and `set_properties_shown`. The component itself still shows the panel unless
+  its host says otherwise, so the other hosts are as they were. Off, the panel still knows the selected node, and is there at once
+  when it is switched on. Floating or docked (D27) and giving way to code or a change (`hold_properties`) work as before under it.
+- **qt-graphkit-app:** passes the setting at the start and when the settings change, and has the tick.
+
+**To look at again:** when the panel is worked on.

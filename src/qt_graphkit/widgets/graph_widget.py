@@ -117,10 +117,12 @@ class GraphWidget(QtWidgets.QWidget):
         parent: QtWidgets.QWidget | None = None,
         properties_side: str = "right",
         properties_mode: str = "docked",
+        properties_shown: bool = True,
     ) -> None:
         """``properties_side``: "right" (default) or "left" of the scene, for the property panel
         when docked; the user can still move the splitter. ``properties_mode``: "docked" (a side
-        panel) or "floating" (a card over the graph, D27); a button on each switches."""
+        panel) or "floating" (a card over the graph, D27); a button on each switches.
+        ``properties_shown``: False keeps the panel away in both forms (D119)."""
         super().__init__(parent)
         # the selection the last load was for, and the nodes it brought (None: something else)
         self.fetched: tuple[Selection, frozenset[str]] | None = None
@@ -134,6 +136,7 @@ class GraphWidget(QtWidgets.QWidget):
         # messages: a bubble at the view's bottom left, until clicked or the view changes (D27)
         self.status = MessageBubble(view, "no source", host=self)
         self.properties_mode = "docked"
+        self.properties_shown = properties_shown
         self._held = False
         # buttons down the top right edge that show a host's panels (D28)
         self.panel_buttons = ButtonColumn(view, host=self)
@@ -523,6 +526,12 @@ class GraphWidget(QtWidgets.QWidget):
         if changed:
             self.properties_mode_changed.emit(mode)
 
+    def set_properties_shown(self, on: bool) -> None:
+        """Whether the selected node's properties are shown at all (D119): off, neither the side
+        panel nor the card comes, whatever is selected; the panel still knows the node."""
+        self.properties_shown = on
+        self._fit_card()
+
     def hold_properties(self, on: bool) -> None:
         """Keep the property panel away while something else needs its room (code, a change);
         afterwards it is as the selection and the mode say."""
@@ -631,11 +640,13 @@ class GraphWidget(QtWidgets.QWidget):
 
     def _fit_card(self) -> None:
         card = self.properties_card
-        held = self._held or self.aside
-        self.properties_box.setVisible(self.properties_mode == "docked" and not held)
+        away = self._held or not self.properties_shown
+        self.properties_box.setVisible(
+            self.properties_mode == "docked" and not (away or self.aside)
+        )
         if self.properties_mode != "floating":
             return
-        if self.properties.node is None or self._held:
+        if self.properties.node is None or away:
             card.hide()
             return
         table = self.properties
