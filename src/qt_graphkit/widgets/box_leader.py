@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from graphkit_core import screen_map as M
 from graphkit_core.mwidget import design as D
 from graphkit_core.options import Spread
-from graphkit_core.options.showing import HOLD, HOLDS, ROUND, TOUR, Showing
+from graphkit_core.options.showing import Showing
 from graphkit_core.space import Rect
 from graphkit_core.speaking_box import lines as L
 from graphkit_core.speaking_box import referred as R
@@ -52,17 +52,12 @@ class BoxLeader(QtCore.QObject):
         self.before: Rect | None = None  # where it stood at the last step
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = T.GLIDE  # how it goes now
-        # "Show me" and "Compare": what is shown, and in which order, is graphkit-core's
-        self.showing = Showing(None, S.TOURS)
         self._stood_off = P.OFF  # how far off it was asked to stand
         self._held = False  # the person drags it
         self.put = P.Put()  # where they put it: there it stays until the next step
         self._places: dict[
             tuple[float, float], tuple
         ] = {}  # at this step: where it stood for each of these
-        self._holds = QtCore.QTimer(self)
-        self._holds.setSingleShot(True)
-        self._holds.timeout.connect(self._compared)
         self._tour = QtCore.QVariantAnimation(self)
         self._tour.setStartValue(0.0)
         self._tour.setEndValue(1.0)
@@ -98,6 +93,12 @@ class BoxLeader(QtCore.QObject):
             for label in self.referred.labels:
                 label.line.look = self.tether.look
                 label.line.update()
+
+    @property
+    def showing(self) -> Showing:
+        """ "Show me" and "Compare": what is shown, and in which order (graphkit-core's; the
+        options of the box keep it)."""
+        return self.referred.options.showing
 
     @property
     def moving(self) -> bool:
@@ -335,32 +336,14 @@ class BoxLeader(QtCore.QObject):
         if not self.showing.touring:
             return
         self._end_tour()
-        what = self.showing.after()
-        if what == TOUR:  # the second of two picks, there and back as well
+        if self.referred.options.toured():  # the second of two picks, there and back as well
             self.show_me()
             return
-        if what == ROUND:
-            self.referred.next_round()
         self.point()
-
-    def compare(self, name: str) -> None:
-        """The pick before, and then this one: as it goes, or each for a moment."""
-        if self.display.options.before(name) is None or self.moving:
-            return
-        self.stop()
-        what = self.showing.compare(name, moves=self.display.glide_ms > 0)
-        if what == TOUR:
-            self.show_me()
-        elif what == HOLD:
-            self._holds.start(round(1000 * HOLDS))
-
-    def _compared(self) -> None:
-        self._holds.stop()
-        self.showing.end()
 
     def counts(self, name: str) -> None:
         """Something else counts now, of a thing one may choose."""
-        self.referred.bubble.mark()
+        self.referred.options.mark()
         if name in S.LINES:  # the lines at once; nothing moves under the hand that picks
             self.point()
         elif name in S.FORMS:
@@ -385,7 +368,7 @@ class BoxLeader(QtCore.QObject):
 
     def stop(self) -> None:
         """What it only shows is over."""
-        self._compared()
+        self.referred.options.end()
         self._mends.stop()
         self._end_tour()
 
@@ -428,7 +411,7 @@ class BoxLeader(QtCore.QObject):
         if self._mends.state() == RUNS:
             self._mends.stop()
             self._mended()
-        self.referred.bubble.settle()
+        self.referred.options.settle_down()
         self.referred.veil.settle()
 
     def _mended(self) -> None:

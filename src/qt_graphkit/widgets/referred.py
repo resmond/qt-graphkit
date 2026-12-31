@@ -1,6 +1,6 @@
 """What a guide script's step refers to beside its target (D104): the secondary targets, each with
 a label close against the speaking box, the veil over all that is not referred to, and the
-options that fold out of the box (D105).
+options that fold out of the box (D105; ``widgets.options``).
 
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
@@ -20,8 +20,10 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from graphkit_core import screen_map as M
+from graphkit_core.components import words as W
 from graphkit_core.guide import DRIVING
 from graphkit_core.mwidget import design as D
+from graphkit_core.options.entries import setting
 from graphkit_core.space import Rect
 from graphkit_core.speaking_box import lines as L
 from graphkit_core.speaking_box import referred as R
@@ -29,13 +31,12 @@ from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box import stand as P
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.options_bubble import FOLDS_MS, OptionsBubble
+from qt_graphkit.widgets.options import Options
 from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colour, drawn, plain
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.box_leader import BoxLeader
 
-TOURS = S.TOURS  # the picks that are seen only as the box goes
 TICKED_MS = 300  # the tick is seen before its label goes
 
 
@@ -103,12 +104,14 @@ class Referred(QtCore.QObject):
         self.veil = Veil(leader.display.window)
         self.ticks = R.Ticks()  # which labels are ticked: the rule is graphkit-core's
         self.labels: list[GotIt] = []
-        self.bubble = OptionsBubble(leader.display.window)
-        self.bubble.shows.connect(leader.show_me)
-        self.bubble.compares.connect(leader.compare)
-        self.bubble.settles.connect(self._settle)
-        self.bubble.again.connect(self._again)
-        leader.box.options.clicked.connect(self._fold)
+        # the options that fold out of the box: what a step still asks, or the box's own settings
+        self.options = Options(leader.display.window, tours=S.TOURS)
+        self.options.tour = leader.show_me  # "Show me": the box goes away and comes back
+        self.options.busy = lambda: leader.moving
+        self.options.stops = leader.stop
+        self.options.glides = lambda: self.display.glide_ms > 0
+        self.options.changed.connect(self._fold)
+        leader.box.options.clicked.connect(lambda _=False: self._folded(W.HAND))
         self._beside: Rect | None = None  # where the box was when the labels got their places
         # the box's own settings are folded out, in place of what the step asks (D106)
         self.settings = False
@@ -130,16 +133,32 @@ class Referred(QtCore.QObject):
         box.options.setChecked(box.has_options)
         if box.has_options:
             self._fill()
+        self._ask(W.SCRIPT)  # the step asks for them, or for none
 
     def _fill(self) -> None:
-        """What is asked now, in its present round; or the box's own settings."""
+        """What the step asks, as entries of the kind setting; or the box's own settings."""
         choices, font = self.display.options, self.leader.box.font()
         if self.settings:
             names = [s.name for s in S.OF_THE_BOX if s.name in choices.spreads]
-            self.bubble.fill(names, choices, bool(TOURS & set(names)), font, rounds=False)
+            self.options.fill([setting(n) for n in names], choices, font, rounds=False)
             return
-        names = choices.open(self.around.options)
-        self.bubble.fill(names, choices, bool(TOURS & set(names)), font)
+        self.options.fill([setting(n) for n in self.around.options], choices, font)
+
+    def _wanted(self) -> bool:
+        """Whether the options are folded out: the box's settings, or what the step asks while
+        the box's button for them is down."""
+        box = self.leader.box
+        return self.settings or (box.has_options and box.options.isChecked())
+
+    def _ask(self, by: str) -> None:
+        """The options are asked for, or folded away, through their door."""
+        to = W.OPEN if self._wanted() else W.HIDDEN
+        self.options.op({"op": W.SHOW, "to": to, "by": by})
+
+    def _folded(self, by: str) -> None:
+        """The person folds the options away, or out again."""
+        self._ask(by)
+        self._fold()
 
     def turn_settings(self) -> None:
         """The person's own settings of the box fold out of it, or away again (Ctrl +
@@ -151,29 +170,10 @@ class Referred(QtCore.QObject):
         self.settings = not self.settings
         if self.settings or box.has_options:
             self._fill()
-        self._fold()
-
-    def next_round(self) -> None:
-        """The person has seen what they picked."""
-        choices = self.display.options
-        if self.settings:  # a setting is not asked in rounds
-            return
-        if any([choices.next_round(n) for n in choices.open(self.around.options) if n in TOURS]):
-            self._fill()
-
-    def _settle(self, name: str) -> None:
-        self.leader.stop()
-        self.display.options.settle(name)
-        self._fill()
-        self._fold()
-
-    def _again(self) -> None:
-        self.display.options.again(self.around.options)
-        self._fill()
-        self._fold()
+        self._folded(W.HAND)
 
     def _fold(self) -> None:
-        """The person folds the options away, or out again."""
+        """What is at the box gets its place anew: the options came, went, or hold other things."""
         self._beside = None
         self.point()
 
@@ -199,7 +199,7 @@ class Referred(QtCore.QObject):
         for label in self.labels:
             label.away()
         self.labels, self._beside, self.settings = [], None, False
-        self.bubble.hide()
+        self.options.release()  # the work moves on: what was asked for at the box lets go
         self.leader.box.has_options = False
 
     def done(self) -> None:
@@ -232,13 +232,13 @@ class Referred(QtCore.QObject):
     def point(self) -> None:
         d, box = self.display, self.display.speaking_box
         stands = self._leads and box.isVisible() and not self.leader.moving
-        folded_out = self.settings or (box.has_options and box.options.isChecked())
+        folded_out = self._wanted()
         placed = self._beside == plain(box.geometry())
-        folds = folded_out and not self.bubble.isVisible()
+        folds = folded_out and not self.options.isVisible()
         if stands and (folds or not placed and (self.labels or folded_out)):
             self._place(folded_out)
         if not stands or not folded_out:
-            self.bubble.hide()
+            self.options.away()
         for label in self.labels:
             rect = d._rect(label.also.target)
             shown = stands and rect is not None
@@ -259,7 +259,7 @@ class Referred(QtCore.QObject):
     @property
     def parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """What the person can click."""
-        return (*self.labels, self.bubble)
+        return (*self.labels, self.options)
 
     def _place(self, folded_out: bool) -> None:
         """All of them; those that stay when one goes keep their places. The labels have theirs
@@ -285,19 +285,19 @@ class Referred(QtCore.QObject):
                 label.move(at.x, at.y)
             lines = [self.leader.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
         if folded_out:
-            size = self.bubble.inside.width(), self.bubble.inside.height()
+            size = self.options.inside.width(), self.options.inside.height()
             edge = 2 * D.BORDER["thick"]
             size = size[0] + edge, size[1] + edge
             at = P.beside(box, size, screen, self.leader.start, places, lines)
-            self.bubble.unfold(drawn(at), drawn(box), FOLDS_MS if d.glide_ms > 0 else 0)
-            self.bubble.raise_()
+            self.options.unfold(drawn(at), drawn(box), d.glide_ms > 0)
+            self.options.raise_()
 
     def shift(self, by: QtCore.QPoint) -> None:
         """The person drags the box: labels, options and lines go with it."""
         for label in self.labels:
             label.move(label.pos() + by)
-        if self.bubble.isVisible():
-            self.bubble.shift(by)
+        if self.options.isVisible():
+            self.options.shift(by)
         self._beside = plain(self.display.speaking_box.geometry())
         self.point()
 

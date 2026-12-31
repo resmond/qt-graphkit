@@ -85,6 +85,7 @@ from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
+from qt_graphkit.widgets.options import Options
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.pointing import Light, Through, drawn, plain
 from qt_graphkit.widgets.receding import Receding
@@ -1443,6 +1444,12 @@ class GuideDisplay(QtCore.QObject):
         self.things = things(screen)
         return screen
 
+    @property
+    def box_options(self) -> Options:
+        """The options that fold out of the speaking box (``widgets.options``): a host says what
+        they declare about themselves (``describes``)."""
+        return self.leader.referred.options
+
     def box_parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """The speaking box and what stands at it: its labels and its options."""
         return (self.speaking_box, *self.leader.referred.parts)
@@ -1875,7 +1882,7 @@ class GuideDisplay(QtCore.QObject):
             *(x.line for x in labels),
             self.leader.tether,
             *labels,
-            self.leader.referred.bubble,
+            self.leader.referred.options,
             self.speaking_box,
             self.pointer,
         )

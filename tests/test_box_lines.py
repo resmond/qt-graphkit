@@ -57,7 +57,7 @@ def test_a_bracket_lies_along_the_whole_edge_it_comes_to(led):  # noqa: F811
 
 def test_the_labels_have_their_places_first_and_the_options_take_what_is_left(w):
     d, referred = w.display, w.display.leader.referred
-    (label,), bubble = referred.labels, referred.bubble
+    (label,), bubble = referred.labels, referred.options
     assert label.isVisible() and bubble.isVisible()
     assert not bubble.geometry().intersects(label.geometry())
     assert not bubble.geometry().intersects(d.speaking_box.geometry())
@@ -72,7 +72,7 @@ def test_the_labels_have_their_places_first_and_the_options_take_what_is_left(w)
 
 
 def test_the_line_leaves_the_box_where_it_is_cleanest_and_a_pick_moves_nothing(w):
-    d, bubble = w.display, w.display.leader.referred.bubble
+    d, bubble = w.display, w.display.leader.referred.options
     box, there = plain(d.speaking_box.geometry()), bubble.geometry()
     assert list(bubble.buttons) == ["across", "down"]
     line = d.leader.tether

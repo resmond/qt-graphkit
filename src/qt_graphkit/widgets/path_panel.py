@@ -50,7 +50,7 @@ from graphkit_core.components.values import Value, left_by, refusal
 from graphkit_core.mwidget import LayoutError, Refused, asks
 from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget.kinds import described
-from graphkit_core.options.showing import HOLD, HOLDS, Showing
+from graphkit_core.options.entries import setting
 from graphkit_core.sequence import Track
 from graphkit_core.space import clear_place
 from graphkit_core.speaking_box import settings as S
@@ -62,7 +62,7 @@ from qt_graphkit.widgets.channel import mark, tell
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
-from qt_graphkit.widgets.options_bubble import FOLDS_MS, OptionsBubble
+from qt_graphkit.widgets.options import Options
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
 from qt_graphkit.widgets.path_bar import FoldedPath, fit_icon, path_icon
 from qt_graphkit.widgets.pointing import drawn, plain
@@ -77,12 +77,12 @@ REGISTER = {"beside": "graph", "wide": 46, "text": 0.8}
 TUNES = 1.2  # s after the wheel: so long one sees how clear it is now, though the mouse is on it
 NOTCH = 120  # of the wheel, as Qt counts
 COARSE = 14  # px that become one when what is behind is blurred
-UNFOLD, FADE, LOOK, COMPARED = "unfold", "fade", "look", "compared"  # what the arranger runs for it
+UNFOLD, FADE, LOOK = "unfold", "fade", "look"  # what the arranger runs for it
 
 
 class PathPanel(QtWidgets.QWidget):
     """``describes``: what it declares about itself (none: as the kind "floating panel" does).
-    ``register``: what goes with that (``REGISTER``)."""
+    ``register``: what goes with that (``REGISTER``). ``options``: what its options declare."""
 
     def __init__(
         self,
@@ -90,6 +90,7 @@ class PathPanel(QtWidgets.QWidget):
         describes: Description | None = None,
         register: Mapping[str, Any] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        options: Description | None = None,
     ) -> None:
         super().__init__(display.window)
         self.display, self.clock = display, clock
@@ -128,10 +129,10 @@ class PathPanel(QtWidgets.QWidget):
         self._turned = 0  # of the wheel, less than a notch
         self._tuned = -TUNES  # when the wheel last changed how clear it is
         self._cut: QtGui.QRegion | None = None  # what is seen of it behind the boxes
-        self.options = OptionsBubble(display.window)
-        self.options.compares.connect(self._compare)
+        # its options: a fold-out of its own, with its settings and "As it began"
+        self.options = Options(display.window, f"{NAME} options", options)
+        self.options.glides = lambda: display.glide_ms > 0
         self.options.resets.connect(lambda: self.op({"op": asks.RESET}))
-        self.showing = Showing(display.options)  # "Compare": the rule is graphkit-core's
         room = QtWidgets.QVBoxLayout(self)
         room.setContentsMargins(0, 0, 0, 0)
         self.inside = (
@@ -325,7 +326,7 @@ class PathPanel(QtWidgets.QWidget):
             self.state = self._see_through()
             self._to(0.0, at_once=True)
             self._behind_boxes(False)
-            self.options.hide()
+            self.options.release()
         self.display.room_changed()
         self._note()
         self._levelled()
@@ -436,7 +437,7 @@ class PathPanel(QtWidgets.QWidget):
         """The person wants it open until they fold it; or it folds now."""
         if not on:
             self.folds.fold()
-            self.options.hide()
+            self.options.release()
         if on != self.floats.pinned:
             self._keep(replace(self.floats, pinned=on))
             self._note()  # the pin is the person's until they let it go; then the rule may fold it
@@ -671,13 +672,15 @@ class PathPanel(QtWidgets.QWidget):
 
     # ---- its options ---------------------------------------------------------------------------
     def turn_options(self) -> None:
+        """Ctrl + right-click on it: its options are asked for by the hand, or folded away."""
         choices = self.display.options
         if self.options.isVisible() or choices is None:
-            self.options.hide()
+            self.options.op({"op": W.SHOW, "to": W.HIDDEN})
             return
         names = [s.name for s in S.OF_THE_SCRIPTPATH if s.name in choices.spreads]
         font = self._base or self.font()
-        self.options.fill(names, choices, moves=False, font=font, rounds=False, resets=True)
+        self.options.fill([setting(n) for n in names], choices, font, rounds=False, resets=True)
+        self.options.op({"op": W.SHOW, "to": W.OPEN})
         self._fold_out()
 
     def _fold_out(self) -> None:
@@ -686,23 +689,12 @@ class PathPanel(QtWidgets.QWidget):
         inside, edge = self.options.inside.size(), 2 * D.BORDER["thick"]
         size = inside.width() + edge, inside.height() + edge
         at = beside(box, size, self.display.measure(None), None)
-        ms = FOLDS_MS if self.display.glide_ms > 0 and not self.options.isVisible() else 0
-        self.options.unfold(drawn(at), drawn(box), ms)
+        glides = self.display.glide_ms > 0 and not self.options.isVisible()
+        self.options.unfold(drawn(at), drawn(box), glides)
         self.options.raise_()
 
     def _options_at(self) -> QtCore.QRect | None:
         return self.options.geometry() if self.options.isVisible() else None
-
-    def _compare(self, name: str) -> None:
-        """The pick before, for a moment, and then this one again."""
-        self._compared()
-        self.showing.choices = self.display.options
-        if self.showing.compare(name) == HOLD:
-            arranger.later(self, COMPARED, round(1000 * HOLDS), self._compared)
-
-    def _compared(self) -> None:
-        arranger.cancel(self, COMPARED)
-        self.showing.end()
 
     # ---- in the way ----------------------------------------------------------------------------
     def look(self) -> None:
@@ -806,7 +798,7 @@ class PathPanel(QtWidgets.QWidget):
 
     def settle(self) -> None:
         """At once as it will be (a picture is wanted)."""
-        self.options.settle()
+        self.options.settle_down()
         self._looked = -1.0
         self.look()
         if arranger.running(self, UNFOLD):

@@ -62,7 +62,7 @@ def w(led, qtbot):  # noqa: F811
 
 
 def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
-    d, bubble = w.display, w.display.leader.referred.bubble
+    d, bubble = w.display, w.display.leader.referred.options
     box, where = plain(d.speaking_box.geometry()), plain(bubble.geometry())
     assert bubble.isVisible() and not shared(box, where) and w.rect().contains(bubble.geometry())
     assert not bubble.geometry().intersects(d._rect("accept"))
@@ -121,12 +121,12 @@ def test_show_me_goes_away_and_comes_back(w, qtbot):
     home, been = box.geometry(), []
     d.glide_ms = 40
     d.options.pick("pace", "1")  # slow enough to be seen on its way
-    d.leader.referred.bubble.show_me.click()
-    assert d.leader.moving and not d.leader.referred.bubble.isVisible()
+    d.leader.referred.options.show_me.click()
+    assert d.leader.moving and not d.leader.referred.options.isVisible()
     qtbot.waitUntil(lambda: (been.append(box.pos()), not d.leader.moving)[1], timeout=5000)
     assert box.geometry() == home
     assert max((at - home.topLeft()).manhattanLength() for at in been) > 200
-    assert d.leader.referred.bubble.isVisible() and d.leader.tether.isVisible()
+    assert d.leader.referred.options.isVisible() and d.leader.tether.isVisible()
     d.leader.show_me()
     w.run.go("far")  # it does not hold up the next step
     at(w, qtbot, "far")
@@ -230,11 +230,11 @@ def test_it_shows_what_is_under_it_and_the_mouse_brings_it_back(w, opened, qtbot
 
 # ---- in rounds, on the spot (D106) ----
 def shown(w):
-    return list(w.display.leader.referred.bubble.buttons["pace"])
+    return list(w.display.leader.referred.options.buttons["pace"])
 
 
 def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
-    d, bubble = w.display, w.display.leader.referred.bubble
+    d, bubble = w.display, w.display.leader.referred.options
     d.glide_ms = 20
     assert shown(w) == ["0.3", "0.45", "0.75"]
     bubble.buttons["pace"]["0.75"].click()
@@ -246,7 +246,7 @@ def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
 
 
 def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
-    d, bubble, seen = w.display, w.display.leader.referred.bubble, []
+    d, bubble, seen = w.display, w.display.leader.referred.options, []
     d.glide_ms = 20
     d.leader.referred.turn_settings()  # how it moves is a person's setting, among the box's own
     assert not bubble.compare["way"].isEnabled()
@@ -266,7 +266,7 @@ def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
 
 
 def test_what_is_settled_makes_room_and_all_can_be_asked_again(w):
-    bubble = w.display.leader.referred.bubble
+    bubble = w.display.leader.referred.options
     bubble.settled["pace"].click()
     assert list(bubble.buttons) == ["across"] and bubble.isVisible()
     bubble.settled["across"].click()
@@ -364,7 +364,7 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
     assert w.display.options.now("depth") == "front"
     panel.options.compare["depth"].click()
     assert w.display.options.now("depth") == "gives"
-    panel._compared()
+    panel.options.end()
     assert w.display.options.now("depth") == "front"
     thick = w.display.leader.tether.look.thick
     panel.options.buttons["look"]["stronger"].click()  # one value for the card and the box
@@ -376,7 +376,7 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
 
 def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
     d, box = w.display, w.display.speaking_box
-    bubble, right, spot = d.leader.referred.bubble, Qt.MouseButton.RightButton, QtCore.QPoint(5, 5)
+    bubble, right, spot = d.leader.referred.options, Qt.MouseButton.RightButton, QtCore.QPoint(5, 5)
     assert list(bubble.buttons) == ["pace", "across"]  # what the step asks
     qtbot.mouseClick(box, right, pos=spot)
     assert list(bubble.buttons) == ["pace", "across"]
@@ -494,7 +494,7 @@ def test_it_unfolds_out_of_the_bar_and_the_box_does_not_go_away_for_it(w, panel,
 def test_the_box_is_dragged_with_all_that_is_open_and_stays_until_the_next_step(w, qtbot):
     d, box = w.display, w.display.speaking_box
     referred = d.leader.referred
-    (label,), bubble = referred.labels, referred.bubble
+    (label,), bubble = referred.labels, referred.options
     parts = (box, label, bubble)
     was = [p.pos() for p in parts]
     by = QtCore.QPoint(260, 240)
@@ -522,7 +522,7 @@ def test_dragged_to_the_edge_all_of_it_stays_in_the_window(w, qtbot):
     qtbot.mousePress(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
     box.drags(QtCore.QPoint(9999, 9999))
     qtbot.mouseRelease(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
-    parts = [box, *d.leader.referred.labels, d.leader.referred.bubble]
+    parts = [box, *d.leader.referred.labels, d.leader.referred.options]
     assert all(w.rect().contains(p.geometry()) for p in parts), [p.geometry() for p in parts]
     for i, p in enumerate(parts):
         assert not any(p.geometry().intersects(q.geometry()) for q in parts[:i])
@@ -533,7 +533,7 @@ def test_what_is_put_on_the_box_or_its_labels_makes_them_go_and_nothing_else_doe
     assert d.leader.grab()
     d.leader.drag(QtCore.QPoint(700, 520))  # where there is room around it
     d.leader.drop()
-    bubble, stood = d.leader.referred.bubble, box.pos()
+    bubble, stood = d.leader.referred.options, box.pos()
 
     def put(at):
         panel.floats = panel.floats.moved(panel._room, plain(QtCore.QRect(at, panel.size())))
@@ -556,7 +556,7 @@ def test_the_small_form_shows_what_one_picks_and_comparing_shows_it(w, qtbot):
     assert box.face.isHidden() and not box.bars.isHidden()
     d.leader.referred.turn_settings()  # among the box's own settings
     d.glide_ms, seen = 30, []
-    d.leader.referred.bubble.compare["small-shows"].click()  # the one before, then this one
+    d.leader.referred.options.compare["small-shows"].click()  # the one before, then this one
     qtbot.waitUntil(lambda: (seen.append(box.small), not d.leader.moving)[1], timeout=5000)
     assert seen[0] and not box.small and d.options.now("small-shows") == "bars"
 
@@ -669,3 +669,85 @@ def test_it_goes_by_what_its_description_says(w):
     w.now += 2.0
     panel.look()
     assert panel.unfolded and panel.width() <= 30 * panel.fontMetrics().height()
+
+
+# ---- the options as a described component (D88 to D90): entries, one door, one channel ----
+def test_the_options_draw_entries_and_only_settings_are_built(w):
+    from graphkit_core.options.entries import Entry, setting
+
+    from qt_graphkit.widgets.options import DRAWS, Options
+
+    options = w.display.box_options
+    assert isinstance(options, Options) and options is w.display.leader.referred.options
+    d = options.describes
+    assert d.shows == ("hidden", "open") and d.starts == "hidden" and d.takes == ("show",)
+    assert options.entries == (setting("pace"), setting("across"))  # as the step names them
+    assert options.shown() == options.entries and list(options.buttons) == ["pace", "across"]
+    assert set(DRAWS) == {"setting"}  # the other three kinds are data, and have no drawer yet
+    more = Entry("more", says="Why two distances?")
+    with pytest.raises(KeyError):
+        options.fill([setting("pace"), more], w.display.options, w.font())
+    options.fill([setting("down"), setting("pace"), setting("across")], w.display.options, w.font())
+    assert list(options.buttons) == ["down", "pace"]  # in rounds: two at a time, in their order
+    options.fill([setting("way"), setting("end")], w.display.options, w.font(), rounds=False)
+    assert list(options.buttons) == ["way", "end"] and not options.settled
+
+
+def test_the_options_are_asked_through_one_door_by_a_script_and_by_the_hand(w, qtbot):
+    d, options = w.display, w.display.box_options
+    told = heard(options, "asked", "opened", "closed")
+    assert options.wanted and options.isVisible()  # the step asked for them: a script
+    assert options.door.set_by("self", "show") == "hand"  # which counts as the person's
+    d.speaking_box.options.click()  # the box's own button: the hand folds them away
+    assert not options.wanted and not options.isVisible()
+    assert told == [("asked", "hand"), ("closed", "hand")]
+    assert options.op({"op": "show", "to": "open", "by": "script"})
+    assert options.wanted and told[-1] == ("asked", "script")
+    assert not options.op({"op": "show", "to": "hidden", "by": "agent"})  # not an agent's to fold
+    with pytest.raises(Refused, match="stays as the person set it"):
+        options.op({"op": "show", "to": "hidden", "by": "agent"}, strict=True)
+    with pytest.raises(LayoutError, match="does not take 'place'"):
+        options.op({"op": "place", "to": [0, 0]}, strict=True)
+    assert options.wanted
+    del told[:]
+    w.run.go("far")  # the work moves on: what was asked for lets go, and that step asks for none
+    at(w, qtbot, "far")
+    assert not options.wanted and not options.isVisible()
+    assert ("asked", "script") in told
+    assert options.op({"op": "show", "to": "open"}) and options.wanted  # the hand asks
+    options.release()  # as its owner says when a step is over
+    assert not options.wanted and options.door.set_by("self", "show") == "rule"
+
+
+def test_settled_show_me_and_compare_ask_graphkit_core(w, qtbot):
+    d, options = w.display, w.display.box_options
+    d.glide_ms = 20
+    options.buttons["across"]["2"].click()
+    options.compare["across"].click()  # seen only as the box goes: there and back, twice
+    assert options.showing.comparing == "across" and d.options.now("across") == "1.5"
+    qtbot.waitUntil(lambda: not d.leader.moving, timeout=5000)
+    assert not options.showing.comparing and d.options.now("across") == "2"
+    options.settled["pace"].click()
+    assert d.options.settled == {"pace"} and list(options.buttons) == ["across"]
+    options.settled["across"].click()
+    options.once_more.click()
+    assert not d.options.settled and list(options.buttons) == ["pace", "across"]
+
+
+def test_with_reduced_motion_the_options_and_the_scriptpath_do_not_unfold_or_fade(w, panel, qtbot):
+    from qt_graphkit.widgets import arranger
+
+    arranger.set_motion(w, "reduced")
+    d, options = w.display, w.display.box_options
+    d.glide_ms = 60  # things would glide
+    d.speaking_box.options.click()
+    d.speaking_box.options.click()
+    assert options.isVisible() and options.geometry() == options._whole  # at once as large as it is
+    assert not arranger.running(options, "unfold")
+    panel.pin(True)
+    assert panel.unfolded and panel.mask().isEmpty() and not arranger.running(panel, "unfold")
+    panel._covers = True
+    d._words = lambda: [panel.geometry()]
+    panel._looked = 0.0
+    panel.look()
+    assert panel.through == see_through.THROUGH["gives"] and not arranger.running(panel, "fade")
