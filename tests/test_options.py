@@ -2,14 +2,16 @@
 in the main window (D105)."""
 
 import pytest
-from graphkit_core import moving, see_through
-from graphkit_core.avatar import ACROSS, DOWN, END, SHOWS, SIZE
+from graphkit_core import see_through
 from graphkit_core.model import Node
 from graphkit_core.options import Choices
 from graphkit_core.screen_map import shared
 from graphkit_core.sequence.run import ScriptRun
 from graphkit_core.sequence.script import read_script
-from test_avatar import at, led  # noqa: F401 - the fixture
+from graphkit_core.speaking_box import settings as S
+from graphkit_core.speaking_box import travel as T
+from graphkit_core.speaking_box.settings import ACROSS, DOWN, END, SHOWS, SIZE
+from test_box_leader import at, led  # noqa: F401 - the fixture
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import PathPanel
@@ -45,12 +47,12 @@ also = [
 def w(led, qtbot):  # noqa: F811
     led.run.leave()
     d = led.display
-    d.avatar.referred.veil.fade_ms = 0
+    d.leader.referred.veil.fade_ms = 0
     corner = QtWidgets.QPushButton("Far", led)
     corner.move(1300, 800)
     corner.show()
     d.add("corner", "Far", corner, safe=True)
-    some = (moving.PACE, moving.WAY, see_through.DEPTH, see_through.BLUR, END)
+    some = (S.PACE, S.WAY, see_through.DEPTH, see_through.BLUR, END)
     d.offer(Choices((*some, ACROSS, DOWN, SIZE, SHOWS)))
     led.run = ScriptRun(read_script(SCRIPT), d.guide)
     led.run.next()
@@ -60,8 +62,8 @@ def w(led, qtbot):  # noqa: F811
 
 
 def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
-    d, bubble = w.display, w.display.avatar.referred.bubble
-    box, where = plain(d.callout_box.geometry()), plain(bubble.geometry())
+    d, bubble = w.display, w.display.leader.referred.bubble
+    box, where = plain(d.speaking_box.geometry()), plain(bubble.geometry())
     assert bubble.isVisible() and not shared(box, where) and w.rect().contains(bubble.geometry())
     assert not bubble.geometry().intersects(d._rect("accept"))
     assert bubble.geometry().size().width() >= bubble.inside.width()
@@ -69,13 +71,13 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
     bubble.buttons["way"]["fade"].click()
     assert d.options.now("way") == "fade" and d.options.now("pace") == "0.45"
     assert bubble in d._own_parts()  # a click there does not pause the guide
-    d.callout_box.options.click()
+    d.speaking_box.options.click()
     assert not bubble.isVisible()
-    d.callout_box.options.click()
+    d.speaking_box.options.click()
     assert bubble.isVisible()
     w.run.go("far")
     at(w, qtbot, "far")
-    assert not bubble.isVisible() and not d.callout_box.options.isVisible()
+    assert not bubble.isVisible() and not d.speaking_box.options.isVisible()
 
 
 def test_options_that_the_host_does_not_have_are_said(w, qtbot):
@@ -88,51 +90,51 @@ def test_options_that_the_host_does_not_have_are_said(w, qtbot):
     assert "hats" in w.run.problem
 
 
-@pytest.mark.parametrize("way", [key for key, _ in moving.WAY.options])
+@pytest.mark.parametrize("way", [key for key, _ in S.WAY.options])
 def test_each_way_brings_it_there_whole(w, qtbot, way):
-    d, box, seen = w.display, w.display.callout_box, []
+    d, box, seen = w.display, w.display.speaking_box, []
     d.options.pick("way", way)
     d.glide_ms, home = 60, box.x()
-    moved = d.avatar.moved
+    moved = d.leader.moved
 
     def watch(share):
         moved(share)
-        if d.avatar.travels:
-            line = d.avatar.tether.isVisible()
+        if d.leader.travels:
+            line = d.leader.tether.isVisible()
             seen.append((share, box.small, line, box.graphicsEffect() is not None))
 
-    d.avatar.moved = watch
+    d.leader.moved = watch
     w.run.go("far")
-    qtbot.waitUntil(lambda: d.avatar.travels, timeout=3000)
+    qtbot.waitUntil(lambda: d.leader.travels, timeout=3000)
     at(w, qtbot, "far")
     middle = [x for x in seen if 0.1 < x[0] < 0.95]
-    assert middle and all(x[1] == (way == moving.SMALL) for x in middle)
-    assert any(x[2] for x in middle) == (way == moving.AHEAD)
-    assert any(x[3] for x in middle) == (way == moving.FADE)
+    assert middle and all(x[1] == (way == T.SMALL) for x in middle)
+    assert any(x[2] for x in middle) == (way == T.AHEAD)
+    assert any(x[3] for x in middle) == (way == T.FADE)
     assert abs(box.x() - home) > 100
-    assert not box.small and box.graphicsEffect() is None and d.avatar.tether.isVisible()
-    assert plain(box.geometry()) == d.avatar.at
+    assert not box.small and box.graphicsEffect() is None and d.leader.tether.isVisible()
+    assert plain(box.geometry()) == d.leader.at
 
 
 def test_show_me_goes_away_and_comes_back(w, qtbot):
-    d, box = w.display, w.display.callout_box
+    d, box = w.display, w.display.speaking_box
     home, been = box.geometry(), []
     d.glide_ms = 40
     d.options.pick("pace", "1")  # slow enough to be seen on its way
-    d.avatar.referred.bubble.show_me.click()
-    assert d.avatar.moving and not d.avatar.referred.bubble.isVisible()
-    qtbot.waitUntil(lambda: (been.append(box.pos()), not d.avatar.moving)[1], timeout=5000)
+    d.leader.referred.bubble.show_me.click()
+    assert d.leader.moving and not d.leader.referred.bubble.isVisible()
+    qtbot.waitUntil(lambda: (been.append(box.pos()), not d.leader.moving)[1], timeout=5000)
     assert box.geometry() == home
     assert max((at - home.topLeft()).manhattanLength() for at in been) > 200
-    assert d.avatar.referred.bubble.isVisible() and d.avatar.tether.isVisible()
-    d.avatar.show_me()
+    assert d.leader.referred.bubble.isVisible() and d.leader.tether.isVisible()
+    d.leader.show_me()
     w.run.go("far")  # it does not hold up the next step
     at(w, qtbot, "far")
-    assert plain(box.geometry()) == d.avatar.at
+    assert plain(box.geometry()) == d.leader.at
 
 
 def test_a_standing_label_stays_until_it_is_ticked(w, qtbot):
-    d, referred = w.display, w.display.avatar.referred
+    d, referred = w.display, w.display.leader.referred
     (label,) = referred.labels
     assert label.line.calm and label.isVisible()
     assert referred.veil.level and not referred.veil.openings.contains(d._rect("rows").center())
@@ -149,11 +151,11 @@ def test_a_standing_label_stays_until_it_is_ticked(w, qtbot):
 def test_equal_labels_have_numbers_strong_lines_and_no_main_one(w, qtbot):
     w.run.go("equal")
     at(w, qtbot, "equal")
-    d, labels = w.display, w.display.avatar.referred.labels[:2]
+    d, labels = w.display, w.display.leader.referred.labels[:2]
     assert [x.tick.text() for x in labels] == ["1  accepts", "2  shows"]
     assert not any(isinstance(x.tick, QtWidgets.QCheckBox) for x in labels)  # nothing to tick
-    assert not d.avatar.tether.isVisible()
-    assert all(x.line.isVisible() and x.line.thick() == d.avatar.tether.thick() for x in labels)
+    assert not d.leader.tether.isVisible()
+    assert all(x.line.isVisible() and x.line.thick() == d.leader.tether.thick() for x in labels)
 
 
 @pytest.fixture
@@ -183,7 +185,7 @@ def test_the_scriptpath_stands_at_the_bottom_left_and_moves_the_script(w, opened
     graph = w.display._rect("graph")
     assert 0 <= panel.x() - graph.x() < 20 or panel.x() < 20
     assert panel.control.title.text() == "A tour"
-    assert not w.display.callout_box.geometry().intersects(panel.geometry())
+    assert not w.display.speaking_box.geometry().intersects(panel.geometry())
     panel.control.strip.buttons["next"].click()
     at(w, qtbot, "far")
     assert w.display.guide.state == "driving"  # its clicks are the guide's
@@ -215,33 +217,33 @@ def test_it_shows_what_is_under_it_and_the_mouse_brings_it_back(w, opened, qtbot
 
 # ---- in rounds, on the spot (D106) ----
 def shown(w):
-    return list(w.display.avatar.referred.bubble.buttons["pace"])
+    return list(w.display.leader.referred.bubble.buttons["pace"])
 
 
 def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
-    d, bubble = w.display, w.display.avatar.referred.bubble
+    d, bubble = w.display, w.display.leader.referred.bubble
     d.glide_ms = 20
     assert shown(w) == ["0.3", "0.45", "0.75"]
     bubble.buttons["pace"]["0.75"].click()
     assert shown(w) == ["0.3", "0.45", "0.75"]
     bubble.show_me.click()
-    qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
+    qtbot.waitUntil(lambda: not d.leader.moving, timeout=5000)
     assert shown(w) == ["0.45", "0.75", "1"] and bubble.isVisible()
     assert bubble.buttons["pace"]["0.75"].isChecked()
 
 
 def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
-    d, bubble, seen = w.display, w.display.avatar.referred.bubble, []
+    d, bubble, seen = w.display, w.display.leader.referred.bubble, []
     d.glide_ms = 20
     assert not bubble.compare["way"].isEnabled()
     bubble.buttons["way"]["fade"].click()
     assert bubble.compare["way"].isEnabled()
-    start = d.avatar._start_leg
-    d.avatar._start_leg = lambda way, a, b: (seen.append(way), start(way, a, b))
-    home = d.callout_box.pos()
+    start = d.leader._start_leg
+    d.leader._start_leg = lambda way, a, b: (seen.append(way), start(way, a, b))
+    home = d.speaking_box.pos()
     bubble.compare["way"].click()
-    qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
-    assert seen == ["glide", "ahead", "fade", "fade"] and d.callout_box.pos() == home
+    qtbot.waitUntil(lambda: not d.leader.moving, timeout=5000)
+    assert seen == ["glide", "ahead", "fade", "fade"] and d.speaking_box.pos() == home
     assert d.options.now("way") == "fade" and bubble.buttons["way"]["fade"].isChecked()
     bubble.compare["way"].click()  # a step that begins ends it
     w.run.go("far")
@@ -250,7 +252,7 @@ def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
 
 
 def test_what_is_settled_makes_room_and_all_can_be_asked_again(w):
-    bubble = w.display.avatar.referred.bubble
+    bubble = w.display.leader.referred.bubble
     bubble.settled["pace"].click()
     assert list(bubble.buttons) == ["way"] and bubble.isVisible()
     bubble.settled["way"].click()
@@ -261,12 +263,12 @@ def test_what_is_settled_makes_room_and_all_can_be_asked_again(w):
 
 def test_the_line_ends_as_one_picks(w):
     d = w.display
-    assert d.avatar.tether.end == "bracket"  # it is a wide button, like a row
+    assert d.leader.tether.end == "bracket"  # it is a wide button, like a row
     for end in ("arrow", "ball", "bracket"):
         d.options.pick("end", end)
-        assert d.avatar.tether.end == end and d.light.outlined == (end != "bracket")
-        d.avatar.tether.grab()
-    assert d.avatar.tether.geometry().contains(d.avatar.tether._bracket.p1().toPoint())
+        assert d.leader.tether.end == end and d.light.outlined == (end != "bracket")
+        d.leader.tether.grab()
+    assert d.leader.tether.geometry().contains(d.leader.tether._bracket.p1().toPoint())
 
 
 # ---- the mouse moves of what floats (D106) ----
@@ -359,7 +361,7 @@ def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, opene
     panel = opened
     d = w.display
     node = QtCore.QRect(panel.pos() + QtCore.QPoint(100, 60), QtCore.QSize(80, 40))
-    d.avatar._nodes = lambda: [node]
+    d.leader._nodes = lambda: [node]
     d.options.pick("depth", "behind")
     panel.settle()
     spot = QtCore.QPoint(140, 80)
@@ -429,7 +431,7 @@ def test_the_bars_buttons_do_not_open_it_and_move_the_script(w, panel, qtbot):
 
 
 def test_it_unfolds_out_of_the_bar_and_the_box_does_not_go_away_for_it(w, panel, qtbot):
-    box, bar = w.display.callout_box, panel.geometry()
+    box, bar = w.display.speaking_box, panel.geometry()
     assert not box.geometry().intersects(panel._opened)
     w.display.glide_ms, stood = 40, box.pos()
     panel.pin(True)
@@ -443,8 +445,8 @@ def test_it_unfolds_out_of_the_bar_and_the_box_does_not_go_away_for_it(w, panel,
 
 
 def test_the_box_is_dragged_with_all_that_is_open_and_stays_until_the_next_step(w, qtbot):
-    d, box = w.display, w.display.callout_box
-    referred = d.avatar.referred
+    d, box = w.display, w.display.speaking_box
+    referred = d.leader.referred
     (label,), bubble = referred.labels, referred.bubble
     parts = (box, label, bubble)
     was = [p.pos() for p in parts]
@@ -452,9 +454,9 @@ def test_the_box_is_dragged_with_all_that_is_open_and_stays_until_the_next_step(
     qtbot.mousePress(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
     box.drags(box.pos() + by)
     assert [p.pos() - q for p, q in zip(parts, was, strict=True)] == [by] * 3
-    line = d.avatar.tether
-    assert line.isVisible() and line.start.toPoint().toTuple() == d.avatar.start
-    assert d.avatar.start in ((box.x(), box.y()), (box.x() + box.width(), box.y()))
+    line = d.leader.tether
+    assert line.isVisible() and line.start.toPoint().toTuple() == d.leader.start
+    assert d.leader.start in ((box.x(), box.y()), (box.x() + box.width(), box.y()))
     qtbot.mouseRelease(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
     there = box.pos()
     d.room_changed()
@@ -469,22 +471,22 @@ def test_the_box_is_dragged_with_all_that_is_open_and_stays_until_the_next_step(
 
 
 def test_dragged_to_the_edge_all_of_it_stays_in_the_window(w, qtbot):
-    d, box = w.display, w.display.callout_box
+    d, box = w.display, w.display.speaking_box
     qtbot.mousePress(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
     box.drags(QtCore.QPoint(9999, 9999))
     qtbot.mouseRelease(box, Qt.MouseButton.LeftButton, pos=QtCore.QPoint(5, 5))
-    parts = [box, *d.avatar.referred.labels, d.avatar.referred.bubble]
+    parts = [box, *d.leader.referred.labels, d.leader.referred.bubble]
     assert all(w.rect().contains(p.geometry()) for p in parts), [p.geometry() for p in parts]
     for i, p in enumerate(parts):
         assert not any(p.geometry().intersects(q.geometry()) for q in parts[:i])
 
 
 def test_what_is_put_on_the_box_or_its_labels_makes_them_go_and_nothing_else_does(w, panel):
-    d, box = w.display, w.display.callout_box
-    assert d.avatar.grab()
-    d.avatar.drag(QtCore.QPoint(700, 520))  # where there is room around it
-    d.avatar.drop()
-    bubble, stood = d.avatar.referred.bubble, box.pos()
+    d, box = w.display, w.display.speaking_box
+    assert d.leader.grab()
+    d.leader.drag(QtCore.QPoint(700, 520))  # where there is room around it
+    d.leader.drop()
+    bubble, stood = d.leader.referred.bubble, box.pos()
 
     def put(at):
         panel.floats = panel.floats.moved(panel._room, plain(QtCore.QRect(at, panel.size())))
@@ -500,7 +502,7 @@ def test_what_is_put_on_the_box_or_its_labels_makes_them_go_and_nothing_else_doe
 
 
 def test_the_small_form_is_as_one_picks_and_show_me_shows_it(w, qtbot):
-    d, box = w.display, w.display.callout_box
+    d, box = w.display, w.display.speaking_box
     wide = box.bars.width()
     d.options.pick("small-size", "1.3")
     assert box.bars.width() > wide
@@ -515,19 +517,19 @@ def test_the_small_form_is_as_one_picks_and_show_me_shows_it(w, qtbot):
     d.choose("Start")
     at(w, qtbot, "one")
     d.glide_ms, seen = 30, []
-    d.avatar.referred.bubble.show_me.click()
-    qtbot.waitUntil(lambda: (seen.append(box.small), not d.avatar.moving)[1], timeout=5000)
+    d.leader.referred.bubble.show_me.click()
+    qtbot.waitUntil(lambda: (seen.append(box.small), not d.leader.moving)[1], timeout=5000)
     assert seen[0] and not box.small
 
 
 def test_another_distance_counts_when_it_comes_back(w, qtbot):
-    from graphkit_core.avatar import gaps
+    from graphkit_core.speaking_box.stand import gaps
 
-    d, box = w.display, w.display.callout_box
+    d, box = w.display, w.display.speaking_box
     before = gaps(plain(box.geometry()), plain(d._rect("accept")))
     d.options.pick("down", "2")
     d.glide_ms = 20
-    d.avatar.show_me()
-    qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
+    d.leader.show_me()
+    qtbot.waitUntil(lambda: not d.leader.moving, timeout=5000)
     after = gaps(plain(box.geometry()), plain(d._rect("accept")))
     assert after[1] - before[1] > 40, (before, after)

@@ -298,7 +298,7 @@ def test_waiting_until_the_person_clicks_the_line(qtbot, window, shown):
 
 # ---- callouts ----------------------------------------------------------------------------------
 def box(window):
-    return window.display.callout_box.geometry()
+    return window.display.speaking_box.geometry()
 
 
 def in_window(window, shown, n):
@@ -332,7 +332,7 @@ def test_long_code_in_a_callout_is_wrapped_and_nothing_is_cut_off(window):
     for scale in (1.0, 1.6):
         display.set_text_scale(scale)
         guide(window).point("", said)
-        label = display.callout_box.text
+        label = display.speaking_box.text
         doc = QtGui.QTextDocument()
         doc.setDefaultFont(label.font())
         doc.setHtml(label.text())

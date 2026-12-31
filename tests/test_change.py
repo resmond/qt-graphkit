@@ -137,15 +137,15 @@ def test_marks_are_words_beside_colours_and_links(window, shown, change):
 def test_the_guide_points_at_a_line_on_either_side(qtbot, window, shown):
     d = window.display
     d.guide.start("A change")
-    qtbot.waitUntil(lambda: "Start" in d.callout_box.buttons)
-    qtbot.wait(d.callout_box.deaf_ms + 50)
-    qtbot.mouseClick(d.callout_box.buttons["Start"], Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: "Start" in d.speaking_box.buttons)
+    qtbot.wait(d.speaking_box.deaf_ms + 50)
+    qtbot.mouseClick(d.speaking_box.buttons["Start"], Qt.MouseButton.LeftButton)
     assert d.guide.state == DRIVING
     for name in ("change:a.cpp;new=50", "change:a.cpp;old=50", "change:b.txt;new=2"):
         assert d.target(name) is not None, name
         d.guide.point(name, "Here.")
-        qtbot.waitUntil(lambda: d.light.isVisible() and d.callout_box.isVisible())
-        box = d.callout_box.geometry()
+        qtbot.waitUntil(lambda: d.light.isVisible() and d.speaking_box.isVisible())
+        box = d.speaking_box.geometry()
         line = shown.page.line_rect(rows(shown, name.partition(":")[2]).first)
         at = shown.page.viewport().mapTo(window, line.center())
         assert d.light.geometry().contains(at.x(), at.y()) and not box.contains(at), name

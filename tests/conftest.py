@@ -9,6 +9,6 @@ import pytest  # noqa: E402 - after the platform is set
 @pytest.fixture(autouse=True)
 def choices_at_once(monkeypatch):
     """A test presses a callout's choice as soon as it is there."""
-    from qt_graphkit.widgets.guide import Callout
+    from qt_graphkit.widgets.guide import SpeakingBox
 
-    monkeypatch.setattr(Callout, "deaf_ms", 0)
+    monkeypatch.setattr(SpeakingBox, "deaf_ms", 0)

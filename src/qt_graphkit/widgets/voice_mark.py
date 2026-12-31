@@ -14,8 +14,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from graphkit_core.avatar import BARS, Bars
 from graphkit_core.mwidget import design as D
+from graphkit_core.speaking_box.forms import BARS, Bars
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import scheme_at

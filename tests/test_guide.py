@@ -39,7 +39,7 @@ def result(later):
 
 def words(display):
     """What the callout shows, without its looks."""
-    return text_of(display.callout_box.text)
+    return text_of(display.speaking_box.text)
 
 
 @pytest.fixture
@@ -62,8 +62,8 @@ def window(qtbot):
 def display(window, qtbot):
     d = window.guide_display
     d.guide.start("A test", "to see it work")
-    assert d.callout_box.isVisible() and not d.marker_bar.isVisible()
-    qtbot.mouseClick(d.callout_box.buttons["Start"], Qt.MouseButton.LeftButton)
+    assert d.speaking_box.isVisible() and not d.marker_bar.isVisible()
+    qtbot.mouseClick(d.speaking_box.buttons["Start"], Qt.MouseButton.LeftButton)
     assert d.guide.state == DRIVING and d.marker_bar.isVisible()
     return d
 
@@ -73,7 +73,7 @@ def test_point_lights_the_target_and_the_callout_stands_clear_of_it(window, disp
     target = display._rect("accept")
     assert display.light.isVisible() and display.light.geometry().contains(target)
     assert target.contains(display.pointer.tip())
-    box = display.callout_box.geometry()
+    box = display.speaking_box.geometry()
     assert words(display) == "This one saves."
     assert not box.intersects(target) and window.rect().contains(box)
 
@@ -105,7 +105,7 @@ def test_a_click_in_the_window_pauses_and_carry_on_resumes(window, display, qtbo
     qtbot.mouseClick(display.marker_bar.label, Qt.MouseButton.LeftButton)
     qtbot.mouseClick(display.marker_bar.carry_on, Qt.MouseButton.LeftButton)
     assert display.guide.state == DRIVING
-    qtbot.mouseClick(display.callout_box.text, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(display.speaking_box.text, Qt.MouseButton.LeftButton)
     assert display.guide.state == DRIVING  # the guide's own parts are not the window
 
 
@@ -113,18 +113,18 @@ def test_stop_takes_everything_away(window, display, qtbot):
     later = display.guide.ask("Go on?", "show")
     qtbot.mouseClick(display.marker_bar.stop, Qt.MouseButton.LeftButton)
     assert display.guide.state == STOPPED and result(later)[0]["stopped"]
-    for part in (display.pointer, display.light, display.callout_box, display.marker_bar):
+    for part in (display.pointer, display.light, display.speaking_box, display.marker_bar):
         assert not part.isVisible()
     assert not display._listening
 
 
 def test_a_typed_reply(window, display, qtbot):
     later = display.guide.ask("What do you see?", reply=True, choices=["Nothing"])
-    qtbot.keyClicks(display.callout_box.reply, "one tall column")
-    qtbot.keyClick(display.callout_box.reply, Qt.Key.Key_Return)
+    qtbot.keyClicks(display.speaking_box.reply, "one tall column")
+    qtbot.keyClick(display.speaking_box.reply, Qt.Key.Key_Return)
     assert result(later) == ({"reply": "one tall column"}, False)
-    assert display.callout_box.isVisible() and not display.callout_box.buttons
-    assert "one tall column" in display.callout_box.said.text()
+    assert display.speaking_box.isVisible() and not display.speaking_box.buttons
+    assert "one tall column" in display.speaking_box.said.text()
 
 
 def test_a_row_far_down_is_scrolled_to_and_picked(window, display):
@@ -169,7 +169,7 @@ def test_unregistered_and_unpressable_things_are_not_safe(window):
 
 def test_the_callout_shows_html_as_text_and_fits_long_words(window, display):
     result(display.guide.point("show", "<b>bold</b> " + "word " * 100))
-    box = display.callout_box
+    box = display.speaking_box
     assert words(display).startswith("<b>bold</b> word")
     assert box.height() > 100 and window.rect().contains(box.geometry())
 
@@ -209,15 +209,15 @@ def test_a_stand_in_answers_the_callout_through_the_displays_door(window, qtbot)
 
 def test_the_callout_is_as_tall_as_what_it_says(window, display, qtbot):
     display.guide.ask("Which one? " * 20, "show", choices=["This", "That"], reply=True)
-    tall = display.callout_box.height()
-    qtbot.mouseClick(display.callout_box.buttons["This"], Qt.MouseButton.LeftButton)
+    tall = display.speaking_box.height()
+    qtbot.mouseClick(display.speaking_box.buttons["This"], Qt.MouseButton.LeftButton)
     result(display.guide.point("show", "Fine."))
-    assert tall > 100 and display.callout_box.height() < 60  # one line again
+    assert tall > 100 and display.speaking_box.height() < 60  # one line again
 
 
 def test_the_callout_leaves_the_other_buttons_free(window, display):
     result(display.guide.point("show", "Press this one, or the one below it."))
-    assert not display.callout_box.geometry().intersects(display._rect("accept"))
+    assert not display.speaking_box.geometry().intersects(display._rect("accept"))
 
 
 def test_a_callout_shows_its_markdown_formatted(window, display):
@@ -225,7 +225,7 @@ def test_a_callout_shows_its_markdown_formatted(window, display):
     display.guide.point("accept", text)
     shown = words(display)
     assert shown.startswith("Your turn. Press Accept, or not.\nSecond paragraph:\none\ntwo")
-    html = display.callout_box.text.text()
+    html = display.speaking_box.text.text()
     assert "font-weight:7" in html and "font-style:italic" in html and "<li" in html
     assert "monospace" in html.lower()
 
@@ -236,13 +236,13 @@ def test_a_callout_fetches_nothing_and_runs_no_html(window, display):
         "<b>bold</b> <img src='http://x.invalid/a.png'> ![a plan](http://x.invalid/b.png) "
         "[the page](http://x.invalid/c) <http://x.invalid/d>",
     )
-    html, shown = display.callout_box.text.text(), words(display)
+    html, shown = display.speaking_box.text.text(), words(display)
     assert "<b>bold</b>" in shown and "a plan" in shown and "the page" in shown
     assert "<img" not in html and "href" not in html
 
 
 def test_a_callout_is_as_tall_as_its_text_and_shrinks_again(window, display):
-    box = display.callout_box
+    box = display.speaking_box
     display.guide.point("show", "Short.")
     small = box.size()
     display.guide.point("show", "**Many words** to say. " * 25)
@@ -255,7 +255,7 @@ def test_a_callout_is_as_tall_as_its_text_and_shrinks_again(window, display):
 def test_the_callouts_buttons_and_reply_have_the_panels_text_size(window, display):
     display.set_text_scale(1.6)
     display.guide.ask("Is it **right**?", "show", choices=["Yes", "No"], reply=True)
-    box = display.callout_box
+    box = display.speaking_box
     size = box.font().pointSizeF()
     assert size > QtWidgets.QApplication.font().pointSizeF() * 1.5
     parts = [box.text, box.reply, *box.buttons.values()]
@@ -266,7 +266,7 @@ def test_the_callouts_buttons_and_reply_have_the_panels_text_size(window, displa
 
 
 def test_a_double_click_answers_one_question_only(window, display, qtbot):
-    box = display.callout_box
+    box = display.speaking_box
     box.deaf_ms = 300
     asked = []
 
@@ -293,20 +293,20 @@ def test_a_double_click_answers_one_question_only(window, display, qtbot):
 
 def test_a_callout_that_waited_for_a_press_goes_with_the_press(window, display, qtbot):
     later = display.guide.ask("Accept it if you agree.", "accept", until_pressed=True)
-    assert display.callout_box.isVisible()
+    assert display.speaking_box.isVisible()
     qtbot.mouseClick(window.accept, Qt.MouseButton.LeftButton)
     assert result(later) == ({"pressed": "accept"}, False)
-    for part in (display.callout_box, display.light, display.pointer):
+    for part in (display.speaking_box, display.light, display.pointer):
         assert not part.isVisible()
     assert result(display.guide.point("show", "And here."))[0] == {"at": "show"}  # it goes on
-    assert display.callout_box.isVisible() and display.pointer.isVisible()
+    assert display.speaking_box.isVisible() and display.pointer.isVisible()
 
 
 def test_waiting_for_a_verdict_has_no_button(window, display):
     later = display.guide.ask("Judge it when you are ready.", "accept", until_verdict=True)
-    assert not display.callout_box.buttons and result(later) is None
+    assert not display.speaking_box.buttons and result(later) is None
     display.guide.verdict_given({"verdict": "approved", "subject": "x", "note": ""})
-    assert result(later)[0]["verdict"] == "approved" and not display.callout_box.isVisible()
+    assert result(later)[0]["verdict"] == "approved" and not display.speaking_box.isVisible()
 
 
 def test_the_talk_panel_stands_clear_of_where_the_person_answers(window, display, qtbot):
@@ -345,7 +345,7 @@ def test_a_callout_covers_no_words_while_there_is_room(window, display):
     words = [
         r.translated(page.viewport().mapTo(window, QtCore.QPoint(0, 0))) for r in text_rects(page)
     ]
-    box = display.callout_box.geometry()
+    box = display.speaking_box.geometry()
     assert len(words) == 12 and words[0].width() < page.width()
     assert not any(
         box.intersects(r) for r in [*words, *(w.geometry() for w in (above, title, other))]
@@ -354,7 +354,7 @@ def test_a_callout_covers_no_words_while_there_is_room(window, display):
 
 def test_a_callout_that_changes_on_the_screen_has_room_for_all_of_it(qtbot, display):
     """D59: a pause puts buttons and a line under words that are there already."""
-    box = display.callout_box
+    box = display.speaking_box
     display.callout("Some words that stand here.", None, (), False, None)
     qtbot.wait(20)
     before = box.height()
@@ -387,8 +387,8 @@ def test_rows_that_are_drawn_again_are_found_each_time(window, display):
 
 def test_a_callout_makes_room_for_what_the_person_works_in(window, display):
     display.guide.point("accept", "This one saves.")
-    note = display.callout_box.geometry()  # a note opens just there
+    note = display.speaking_box.geometry()  # a note opens just there
     display.in_use.append(lambda: note)
     display.room_changed()
-    assert not display.callout_box.geometry().intersects(note)
-    assert window.rect().contains(display.callout_box.geometry())
+    assert not display.speaking_box.geometry().intersects(note)
+    assert window.rect().contains(display.speaking_box.geometry())

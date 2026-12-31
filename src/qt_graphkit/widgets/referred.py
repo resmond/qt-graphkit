@@ -5,8 +5,8 @@ options that fold out of the box (D105).
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
 step, and is there again when the person comes back to it. Where the labels stand is graphkit-core's
-(``avatar.snuggle``). The veil lifts while the guide is not driving, so that the person sees all of
-the window whenever it is theirs.
+(``speaking_box.referred.snuggle``). The veil lifts while the guide is not driving, so that the
+person sees all of the window whenever it is theirs.
 
 **Three kinds of label** (D105): one that goes with the main target; several equal ones in its
 place, numbered, with lines as strong as the main one's; and one that has nothing to do with the
@@ -19,23 +19,25 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from graphkit_core import avatar as rules
-from graphkit_core import moving as MOVES
 from graphkit_core import screen_map as M
 from graphkit_core.guide import DRIVING
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
+from graphkit_core.speaking_box import lines as L
+from graphkit_core.speaking_box import referred as R
+from graphkit_core.speaking_box import settings as S
+from graphkit_core.speaking_box import stand as P
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.options_bubble import FOLDS_MS, OptionsBubble
 from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colour, drawn, plain
 
 if TYPE_CHECKING:
-    from qt_graphkit.widgets.avatar import Avatar
+    from qt_graphkit.widgets.box_leader import BoxLeader
 
-FORMS = frozenset((rules.SIZE.name, rules.SHOWS.name))  # of the small form
-OFFS = frozenset((rules.ACROSS.name, rules.DOWN.name))  # how far it stands
-TOURS = FORMS | OFFS | {MOVES.PACE.name, MOVES.WAY.name}  # seen only as it goes
+FORMS = frozenset((S.SIZE.name, S.SHOWS.name))  # of the small form
+OFFS = frozenset((S.ACROSS.name, S.DOWN.name))  # how far it stands
+TOURS = FORMS | OFFS | {S.PACE.name, S.WAY.name}  # seen only as it goes
 TICKED_MS = 300  # the tick is seen before its label goes
 
 
@@ -45,14 +47,14 @@ class GotIt(QtWidgets.QFrame):
     def __init__(
         self,
         window: QtWidgets.QWidget,
-        also: rules.Also,
+        also: R.Also,
         got: Callable[[], None],
         number: int = 0,
     ) -> None:
         super().__init__(window)
         self.also, self.number = also, number
-        calm, equal = also.kind == rules.STANDING, also.kind == rules.INSTEAD
-        self.apart = rules.APART if calm else rules.GAP
+        calm, equal = also.kind == R.STANDING, also.kind == R.INSTEAD
+        self.apart = R.APART if calm else R.GAP
         self.setObjectName("guide-got-it")
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.setAutoFillBackground(True)
@@ -74,7 +76,7 @@ class GotIt(QtWidgets.QFrame):
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(D.SPACE[1], D.SPACE[0], D.SPACE[1], D.SPACE[0])
         row.addWidget(self.tick)
-        share = 1.0 if equal else rules.SECOND
+        share = 1.0 if equal else R.SECOND
         self.line, self.light = Tether(window, share), Light(window, share)
         self.line.calm = self.light.calm = calm
         self.hide()
@@ -97,25 +99,25 @@ class GotIt(QtWidgets.QFrame):
 
 
 class Referred(QtCore.QObject):
-    def __init__(self, avatar: Avatar) -> None:
-        super().__init__(avatar)
-        self.avatar, self.display = avatar, avatar.display
-        self.veil = Veil(avatar.display.window)
-        self.around = rules.ALONE
+    def __init__(self, leader: BoxLeader) -> None:
+        super().__init__(leader)
+        self.leader, self.display = leader, leader.display
+        self.veil = Veil(leader.display.window)
+        self.around = R.ALONE
         self.labels: list[GotIt] = []
-        self.bubble = OptionsBubble(avatar.display.window)
-        self.bubble.shows.connect(avatar.show_me)
-        self.bubble.compares.connect(avatar.compare)
+        self.bubble = OptionsBubble(leader.display.window)
+        self.bubble.shows.connect(leader.show_me)
+        self.bubble.compares.connect(leader.compare)
         self.bubble.settles.connect(self._settle)
         self.bubble.again.connect(self._again)
-        avatar.box.options.clicked.connect(self._fold)
+        leader.box.options.clicked.connect(self._fold)
         self.known: set[str] = set()  # ticked, of those that stand from step to step
         self.got: set[str] = set()  # ticked in this step
-        self._last: tuple[rules.Around, set[str]] | None = None  # as it was before a pause
+        self._last: tuple[R.Around, set[str]] | None = None  # as it was before a pause
         self._beside: Rect | None = None  # where the box was when the labels got their places
         self._was: object = None  # what the veil was open for
 
-    def refer(self, around: rules.Around) -> None:
+    def refer(self, around: R.Around) -> None:
         """A step begins, or the same one goes on."""
         last, self._last = self._last, None
         if last is not None and last[0] == around:  # a pause was between: what they got they got
@@ -127,7 +129,7 @@ class Referred(QtCore.QObject):
         for n, also in enumerate(around.also, 1):
             if also.target not in self.got | self.known:
                 self.labels.append(self._label(also, n))
-        box, choices = self.avatar.box, self.display.options
+        box, choices = self.leader.box, self.display.options
         box.has_options = bool(around.options) and choices is not None
         box.options.setChecked(box.has_options)
         if box.has_options:
@@ -137,7 +139,7 @@ class Referred(QtCore.QObject):
         """What is asked now, in its present round."""
         choices = self.display.options
         names = choices.open(self.around.options)
-        self.bubble.fill(names, choices, bool(TOURS & set(names)), self.avatar.box.font())
+        self.bubble.fill(names, choices, bool(TOURS & set(names)), self.leader.box.font())
 
     def next_round(self) -> None:
         """The person has seen what they picked."""
@@ -146,7 +148,7 @@ class Referred(QtCore.QObject):
             self._fill()
 
     def _settle(self, name: str) -> None:
-        self.avatar.stop()
+        self.leader.stop()
         self.display.options.settle(name)
         self._fill()
         self._fold()
@@ -161,7 +163,7 @@ class Referred(QtCore.QObject):
         self._beside = None
         self.point()
 
-    def _label(self, also: rules.Also, number: int) -> GotIt:
+    def _label(self, also: R.Also, number: int) -> GotIt:
         def got() -> None:
             if self.display.glide_ms > 0:
                 QtCore.QTimer.singleShot(TICKED_MS, label, lambda: self._relax(label))
@@ -175,7 +177,7 @@ class Referred(QtCore.QObject):
         """They have got it: its target goes back to how it is when nobody speaks of it."""
         if label in self.labels:
             self.labels.remove(label)
-            standing = label.also.kind == rules.STANDING
+            standing = label.also.kind == R.STANDING
             (self.known if standing else self.got).add(label.also.target)
             label.away()
             self.follow()
@@ -185,19 +187,19 @@ class Referred(QtCore.QObject):
             label.away()
         self.labels, self._beside = [], None
         self.bubble.hide()
-        self.avatar.box.has_options = False
+        self.leader.box.has_options = False
 
     def done(self) -> None:
         """Nothing is referred to any more: the veil fades."""
         self._drop()
-        if self.around != rules.ALONE:
+        if self.around != R.ALONE:
             self._last = self.around, self.got
-        self.around, self.got = rules.ALONE, set()
+        self.around, self.got = R.ALONE, set()
         self.dim()
 
     def off(self) -> None:
         self._drop()
-        self.around, self.got, self._was, self._last = rules.ALONE, set(), None, None
+        self.around, self.got, self._was, self._last = R.ALONE, set(), None, None
         self.veil.off()
 
     @property
@@ -212,8 +214,8 @@ class Referred(QtCore.QObject):
         self.dim()
 
     def point(self) -> None:
-        d, box = self.display, self.display.callout_box
-        stands = self._leads and box.isVisible() and not self.avatar.moving
+        d, box = self.display, self.display.speaking_box
+        stands = self._leads and box.isVisible() and not self.leader.moving
         folded_out = box.has_options and box.options.isChecked()
         placed = self._beside == plain(box.geometry())
         folds = folded_out and not self.bubble.isVisible()
@@ -226,10 +228,10 @@ class Referred(QtCore.QObject):
             shown = stands and rect is not None
             new = shown and not label.isVisible()
             if shown:
-                start, tip = self.avatar.line(label.geometry(), rect)
-                self.avatar.lead(label.line, label.light, start, tip, label.also.target, rect)
+                start, tip = self.leader.line(label.geometry(), rect)
+                self.leader.lead(label.line, label.light, start, tip, label.also.target, rect)
                 ring, open_at = d._ring(label.also.target, rect)
-                calm = label.also.kind == rules.STANDING
+                calm = label.also.kind == R.STANDING
                 label.light.around(ring, frozenset() if calm and open_at is None else open_at)
             for part in label.parts:
                 part.setVisible(shown)
@@ -246,31 +248,31 @@ class Referred(QtCore.QObject):
     def _place(self, folded_out: bool) -> None:
         """All of them; those that stay when one goes keep their places. The labels have theirs
         first, each on the side of its target, and the options take what is left (D108)."""
-        d, box = self.display, plain(self.display.callout_box.geometry())
+        d, box = self.display, plain(self.display.speaking_box.geometry())
         self._beside = box
-        screen, how = self.avatar.measure(d._at), self.avatar.how()
+        screen, how = self.leader.measure(d._at), self.leader.how()
         places: list[Rect] = []
-        lines: list[tuple[rules.Point, rules.Point]] = []
+        lines: list[tuple[L.Point, L.Point]] = []
         if self.labels:
             rects = []
             for label in self.labels:
-                label.line.look = self.avatar.tether.look
-                label.fit(d.callout_box.font())
-                rects.append(d._rect(label.also.target) or d.callout_box.geometry())
+                label.line.look = self.leader.tether.look
+                label.fit(d.speaking_box.font())
+                rects.append(d._rect(label.also.target) or d.speaking_box.geometry())
             sizes = [
                 ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
             ]
             gaps = [x.apart for x in self.labels]
-            off, start = self.avatar.off(), self.avatar.start
-            places = rules.snuggle(box, sizes, screen, start, gaps, (), off, how)
+            off, start = self.leader.off(), self.leader.start
+            places = R.snuggle(box, sizes, screen, start, gaps, (), off, how)
             for label, at in zip(self.labels, places, strict=True):
                 label.move(at.x, at.y)
-            lines = [self.avatar.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
+            lines = [self.leader.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
         if folded_out:
             size = self.bubble.inside.width(), self.bubble.inside.height()
             edge = 2 * D.BORDER["thick"]
             size = size[0] + edge, size[1] + edge
-            at = rules.fold(box, size, screen, self.avatar.start, places, how, lines)
+            at = P.beside(box, size, screen, self.leader.start, places, how, lines)
             self.bubble.unfold(drawn(at), drawn(box), FOLDS_MS if d.glide_ms > 0 else 0)
             self.bubble.raise_()
 
@@ -280,7 +282,7 @@ class Referred(QtCore.QObject):
             label.move(label.pos() + by)
         if self.bubble.isVisible():
             self.bubble.shift(by)
-        self._beside = plain(self.display.callout_box.geometry())
+        self._beside = plain(self.display.speaking_box.geometry())
         self.point()
 
     def tidy(self) -> None:
@@ -308,7 +310,7 @@ class Referred(QtCore.QObject):
         d, dim = self.display, self.around.dim
         names = self.names()
         openings = self._openings(names) if self._leads else None
-        level = (rules.DIM if dim is None else dim) if openings is not None else 0.0
+        level = (R.DIM if dim is None else dim) if openings is not None else 0.0
         what = tuple(names), level
         came = self.veil.cover(level, openings or QtGui.QRegion(), what != self._was)
         self._was = what
@@ -329,7 +331,7 @@ class Referred(QtCore.QObject):
                 rect = rect.united(frame)
             out += d._ring(name, rect)[0].adjusted(-RING, -RING, RING, RING)
             if name == d._at:  # with the panel it is in, unless that is large itself
-                for panel in self.avatar.panels():
+                for panel in self.leader.panels():
                     at = QtCore.QRect(panel.mapTo(d.window, QtCore.QPoint(0, 0)), panel.size())
                     if at.contains(rect) and M.area(plain(at)) < M.LARGE * room:
                         out += at

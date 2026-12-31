@@ -1,6 +1,6 @@
 """The options that fold out of the speaking box (D105): a spread for each thing that is still
 being found out, one option of each picked. What there is to choose is graphkit-core's
-(``options``); where the bubble folds out too (``avatar.fold``).
+(``options``); where the bubble folds out too (``options.fold``).
 
 A pick counts at once. **Show me** shows it, and then the bubble offers the next round around it;
 **Compare** shows the pick before and then this one; **Settled** makes room for the next question

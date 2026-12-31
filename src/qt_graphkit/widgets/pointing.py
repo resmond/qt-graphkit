@@ -2,7 +2,7 @@
 line from the speaking box to it, the layer that shows the quiet zones (D103), and the veil over
 what is not referred to (D104).
 
-Where they are is graphkit-core's (``avatar``, ``screen_map``); here they are only drawn.
+Where they are is graphkit-core's (``speaking_box``, ``screen_map``); here they are only drawn.
 """
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ from __future__ import annotations
 import math
 
 from graphkit_core import screen_map as M
-from graphkit_core.avatar import ARROW, BALL, BRACKET, WHOLE, bracket
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
+from graphkit_core.speaking_box.lines import ARROW, BALL, BRACKET, WHOLE, bracket
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import scheme_at
@@ -188,7 +188,7 @@ class Veil(Through):
 
 
 class Tether(Through):
-    """The line from the box's corner, and what it ends in (``avatar.end_for``): an arrow, a ball on
+    """The line from the box's corner, and what it ends in (``lines.end_for``): an arrow, a ball on
     the edge of its target, or a bracket along it. ``share``: how strong it is, for a secondary
     target less."""
 
@@ -199,7 +199,7 @@ class Tether(Through):
         self.calm = False  # dotted, and not amber (D105)
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
         self.end = ARROW
-        self.span = WHOLE  # of a bracket above or below (``avatar.SPAN``)
+        self.span = WHOLE  # of a bracket above or below (``settings.SPAN``)
         self._bracket = QtCore.QLineF()  # along the edge of the target
 
     def head(self) -> float:
@@ -238,7 +238,7 @@ class Tether(Through):
         self.update()
 
     def _along(self, b: QtCore.QPointF, tip: tuple[int, int], at: Rect) -> QtCore.QLineF:
-        """The bracket along the edge of the target that the line comes to (``avatar.bracket`` says
+        """The bracket along the edge of the target that the line comes to (``lines.bracket`` says
         how much of it), as far off that edge as the line ends."""
         (x, y), (x2, y2) = bracket(tip, at, self.span)
         if x == x2:

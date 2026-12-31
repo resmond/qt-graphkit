@@ -152,7 +152,7 @@ def test_its_text_follows_the_panels_size(window):
 def test_an_agent_can_point_at_the_buttons_and_never_press_them(window):
     d = window.display
     d.guide.start("x")
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.buttons["Start"].click()
     for name in ROWS:
         for choice in CHOICES:
             with pytest.raises(GuideError, match="only the person"):
@@ -161,7 +161,7 @@ def test_an_agent_can_point_at_the_buttons_and_never_press_them(window):
     d.guide.ask("Turn Speaking on.", "talk.speaking.on", until_pressed=True).then(
         lambda value, error: done.append(value)
     )
-    assert not d.callout_box.geometry().intersects(d.talk_panel.geometry())
+    assert not d.speaking_box.geometry().intersects(d.talk_panel.geometry())
     press(window, SPEAKING, ON)
     assert done == [{"pressed": "talk.speaking.on"}]
     press(window, SPEAKING, OFF)
@@ -171,7 +171,7 @@ def test_an_agent_can_point_at_the_buttons_and_never_press_them(window):
 def test_stop_silences_and_turns_listening_off(window):
     d = window.display
     d.guide.start("x")
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.buttons["Start"].click()
     press(window, SPEAKING, ON)
     press(window, LISTENING, ON)
     d.guide.point(text="A **long** story.")
@@ -201,7 +201,7 @@ def test_the_panel_and_the_guides_parts_work_while_selecting_and_are_not_marked(
     click(window, window.panel.names[SPEAKING])
     click(window, window.panel.buttons[SPEAKING, ONCE], held=HELD)
     d.guide.start("x")
-    click(window, d.callout_box.buttons["Start"])
+    click(window, d.speaking_box.buttons["Start"])
     assert d.guide.state == DRIVING and not titles(window)
     click(window, window.button, QtCore.QPoint(20, 10))  # beside the driving marker
     assert titles(window) == ["Accept"] and d.guide.state == DRIVING
@@ -282,7 +282,7 @@ def test_the_part_under_speaking_folds_away_and_sets_how_it_speaks(window):
 
 def test_the_switch_of_the_spoken_answers_and_the_offers_hint(window, monkeypatch):
     panel, talk, guide = window.panel, window.talk, window.display.guide
-    box = window.display.callout_box
+    box = window.display.speaking_box
     monkeypatch.setattr(type(talk), "listens", property(lambda t: True))
     assert not panel.answers.isChecked() and not window.display.target("talk.answers").safe
     guide.start("A look")
@@ -335,10 +335,10 @@ def told(window):
     """A guide is driving, and its callout has a summary being read and a rest."""
     d = window.display
     d.guide.start("x")
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.buttons["Start"].click()
     press(window, SPEAKING, ON)
     d.guide.point("accept", "It saves.", "It saves.", "And there is more to it.")
-    window.box = d.callout_box
+    window.box = d.speaking_box
     return window
 
 
@@ -412,10 +412,10 @@ def test_more_comes_and_goes_with_speaking(told):
 def test_a_question_stands_apart_from_its_explanation(window):
     d = window.display
     d.guide.start("x")
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.buttons["Start"].click()
     press(window, SPEAKING, ON)
     d.guide.ask("This **saves** it.", "accept", ["Yes", "No"], question="Shall we go on?")
-    box = d.callout_box
+    box = d.speaking_box
     assert box.question.isVisible() and "go on" in box.question.text()
     assert box.line.isVisible() and box.question.y() > box.text.geometry().bottom()
     assert "go on" not in box.text.text() and window.talk.voice.said[-1] == "This saves it."
@@ -562,7 +562,7 @@ def led(window):
 
 
 def test_the_voices_own_words_stand_in_the_box_of_a_guide_script(led, qtbot):
-    box, target = led.display.callout_box, led.display._rect("accept")
+    box, target = led.display.speaking_box, led.display._rect("accept")
     assert box.words.isVisible() and not box.text.isVisible() and box.question.isVisible()
     assert box.voice.isVisible() and box.name.text() == "Guide"  # the computer's has no name
     assert box.voice.geometry().bottom() <= box.words.geometry().top()
@@ -583,7 +583,7 @@ def test_the_voices_own_words_stand_in_the_box_of_a_guide_script(led, qtbot):
 def test_the_mark_moves_with_the_voice_and_sinks_back(led, monkeypatch, qtbot):
     from graphkit_core.talk import Aloud
 
-    box, now = led.display.callout_box, {"loud": 0.2}
+    box, now = led.display.speaking_box, {"loud": 0.2}
     said = box.speaks
     monkeypatch.setattr(led.talk, "aloud", lambda: Aloud("saying", said, loud=now["loud"]))
     monkeypatch.setattr(led.talk.speaker, "who", lambda: "Ada")
@@ -604,7 +604,7 @@ def test_the_mark_moves_with_the_voice_and_sinks_back(led, monkeypatch, qtbot):
 def test_words_around_the_heard_one_glide_in_the_box(led, monkeypatch):
     from graphkit_core.talk import Aloud
 
-    box, said = led.display.callout_box, led.display.callout_box.speaks
+    box, said = led.display.speaking_box, led.display.speaking_box.speaks
     lit = ((0, 4, 0.64), (5, 11, 0.85), (12, 14, 0.4))
     monkeypatch.setattr(led.talk, "aloud", lambda: Aloud("saying", said, lit=lit))
     led.display._follow_voice()
@@ -613,7 +613,7 @@ def test_words_around_the_heard_one_glide_in_the_box(led, monkeypatch):
 
 
 def test_a_text_that_is_read_as_it_is_and_an_agents_callout_keep_their_looks(led):
-    box = led.display.callout_box
+    box = led.display.speaking_box
     led.run.next()
     assert box.text.isVisible() and not box.words.isVisible()
     led.run.leave()

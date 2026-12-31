@@ -32,7 +32,7 @@ def test_the_guides_own_parts_are_no_change(window):  # noqa: F811
     before = d.look("rows")
     d.move_to("rows", lambda: None)
     d.callout("Here", "rows", ("Next",), False, None)
-    assert d.callout_box.isVisible() and d.light.isVisible()
+    assert d.speaking_box.isVisible() and d.light.isVisible()
     assert not d.differ(before, d.look("rows"))
     window.rows.setCurrentRow(1)
     assert d.differ(before, d.look("rows"))

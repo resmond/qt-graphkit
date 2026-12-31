@@ -57,7 +57,7 @@ def led(qtbot):
     qtbot.waitExposed(w)
     d = w.display = GuideDisplay(w)
     d.glide_ms = 0
-    d.callout_box.deaf_ms = 0
+    d.speaking_box.deaf_ms = 0
     d.add("show", "Show in view", w.show_button, safe=True)
     d.add("accept", "Accept", w.accept)
     d.add_list("rows", "Rows", w.rows, safe=True)
@@ -83,43 +83,43 @@ def at(led, qtbot, step):
 def test_it_points_by_itself_and_the_loose_pointer_is_gone(led, qtbot):
     at(led, qtbot, "button")
     d = led.display
-    box, target = d.callout_box.geometry(), d._rect("accept")
-    line = d.avatar.tether
+    box, target = d.speaking_box.geometry(), d._rect("accept")
+    line = d.leader.tether
     assert line.isVisible() and not d.pointer.isVisible() and d.light.isVisible()
     assert not box.intersects(target) and led.rect().contains(box)
     near = target.adjusted(-8, -8, 8, 8)
     assert near.contains(line.tip.toPoint())
-    assert math.dist(d.avatar.start, (line.start.x(), line.start.y())) == 0
+    assert math.dist(d.leader.start, (line.start.x(), line.start.y())) == 0
     assert line.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
 
 def test_it_glides_there_with_its_new_words_and_the_line_comes_at_the_end(led, qtbot):
     at(led, qtbot, "button")
     d = led.display
-    assert d.avatar.grab()
-    d.avatar.drag(QtCore.QPoint(1200, 20))  # from where the person put it
-    d.avatar.drop()
+    assert d.leader.grab()
+    d.leader.drag(QtCore.QPoint(1200, 20))  # from where the person put it
+    d.leader.drop()
     d.glide_ms = 200
-    before = d.callout_box.pos()
+    before = d.speaking_box.pos()
     led.run.go("whole")
-    qtbot.waitUntil(lambda: d.avatar.travels and d.callout_box.pos() != before, timeout=3000)
-    assert d.callout_box.isVisible() and "The graph." in d.callout_box.markdown
-    assert not d.avatar.tether.isVisible() and not d.light.isVisible()
+    qtbot.waitUntil(lambda: d.leader.travels and d.speaking_box.pos() != before, timeout=3000)
+    assert d.speaking_box.isVisible() and "The graph." in d.speaking_box.markdown
+    assert not d.leader.tether.isVisible() and not d.light.isVisible()
     at(led, qtbot, "whole")
-    assert plain(d.callout_box.geometry()) == d.avatar.at
+    assert plain(d.speaking_box.geometry()) == d.leader.at
 
 
 def test_on_its_way_to_a_press_it_is_small_and_then_whole_again(led, qtbot):
     at(led, qtbot, "button")
     d, seen = led.display, []
-    led.show_button.clicked.connect(lambda: seen.append(d.callout_box.small))
+    led.show_button.clicked.connect(lambda: seen.append(d.speaking_box.small))
     led.run.go("pressed")
     at(led, qtbot, "pressed")
-    assert seen == [True] and not d.callout_box.small
-    assert d.callout_box.words.isVisible()
-    scope = [p.at for p in d.avatar.measure(d._at).parts if p.role == SCOPE]
+    assert seen == [True] and not d.speaking_box.small
+    assert d.speaking_box.words.isVisible()
+    scope = [p.at for p in d.leader.measure(d._at).parts if p.role == SCOPE]
     assert plain(d._rect("show")) in scope
-    assert not any(shared(r, d.avatar.at) for r in scope)
+    assert not any(shared(r, d.leader.at) for r in scope)
 
 
 def test_a_large_target_has_a_frame_and_no_line(led, qtbot):
@@ -127,13 +127,13 @@ def test_a_large_target_has_a_frame_and_no_line(led, qtbot):
     led.run.go("whole")
     at(led, qtbot, "whole")
     d = led.display
-    large = d.avatar.measure("graph").large
-    assert d.light.isVisible() and d.avatar.tether.isVisible() != large
+    large = d.leader.measure("graph").large
+    assert d.light.isVisible() and d.leader.tether.isVisible() != large
 
 
 def test_the_question_stands_in_the_window_that_leads(led, qtbot):
     at(led, qtbot, "button")
-    box = led.display.callout_box
+    box = led.display.speaking_box
     assert box.question.isVisible()  # no window leads: else nobody would see it
     led.beside.show()
     box._fit()
@@ -147,14 +147,14 @@ def test_the_question_stands_in_the_window_that_leads(led, qtbot):
 
 def test_shrunk_to_bars_and_back_by_the_person(led, qtbot, monkeypatch):
     at(led, qtbot, "button")
-    d, box, told = led.display, led.display.callout_box, []
+    d, box, told = led.display, led.display.speaking_box, []
     d.shrinks.append(told.append)
-    size, corner = box.size(), d.avatar.start
+    size, corner = box.size(), d.leader.start
     qtbot.mouseClick(box.shrink, Qt.MouseButton.LeftButton)
     assert box.small and box.pill.isVisible() and not box.words.isVisible() and told == [True]
     assert box.width() < size.width() and box.height() < size.height()
-    assert d.avatar.start == corner and d.avatar.tether.isVisible()  # it still points
-    assert plain(box.geometry()) == d.avatar.at
+    assert d.leader.start == corner and d.leader.tether.isVisible()  # it still points
+    assert plain(box.geometry()) == d.leader.at
     assert box.buttons["Next"].isVisible()  # no other window has a way on
     led.beside.show()
     box._fit()
@@ -169,11 +169,11 @@ def test_shrunk_to_bars_and_back_by_the_person(led, qtbot, monkeypatch):
 
 def test_shrunk_it_stays_so_from_step_to_step_but_not_without_a_voice(led, qtbot):
     at(led, qtbot, "button")
-    box = led.display.callout_box
+    box = led.display.speaking_box
     qtbot.mouseClick(box.shrink, Qt.MouseButton.LeftButton)
     led.run.go("pressed")
     at(led, qtbot, "pressed")
-    assert box.small and led.display.avatar.tether.isVisible()
+    assert box.small and led.display.leader.tether.isVisible()
     led.run.go("whole")  # this one has no words of the voice's own: it can only be read
     at(led, qtbot, "whole")
     assert not box.small and box.text.isVisible()
@@ -181,25 +181,25 @@ def test_shrunk_it_stays_so_from_step_to_step_but_not_without_a_voice(led, qtbot
 
 def test_the_zones_are_shown_when_asked_for_and_take_no_click(led, qtbot):
     at(led, qtbot, "button")
-    layer = led.display.avatar.layer
+    layer = led.display.leader.layer
     assert not layer.isVisible()
-    led.display.avatar.show_zones(True)
+    led.display.leader.show_zones(True)
     assert layer.isVisible() and layer.zones and layer.geometry() == led.rect()
     assert layer.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     taken = layer.screen_map.taken()
     assert not any(shared(z.at, t) for z in layer.zones for t in taken)
     layer.grab()  # it is drawn without a fault
-    led.display.avatar.show_zones(False)
+    led.display.leader.show_zones(False)
     assert not layer.isVisible()
 
 
 def test_each_look_points_more_strongly(led, qtbot):
     at(led, qtbot, "button")
-    avatar, wide, grounds = led.display.avatar, [], []
+    leader, wide, grounds = led.display.leader, [], []
     for name in ("calmer", "rich", "stronger"):
-        avatar.set_look(name)
-        wide.append(avatar.tether.look.thick)
-        grounds.append(avatar.box.palette().window().color().hsvSaturation())
+        leader.set_look(name)
+        wide.append(leader.tether.look.thick)
+        grounds.append(leader.box.palette().window().color().hsvSaturation())
     assert wide == sorted(set(wide)) and grounds == sorted(set(grounds))
 
 
@@ -207,12 +207,12 @@ def test_when_the_script_is_over_nothing_of_it_stays(led, qtbot):
     at(led, qtbot, "button")
     led.run.leave()
     d = led.display
-    for part in (d.avatar.tether, d.callout_box, d.light, d.pointer):
+    for part in (d.leader.tether, d.speaking_box, d.light, d.pointer):
         assert not part.isVisible()
     d.guide.start("An agent")
     d.choose("Start")
     d.guide.point("accept", "Look here.")
-    assert d.pointer.isVisible() and not d.avatar.tether.isVisible()
+    assert d.pointer.isVisible() and not d.leader.tether.isVisible()
 
 
 def test_a_card_is_on_the_map_and_the_line_lies_over_it(led, qtbot):
@@ -228,10 +228,10 @@ def test_a_card_is_on_the_map_and_the_line_lies_over_it(led, qtbot):
     card.raise_()
     d.guide.scripted  # noqa: B018 - it still leads
     d.move_to("clear", lambda: None)
-    screen = d.avatar.measure("clear")
+    screen = d.leader.measure("clear")
     assert plain(card.geometry()) in screen.scope
-    assert not shared(d.avatar.at, plain(card.geometry()))
+    assert not shared(d.leader.at, plain(card.geometry()))
     order = led.children()
-    d.avatar.point()
-    assert d.avatar.tether.isVisible()
-    assert order.index(card) < led.children().index(d.avatar.tether)
+    d.leader.point()
+    assert d.leader.tether.isVisible()
+    assert order.index(card) < led.children().index(d.leader.tether)

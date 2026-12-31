@@ -120,7 +120,7 @@ def test_the_agent_can_point_at_a_mark_and_marking_does_not_pause_it(window):
     d = window.display
     d.glide_ms = 0
     d.guide.start("x")
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.buttons["Start"].click()
     click(window, window.page.viewport())
     assert d.guide.state == "driving"
     done = []

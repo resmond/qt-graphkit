@@ -36,8 +36,8 @@ def window(qtbot):
     d.add_nodes(w.graph)
     d.cue_layer.fade_ms = 0
     d.guide.start("Modules")
-    d.callout_box.deaf_ms = 0
-    d.callout_box.buttons["Start"].click()
+    d.speaking_box.deaf_ms = 0
+    d.speaking_box.buttons["Start"].click()
     yield w
     d.clear()
 
@@ -170,7 +170,7 @@ def test_the_view_moves_only_if_nothing_of_the_cue_is_in_view(window, layer):
 def test_the_callout_covers_none_of_them_if_it_can_help_it(window):
     d = window.guide_display
     d.guide.point("node:part", "Part", "Two and three.", cues=[TWO, THREE])
-    box = d.callout_box.geometry()
+    box = d.speaking_box.geometry()
     assert not any(box.intersects(d._rect(f"node:{n}")) for n in USERS)
 
 

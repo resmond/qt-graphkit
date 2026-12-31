@@ -32,9 +32,10 @@ glide along with it, as in the presenter's window. Above them stand the voice's 
 moves with how loud it is (D102). An agent's callout keeps its text: what the
 voice says of that may be only a summary.
 
-**While a script leads** the callout goes along from step to step and points by itself
-(``widgets.avatar``, D103). It holds the explanation; the question stands in the window that leads,
-if one is open (``lead_from``). The person can shrink it to a few bars that move with the voice.
+**While a script leads** the box goes along from step to step and points by itself
+(``widgets.box_leader``, D103). It holds the explanation; the question stands in the window that
+leads, if one is open (``lead_from``). The person can shrink it to a few bars that move with the
+voice.
 """
 
 from __future__ import annotations
@@ -48,7 +49,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from graphkit_core.avatar import ALONE, BOTH, NEXT, ONLY_BARS, ONLY_FACE, Around, may_shrink
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
@@ -68,13 +68,15 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.options import Choices
 from graphkit_core.screen_map import LARGE, area, framed
 from graphkit_core.space import Rect, clear_place
+from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, may_shrink
+from graphkit_core.speaking_box.referred import ALONE, Around
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
 from graphkit_core.talk.controls import SAID
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.accordion import Accordion
-from qt_graphkit.widgets.avatar import Avatar
+from qt_graphkit.widgets.box_leader import BoxLeader
 from qt_graphkit.widgets.channel import WINDOW, channel, component_of, tell, way_back
 from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.look import scheme_at
@@ -93,13 +95,13 @@ ACCENT = D.colour("dark", "agent")
 MARGIN = 10  # px between the guide's parts, and to the window's edge
 GLIDE_MS = 450
 FOLLOW_MS = 100  # how often the light checks where its target is now
-CALLOUT_WIDTH = 24  # em, at most
+BOX_WIDTH = 24  # em, at most
 MARK = 1.5  # the voice's mark, against the height of its name
 SMALL = (2.1, 0.67)  # em: the bars of the box in its small form
 FACE, PLUS = 1.07, 1.35  # there, against the text: the face, and the button that opens it again
 SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
-CALLOUT_WIDEST = 38  # em: for a long piece of code, before it is broken
+BOX_WIDEST = 38  # em: for a long piece of code, before it is broken
 LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
 DEAF_MS = 400  # a new callout's choices take no click for so long: a double click is one answer
 SETTLE_MS = 150  # after a page's panel last moved, before the talk panel steps aside
@@ -363,7 +365,7 @@ class _Stirs(QtCore.QObject):
         return False
 
 
-class Callout(_Part):
+class SpeakingBox(_Part):
     """What the agent says (Markdown), beside what it points at, with the question it asks and the
     answers it offers. ``more`` reads the rest aloud, while there is one (``offer_more``). A choice
     pressed within ``deaf_ms`` of the callout's appearing is no answer: it was the second click of a
@@ -693,7 +695,7 @@ class Callout(_Part):
         # code is easier to read on one line: the callout is wider for a long piece of it
         pieces = re.findall(r"`([^`\n]+)`", f"{self.markdown}\n{self.asked}")
         code = max((self.fontMetrics().horizontalAdvance(p) for p in pieces), default=0) * 1.2
-        widest = min(max(CALLOUT_WIDTH * em, round(code) + 7 * em), CALLOUT_WIDEST * em)
+        widest = min(max(BOX_WIDTH * em, round(code) + 7 * em), BOX_WIDEST * em)
         width = min(widest, self.parentWidget().width() - 2 * MARGIN)
         sides = self.box.contentsMargins()
         inner = width - sides.left() - sides.right() - 2 * self.frameWidth()
@@ -879,7 +881,7 @@ class GuideDisplay(QtCore.QObject):
         self._places: list[Places] = []
         self._folds: list[Accordion] = []
         self.light = Light(window)
-        self.callout_box = Callout(window)
+        self.speaking_box = SpeakingBox(window)
         self.marker_bar = Marker(window)
         self.pointer = Pointer(window)
         self._at: str | None = None  # the target the pointer is at
@@ -896,9 +898,9 @@ class GuideDisplay(QtCore.QObject):
         self._listening = False
         window.installEventFilter(self)
         self.guide = Guide(self)
-        self.avatar = Avatar(self)  # the callout, while it goes along with a script (D103)
-        self.callout_box.elsewhere = self._led_elsewhere
-        self.callout_box.formed = self._formed
+        self.leader = BoxLeader(self)  # the callout, while it goes along with a script (D103)
+        self.speaking_box.elsewhere = self._led_elsewhere
+        self.speaking_box.formed = self._formed
         # told whether the person has shrunk the callout: the words then glide only in the window
         # that leads (D103)
         self.shrinks: list[Callable[[bool], None]] = []
@@ -925,7 +927,7 @@ class GuideDisplay(QtCore.QObject):
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
         self._space = False  # the key is down, and went to the rest of a callout
-        self.callout_box.more.clicked.connect(lambda: self.guide.talk.more())
+        self.speaking_box.more.clicked.connect(lambda: self.guide.talk.more())
         self.answers = SpokenAnswers(self.guide)  # a host gives it to its line (D54)
         self._beat = QtCore.QTimer(self)
         self._beat.setTimerType(Qt.TimerType.PreciseTimer)
@@ -1033,8 +1035,8 @@ class GuideDisplay(QtCore.QObject):
     def offer(self, choices: Choices) -> None:
         """What a person may choose at a step (D105): the host's."""
         self.options = choices
-        choices.watch(self.avatar.counts)
-        self.avatar.dress_small()
+        choices.watch(self.leader.counts)
+        self.leader.dress_small()
 
     def is_large(self, rect: QtCore.QRect) -> bool:
         """Whether this is so much of the window that things have to stand on it."""
@@ -1052,7 +1054,7 @@ class GuideDisplay(QtCore.QObject):
     def _formed(self) -> None:
         self._place_callout()
         for told in self.shrinks:
-            told(self.callout_box.shrunk)
+            told(self.speaking_box.shrunk)
 
     def _led_elsewhere(self) -> bool:
         return self.guide.scripted and any(w.isVisible() for w in self._asking)
@@ -1080,7 +1082,7 @@ class GuideDisplay(QtCore.QObject):
         """Titles, other labels, buttons and fields to write in, each as wide as its words."""
         out, mine = (
             [],
-            (*self.avatar.referred.parts, *self.fronts, self.callout_box, self.marker_bar),
+            (*self.leader.referred.parts, *self.fronts, self.speaking_box, self.marker_bar),
         )
         kinds = (QtWidgets.QLabel, QtWidgets.QLineEdit, QtWidgets.QAbstractButton)
         for part in (p for kind in kinds for p in self.window.findChildren(kind)):
@@ -1190,15 +1192,15 @@ class GuideDisplay(QtCore.QObject):
         """The text size of the guide's own parts, as a share of the application's."""
         font = QtGui.QFont(QtWidgets.QApplication.font())
         font.setPointSizeF(max(font.pointSizeF() * scale, 6.0))
-        for part in (self.callout_box, self.marker_bar):
+        for part in (self.speaking_box, self.marker_bar):
             part.setFont(font)
         self.talk_panel.set_font(font)
         self.receding.set_font(font)
         self.mark_layer.font = font
         if self.marker_bar.isVisible():
             self._show_marker(self.guide.state, self.guide.title)
-        if self.callout_box.isVisible():
-            self.callout_box._fit()
+        if self.speaking_box.isVisible():
+            self.speaking_box._fit()
             self._place_callout()
 
     def target(self, name: str) -> Target | None:
@@ -1346,10 +1348,10 @@ class GuideDisplay(QtCore.QObject):
     def move_to(self, name: str, arrived: Callable[[], None]) -> None:
         name = self._meant(name)
         self.halt()
-        goes = self.avatar.leads(name)
+        goes = self.leader.leads(name)
         if not goes:
-            self.avatar.away()
-            self.callout_box.hide()  # what it said was about the last target
+            self.leader.away()
+            self.speaking_box.hide()  # what it said was about the last target
         self._beside = None
         self._present(name)
         there = self._widget(name)
@@ -1379,7 +1381,7 @@ class GuideDisplay(QtCore.QObject):
         self._glide.setEasingCurve(curve.Linear if goes else curve.InOutCubic)
         if goes:
             self.pointer.hide()
-            ms = self.avatar.set_out(name)
+            ms = self.leader.set_out(name)
             self._follow.start()
             self._set_out(ms if self.glide_ms > 0 else 0)
             return
@@ -1422,11 +1424,11 @@ class GuideDisplay(QtCore.QObject):
         around: Around = ALONE,
     ) -> None:
         """What the callout will hold at the target that comes next: it goes there with it."""
-        self.avatar.next = text, tuple(choices), question, tuple(keep), around
+        self.leader.next = text, tuple(choices), question, tuple(keep), around
 
     def _glided(self, share) -> None:
-        if self.avatar.travels:
-            self.avatar.moved(share)
+        if self.leader.travels:
+            self.leader.moved(share)
             return
         rect = self._rect(self._at) if self._at else None
         if rect is None:
@@ -1438,8 +1440,8 @@ class GuideDisplay(QtCore.QObject):
         arrived, self._arrived = self._arrived, None
         if arrived is None:  # halted
             return
-        if self.avatar.travels:
-            self.avatar.arrived()
+        if self.leader.travels:
+            self.leader.arrived()
             self._beside = self._at
         self._keep_up()
         arrived()
@@ -1500,24 +1502,24 @@ class GuideDisplay(QtCore.QObject):
         keep: Sequence[str] = (),
     ) -> None:
         self._beside, self._keep = at, tuple(keep)
-        if (coming := self.avatar.next) is not None:  # it did not glide there
-            self.avatar.next = None
-            self.avatar.referred.refer(coming[4])
+        if (coming := self.leader.next) is not None:  # it did not glide there
+            self.leader.next = None
+            self.leader.referred.refer(coming[4])
         if at is None:
             self._present(None)
             self._at = None
             self.light.hide()
             self.pointer.hide()
         self._listen(True)  # for Space, also before the person let the guide start
-        self.callout_box.travel(False)
-        self.callout_box.dress(self.guide.scripted)
-        self.callout_box.say(text, choices, reply, answer, question)
+        self.speaking_box.travel(False)
+        self.speaking_box.dress(self.guide.scripted)
+        self.speaking_box.say(text, choices, reply, answer, question)
         self._speak()  # its words may be the voice's: then it has its size at once
         self._place_callout()
-        self.callout_box.show()
-        self.callout_box.raise_()
+        self.speaking_box.show()
+        self.speaking_box.raise_()
         self.pointer.raise_()
-        self.avatar.point()
+        self.leader.point()
         if choices or reply:
             QtWidgets.QApplication.alert(self.window.window())  # if they are elsewhere
 
@@ -1531,32 +1533,32 @@ class GuideDisplay(QtCore.QObject):
 
     def expects_words(self) -> bool:
         """The open question is answered with words."""
-        box = self.callout_box
+        box = self.speaking_box
         return box.answer is not None and box.isVisible() and box.reply.isVisibleTo(box)
 
     def reply(self, text: str) -> None:
         """``text`` as the person's answer."""
         if self.expects_words():
-            self.callout_box.answer("reply", text)
+            self.speaking_box.answer("reply", text)
 
     def choose(self, choice: str) -> None:
         """One of the choices the callout offers now, as the person's answer: what a stand-in for
         the person asks (a script's test), in place of pressing the callout's own button."""
-        box = self.callout_box
+        box = self.speaking_box
         if box.answer is None or choice not in box.buttons:
             offered = ", ".join(box.buttons) or "none"
             raise ValueError(f"the callout does not offer {choice!r} now (it offers: {offered})")
         box.answer("choice", choice)
 
     def _offer_more(self) -> None:
-        more = self.callout_box.offer_more(self.guide.talk.more_now())
+        more = self.speaking_box.offer_more(self.guide.talk.more_now())
         words = self._speak()
-        if self.callout_box.offer_aloud(self.answers.hint) or more or words:
+        if self.speaking_box.offer_aloud(self.answers.hint) or more or words:
             self._place_callout()
 
     def _speak(self) -> bool:
         """The voice's own words in the box, while a guide script leads (D101)."""
-        box, talk = self.callout_box, self.guide.talk
+        box, talk = self.speaking_box, self.guide.talk
         said = talk.own_words(box.markdown) if self.guide.scripted else None
         if said is None:
             if box.speaks:  # it was answered, or something else is asked: they stay as they are
@@ -1569,7 +1571,7 @@ class GuideDisplay(QtCore.QObject):
         return box.speak(said, bool(said) and reads, talk.speaker.who() or "Guide")
 
     def _follow_voice(self) -> None:
-        box, aloud = self.callout_box, self.guide.talk.aloud()
+        box, aloud = self.speaking_box, self.guide.talk.aloud()
         reads = box.speaks and box._reads and aloud is not None and aloud.text == box.speaks
         sounds = reads or (box.speaks and aloud is not None and aloud.asks)
         lit = box.words.spoken.light(aloud.lit if reads else None)
@@ -1580,8 +1582,8 @@ class GuideDisplay(QtCore.QObject):
 
     def settle(self, said: str) -> None:
         if not said:
-            self.avatar.leaves()
-        self.callout_box.settle(said)
+            self.leader.leaves()
+        self.speaking_box.settle(said)
         if said:
             self._place_callout()
             return
@@ -1634,7 +1636,7 @@ class GuideDisplay(QtCore.QObject):
         self._show_marker(state, title)
         self.marker_bar.raise_()
         self._listen(state not in (IDLE, STOPPED))
-        self.avatar.referred.follow()  # the veil lifts while the window is the person's
+        self.leader.referred.follow()  # the veil lifts while the window is the person's
 
     def _show_marker(self, state: str, title: str) -> None:
         self.marker_bar.show_state(state, title, self.guide.by, self.guide.can_pause)
@@ -1685,22 +1687,22 @@ class GuideDisplay(QtCore.QObject):
         self._listen(False)
         self._at = self._beside = None
         self._present(None)
-        self.avatar.away()
-        self.avatar.referred.known = set()
-        for part in (self.pointer, self.light, self.callout_box, self.marker_bar):
+        self.leader.away()
+        self.leader.referred.known = set()
+        for part in (self.pointer, self.light, self.speaking_box, self.marker_bar):
             part.hide()
 
     # ---- keeping up with the window --------------------------------------------------------
     def _keep_up(self) -> None:
         """The target may have moved (a pan, a resize, a scroll): the parts go with it."""
-        self.avatar.referred.follow()
+        self.leader.referred.follow()
         if self._at is None or self._arrived is not None:
             return
-        rect, goes = self._rect(self._at), self.avatar.leads(self._at)
+        rect, goes = self._rect(self._at), self.leader.leads(self._at)
         self.light.setVisible(rect is not None)
         self.pointer.setVisible(rect is not None and not goes)
         if goes:
-            self.avatar.point()
+            self.leader.point()
         if rect is None:
             return
         ring, open_at = self._ring(self._at, rect)
@@ -1710,7 +1712,7 @@ class GuideDisplay(QtCore.QObject):
             for part in self.fronts:
                 part.raise_()
             self.marker_bar.raise_()
-            self.callout_box.raise_()
+            self.speaking_box.raise_()
             self.pointer.move_tip(self._spot(rect, self._at))
             self.pointer.raise_()
             if self._beside is not None:
@@ -1722,7 +1724,7 @@ class GuideDisplay(QtCore.QObject):
         the target itself."""
         over = [r for where in self.in_use if (r := where()) is not None]
         over = [r for r in over if not r.contains(target)]
-        parts = (self.light, self.avatar.tether if self.avatar.leads(self._at) else self.pointer)
+        parts = (self.light, self.leader.tether if self.leader.leads(self._at) else self.pointer)
         for part in parts:
             left = QtGui.QRegion(part.geometry())
             for r in over:
@@ -1739,16 +1741,16 @@ class GuideDisplay(QtCore.QObject):
         self._place_marker()
         self._step_aside()
         self._keep_up()
-        if self.callout_box.isVisible():
+        if self.speaking_box.isVisible():
             self._place_callout()
-            self.avatar.referred.tidy()
+            self.leader.referred.tidy()
 
     def raise_parts(self) -> None:
         """The guide's parts above everything else in the window, the pointer on top."""
-        labels = self.avatar.referred.labels
+        labels = self.leader.referred.labels
         parts = (
-            self.avatar.referred.veil,
-            self.avatar.layer,
+            self.leader.referred.veil,
+            self.leader.layer,
             *(x.light for x in labels),
             self.light,
             *self.fronts,  # the frame of what lies under them does not run over them
@@ -1756,10 +1758,10 @@ class GuideDisplay(QtCore.QObject):
             self.talk_panel,
             self.marker_bar,
             *(x.line for x in labels),
-            self.avatar.tether,
+            self.leader.tether,
             *labels,
-            self.avatar.referred.bubble,
-            self.callout_box,
+            self.leader.referred.bubble,
+            self.speaking_box,
             self.pointer,
         )
         for part in parts:
@@ -1789,11 +1791,11 @@ class GuideDisplay(QtCore.QObject):
     def _place_callout(self) -> None:
         """Beside its target, on the first side with room; never over the target if it can be
         helped. Without a target: in the middle of the window, below its centre. While a script
-        leads its own rules say where (``avatar``)."""
-        if self.guide.state not in (OFFERED, IDLE) and self.avatar.leads(self._beside):
-            self.avatar.place()
+        leads its own rules say where (``box_leader``)."""
+        if self.guide.state not in (OFFERED, IDLE) and self.leader.leads(self._beside):
+            self.leader.place()
             return
-        box, window = self.callout_box, self.window
+        box, window = self.speaking_box, self.window
         w, h = box.width(), box.height()
         room = room_above(window).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         rect = self._rect(self._beside) if self._beside is not None else None
@@ -1889,7 +1891,7 @@ class GuideDisplay(QtCore.QObject):
     def _by_place(self, room, target, firm, words) -> QtCore.QPoint | None:
         """Near a place on a page, within ``room``: over nothing of ``firm``, and over words only
         when no free part is near. Right of the place is as good as below it."""
-        box = self.callout_box
+        box = self.speaking_box
         w, h, gap = box.width(), box.height(), MARGIN + 4
         firm = [r for r in (*firm, target) if not r.isEmpty()]
         words = [r for r in words if r.intersects(room)]
@@ -1920,7 +1922,7 @@ class GuideDisplay(QtCore.QObject):
 
     def _stand(self, tries, room, rect, marker) -> bool:
         """The callout at the first place of ``tries`` (places, what to avoid) that is free."""
-        box = self.callout_box
+        box = self.speaking_box
         w, h = box.width(), box.height()
         for some, avoid in tries:  # rather not over the other buttons either
             for x, y in some:
@@ -1973,7 +1975,7 @@ class GuideDisplay(QtCore.QObject):
             return
         before = self._talk_rect()
         self.receding.place() if self.receding.on else self.talk_panel.place()
-        if self._talk_rect() != before and self.callout_box.isVisible():
+        if self._talk_rect() != before and self.speaking_box.isVisible():
             self._place_callout()
 
     def _talk_aside(self, home: QtCore.QRect) -> QtCore.QPoint:
@@ -2017,8 +2019,8 @@ class GuideDisplay(QtCore.QObject):
 
     def _own_parts(self) -> tuple[QtWidgets.QWidget, ...]:
         """What the person works the guide with: a click there is not one on the window."""
-        more = self.avatar.referred.parts
-        return self.callout_box, self.marker_bar, self.talk_panel, self.receding.chip, *more
+        more = self.leader.referred.parts
+        return self.speaking_box, self.marker_bar, self.talk_panel, self.receding.chip, *more
 
     def _own(self, obj: QtWidgets.QWidget) -> bool:
         parts, above = self._own_parts(), obj
@@ -2032,7 +2034,7 @@ class GuideDisplay(QtCore.QObject):
         """Whether a Space typed at ``obj`` is for the rest of the callout: not in a box for
         typing, nor in a window or menu of its own."""
         return (
-            self.callout_box.isVisible()
+            self.speaking_box.isVisible()
             and obj.window() is self.window.window()
             and not typed_into(obj)
             and bool(self.guide.talk.more_now())
@@ -2069,7 +2071,7 @@ class GuideDisplay(QtCore.QObject):
         kind = event.type()
         if obj is self.window and kind == QtCore.QEvent.Type.Resize:
             self._place_marker()
-            if self.callout_box.isVisible():
+            if self.speaking_box.isVisible():
                 self._place_callout()
         elif obj is self.window and kind == QtCore.QEvent.Type.ChildAdded:
             # a panel docked again goes to the top of the window's children

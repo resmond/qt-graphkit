@@ -26,10 +26,10 @@ from dataclasses import replace
 
 from graphkit_core import floating as F
 from graphkit_core import see_through as T
-from graphkit_core.avatar import fold
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 from graphkit_core.space import clear_place
+from graphkit_core.speaking_box.stand import beside
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import GuideDisplay
@@ -295,14 +295,14 @@ class PathPanel(QtWidgets.QWidget):
         if self.through:
             self._look_behind()
         if self.isVisible():
-            self.display.avatar.referred.dim()  # the rest is not dimmed where it is
+            self.display.leader.referred.dim()  # the rest is not dimmed where it is
             if on:
                 self._make_room()
 
     def _make_room(self) -> None:
         """What had to stand where it opens goes from there."""
         d = self.display
-        parts = (d.callout_box, *d.avatar.referred.parts)
+        parts = (d.speaking_box, *d.leader.referred.parts)
         if any(p.isVisible() and p.geometry().intersects(self.geometry()) for p in parts):
             d.room_changed()
 
@@ -456,7 +456,7 @@ class PathPanel(QtWidgets.QWidget):
         size = self.options.size().width(), self.options.size().height()
         inside, edge = self.options.inside.size(), 2 * D.BORDER["thick"]
         size = inside.width() + edge, inside.height() + edge
-        at = fold(box, size, self.display.avatar.measure(None), None)
+        at = beside(box, size, self.display.leader.measure(None), None)
         ms = FOLDS_MS if self.display.glide_ms > 0 and not self.options.isVisible() else 0
         self.options.unfold(drawn(at), drawn(box), ms)
         self.options.raise_()
@@ -521,7 +521,7 @@ class PathPanel(QtWidgets.QWidget):
         cut = None
         if on:
             cut = QtGui.QRegion(self.rect())
-            for node in self.display.avatar._nodes():
+            for node in self.display.leader._nodes():
                 if node.intersects(self.geometry()):
                     cut -= node.translated(-self.pos())
         if cut == self._cut:
@@ -544,7 +544,7 @@ class PathPanel(QtWidgets.QWidget):
         meant = d._widget(d._at) if d._at is not None else None
         if meant is not None and (meant is self or self.isAncestorOf(meant)):
             return False  # it is what is spoken of
-        return T.in_the_way(plain(self.geometry()), d.avatar.measure(d._at))
+        return T.in_the_way(plain(self.geometry()), d.leader.measure(d._at))
 
     def _picked(self, name: str) -> None:
         if name not in (T.DEPTH.name, T.BLUR.name):

@@ -154,8 +154,8 @@ def test_the_guide_opens_the_list_its_target_is_in(qtbot, panel):
     t = d.target("outer:outer 40")
     assert t.visible and "folded" in t.note
     d.guide.start("A test")
-    qtbot.wait(d.callout_box.deaf_ms + 50)
-    qtbot.mouseClick(d.callout_box.buttons["Start"], LEFT)
+    qtbot.wait(d.speaking_box.deaf_ms + 50)
+    qtbot.mouseClick(d.speaking_box.buttons["Start"], LEFT)
     assert d.guide.state == DRIVING
     d.guide.point("outer:outer 40", "This one.")
     assert panel.open == "outer" and d.light.isVisible()
