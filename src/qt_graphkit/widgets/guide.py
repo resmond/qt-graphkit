@@ -49,6 +49,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from graphkit_core import screen_map as M
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
@@ -66,10 +67,11 @@ from graphkit_core.guide import (
 )
 from graphkit_core.mwidget import design as D
 from graphkit_core.options import Choices
-from graphkit_core.screen_map import LARGE, area, framed
+from graphkit_core.screen_map import LARGE, ScreenMap, area, framed
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
-from graphkit_core.speaking_box.referred import ALONE, Around
+from graphkit_core.speaking_box.lines import things
+from graphkit_core.speaking_box.referred import ALONE, INSTEAD, Around
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
 from graphkit_core.talk.controls import SAID
@@ -82,6 +84,7 @@ from qt_graphkit.widgets.cues import CueLayer
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.marks import MarkLayer
 from qt_graphkit.widgets.mpanels import Panel
+from qt_graphkit.widgets.mwidget import MWidgetCardBody
 from qt_graphkit.widgets.overlays import FloatingCard, room_above, window_room
 from qt_graphkit.widgets.pointing import Light, Through, drawn, plain
 from qt_graphkit.widgets.receding import Receding
@@ -103,6 +106,7 @@ SPOKEN = 1.15  # the voice's words, against the callout's text
 TALLEST = 0.5  # of the window: how high they stand at most; longer ones scroll along
 BOX_WIDEST = 38  # em: for a long piece of code, before it is broken
 LONG_WORD = 14  # characters: a longer one may be broken, so that nothing is cut off
+MOST_NODES = 1500  # looked at for the map of the window: of more, each is too small to matter
 DEAF_MS = 400  # a new callout's choices take no click for so long: a double click is one answer
 SETTLE_MS = 150  # after a page's panel last moved, before the talk panel steps aside
 LEAST_SEEN = 60  # pixels that differ before a person sees that something changed
@@ -927,6 +931,8 @@ class GuideDisplay(QtCore.QObject):
         # where one of them opens, which is free until then: the box does not stand there (D107)
         self.kept_free: list[Callable[[], QtCore.QRect | None]] = []
         self.options: Choices | None = None  # what a person may choose at a step (``offer``)
+        self.presser = W.HAND  # who presses, while a target is pressed (``press``)
+        self.things: tuple[Rect, ...] = ()  # what a line should not run over, when last measured
         self._stirs = _Stirs(self, self._aside.start)
         add_targets(self.talk_panel, self.add)
         self.mark_layer = MarkLayer(self)  # the person's own numbered marks
@@ -1349,6 +1355,102 @@ class GuideDisplay(QtCore.QObject):
         y = rect.center().y() if rect.height() < 90 else rect.top() + 45
         return QtCore.QPoint(round(x), round(y))
 
+    # ---- what goes along with a script asks the display (D103 to D108) --------------------
+    # The speaking box's leader, the labels, the veil and the scriptpath use these, and nothing
+    # private: where a named target is, the room, the graph, what must be kept clear, the text
+    # size (``speaking_box.font()``), and whether things glide (``glide_ms``).
+    def where(self, name: str) -> QtCore.QRect | None:
+        """Where a named target is now, in the window's coordinates (None: not on the screen)."""
+        return self._rect(name)
+
+    @property
+    def spoken_of(self) -> str | None:
+        """The target that is spoken of now."""
+        return self._at
+
+    def speaks_of(self, widget: QtWidgets.QWidget) -> bool:
+        """Whether what is spoken of now is this widget, or in it."""
+        meant = self._widget(self._at) if self._at is not None else None
+        return meant is not None and (meant is widget or widget.isAncestorOf(meant))
+
+    def panels(self) -> list[QtWidgets.QWidget]:
+        """The window's panels that are seen now."""
+        kinds = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
+        return [p for kind in kinds for p in self.window.findChildren(kind) if self._drawn(p)]
+
+    def nodes(self) -> list[QtCore.QRect]:
+        """The boxes of the graph that are seen now, in the window's coordinates."""
+        graph = self._graph
+        if graph is None:
+            return []
+        port = graph.sync.node_graph.viewer().viewport()
+        if not self._drawn(port):
+            return []
+        to, seen, out = port.mapTo(self.window, QtCore.QPoint(0, 0)), port.rect(), []
+        for node_id in graph.graph.nodes:
+            rect = graph.node_rect(node_id)
+            if rect is not None and not (rect := rect.intersected(seen)).isEmpty():
+                out.append(rect.translated(to))
+                if len(out) == MOST_NODES:
+                    break
+        return out
+
+    def graph_picture(self, rect: QtCore.QRect) -> tuple[QtCore.QPoint, QtGui.QPixmap] | None:
+        """The graph as it is drawn under ``rect`` (in the window's coordinates): where in
+        ``rect`` its picture begins, and the picture (None: the graph is not there)."""
+        if self._graph is None:
+            return None
+        port = self._graph.sync.node_graph.viewer().viewport()
+        to = port.mapFrom(self.window, rect.topLeft())
+        part = QtCore.QRect(to, rect.size()).intersected(port.rect())
+        if not port.isVisible() or part.isEmpty():
+            return None
+        return part.topLeft() - to, port.grab(part)
+
+    def measure(self, name: str | None) -> ScreenMap:
+        """The map of the window as it is now (``graphkit_core.screen_map``; D103): its panels,
+        buttons, words and boxes, what is in use and what is kept free, and what is in scope.
+        ``name``: the target that is in focus."""
+        window, parts = self.window, []
+
+        def add(kind: str, rects) -> None:
+            parts.extend(M.Part(plain(r), kind) for r in rects if not r.isEmpty())
+
+        zero = QtCore.QPoint(0, 0)
+        cards = [QtCore.QRect(p.mapTo(window, zero), p.size()) for p in self.panels()]
+        add(M.PANEL, [*cards, self._talk_rect()])
+        entries = [e for e in self._entries.values() if e.kind == "button"]
+        add(M.BUTTON, [r for e in entries if (r := self._rect(e.name)) is not None])
+        in_use = [where() for where in (*self.in_use, *self.keep_off)]
+        in_use = [r for r in in_use if r is not None]
+        add(M.KEPT, [r for where in self.kept_free if (r := where()) is not None])
+        if self.marker_bar.isVisible():
+            in_use.append(self.marker_bar.geometry())
+        add(M.IN_USE, in_use)
+        add(M.WORDS, self._words())
+        add(M.NODE, self.nodes())
+        rect = self._rect(name) if name is not None else None
+        kind = M.NODE if (name or "").startswith("node:") else M.BUTTON
+        kind = M.AREA if name == self.ALL_NODES else kind
+        focus = M.Part(plain(rect), kind, M.FOCUS, name or "") if rect is not None else None
+        scope = [plain(r) for r in map(self._rect, self._keep) if r is not None]
+        margin = D.SPACE[1]
+        room = room_above(window).adjusted(margin, margin, -margin, -margin)
+        inch = M.inch_of(window.screen().physicalDotsPerInch())
+        equal = [a.target for a in self.leader.referred.around.also if a.kind == INSTEAD]
+        toward = M.around_all([plain(r) for r in map(self._rect, equal) if r is not None])
+        screen = M.picture(plain(room), parts, focus, scope, inch, toward)
+        self.things = things(screen)
+        return screen
+
+    def box_parts(self) -> tuple[QtWidgets.QWidget, ...]:
+        """The speaking box and what stands at it: its labels and its options."""
+        return (self.speaking_box, *self.leader.referred.parts)
+
+    def dim_again(self) -> None:
+        """Something came or went in front of the window: what is dimmed is looked at again."""
+        self.leader.referred.dim()
+
     # ---- graphkit_core.guide.Display -----------------------------------------------------
     def move_to(self, name: str, arrived: Callable[[], None]) -> None:
         name = self._meant(name)
@@ -1478,9 +1580,17 @@ class GuideDisplay(QtCore.QObject):
 
     def press(self, name: str, by: str = W.HAND) -> None:
         """Run the target's real action. ``by``: who presses, a script, an agent, or the person's
-        hand (a stand-in for the person, and whoever does not say)."""
+        hand (a stand-in for the person, and whoever does not say). A target that is a component's
+        switch reads it from ``presser``, and asks that component as whoever presses."""
         name = self._meant(name)
         self.light.flash()
+        before, self.presser = self.presser, by
+        try:
+            self._press(name, by)
+        finally:
+            self.presser = before
+
+    def _press(self, name: str, by: str) -> None:
         with self.pressing(by):
             if name.startswith("node:") and self._graph is not None:
                 self._graph.select([name[5:]])

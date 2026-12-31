@@ -347,7 +347,7 @@ class Referred(QtCore.QObject):
                 rect = rect.united(frame)
             out += d._ring(name, rect)[0].adjusted(-RING, -RING, RING, RING)
             if name == d._at:  # with the panel it is in, unless that is large itself
-                for panel in self.leader.panels():
+                for panel in d.panels():
                     at = QtCore.QRect(panel.mapTo(d.window, QtCore.QPoint(0, 0)), panel.size())
                     if at.contains(rect) and M.area(plain(at)) < M.LARGE * room:
                         out += at

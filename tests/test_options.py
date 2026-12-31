@@ -4,6 +4,7 @@ in the main window (D105)."""
 import pytest
 from graphkit_core import see_through
 from graphkit_core.model import Node
+from graphkit_core.mwidget import LayoutError, Refused
 from graphkit_core.options import Choices
 from graphkit_core.screen_map import shared
 from graphkit_core.sequence.run import ScriptRun
@@ -14,6 +15,7 @@ from test_box_leader import at, led  # noqa: F401 - the fixture
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets import PathPanel
+from qt_graphkit.widgets.channel import channel
 from qt_graphkit.widgets.pointing import plain
 
 SCRIPT = """
@@ -163,9 +165,24 @@ def panel(w):
     p.mouse = lambda: w.at
     p.find = lambda: w.run
     p.set_font(w.font())
-    p.turn(True)
-    p._timer.stop()  # the test looks by itself
+    assert p.op({"op": "show", "to": "strip"})  # the person asks for it
+    p.watch(False)  # the test looks by itself
     return p
+
+
+def heard(panel, *kinds):
+    """What the scriptpath tells on the one channel from now on, as (what, by whom); ``kinds``:
+    only these (none: all but that it was asked for, opened or closed)."""
+    told = []
+
+    def hear(event, widget):
+        wanted = event.what in kinds if kinds else event.what not in ("asked", "opened", "closed")
+        if widget is panel and wanted:
+            told.append((event.what, event.by))
+
+    channel().told.connect(hear)
+    panel.destroyed.connect(lambda: channel().told.disconnect(hear))
+    return told
 
 
 @pytest.fixture
@@ -289,8 +306,7 @@ def turn(panel, mods, up=True, sideways=False):
 
 def test_it_is_dragged_by_its_title_and_stays_there(w, opened, qtbot):
     panel = opened
-    title, was, told = panel.control.title, panel.pos(), []
-    panel.floated.connect(lambda: told.append(panel.floats.to_json()))
+    title, was, told = panel.control.title, panel.pos(), heard(panel)
     left, here = Qt.MouseButton.LeftButton, title.rect().center()
     qtbot.mousePress(title, left, pos=here)
     moved = QtGui.QMouseEvent(
@@ -304,11 +320,11 @@ def test_it_is_dragged_by_its_title_and_stays_there(w, opened, qtbot):
     QtWidgets.QApplication.sendEvent(title, moved)
     qtbot.mouseRelease(title, left, pos=here)
     assert (panel.pos() - was - QtCore.QPoint(200, -300)).manhattanLength() <= 4
-    assert len(told) == 1 and w.run.cursor.at == "one"
+    assert told == [("moved", "hand")] and w.run.cursor.at == "one"
     there = panel.pos()
     panel.place()
     assert panel.pos() == there
-    panel.reset()
+    assert panel.op({"op": "reset"})
     panel.pin(True)
     assert panel.pos() == was
 
@@ -326,7 +342,7 @@ def test_ctrl_and_the_wheel_scale_it_and_alt_makes_it_clearer(w, opened):
     turn(panel, Qt.KeyboardModifier.NoModifier)
     assert panel.floats.scale == 1.1 and panel.through == pytest.approx(0.1)
     kept = panel.floats.to_json()
-    panel.reset()
+    assert panel.op({"op": "reset"})
     assert not panel.unfolded and not panel.through  # the bar again
     panel.pin(True)
     assert panel.width() == wide
@@ -338,9 +354,9 @@ def test_ctrl_and_the_wheel_scale_it_and_alt_makes_it_clearer(w, opened):
 def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
     panel = opened
     right = Qt.MouseButton.RightButton
-    qtbot.mousePress(panel.control.title, right)
+    qtbot.mouseClick(panel.control.title, right)
     assert not panel.options.isVisible()
-    qtbot.mousePress(panel.control.title, right, CTRL)
+    qtbot.mouseClick(panel.control.title, right, CTRL)
     assert panel.options.isVisible() and list(panel.options.buttons) == ["depth", "look"]
     assert not panel.options.geometry().intersects(panel.geometry())
     assert w.rect().contains(panel.options.geometry()) and not panel.options.settled
@@ -354,7 +370,7 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
     panel.options.buttons["look"]["stronger"].click()  # one value for the card and the box
     assert panel.control.look == "stronger" and w.display.leader.look == "stronger"
     assert w.display.leader.tether.look.thick > thick
-    qtbot.mousePress(panel.control.title, right, CTRL)
+    qtbot.mouseClick(panel.control.title, right, CTRL)
     assert not panel.options.isVisible()
 
 
@@ -362,9 +378,9 @@ def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
     d, box = w.display, w.display.speaking_box
     bubble, right, spot = d.leader.referred.bubble, Qt.MouseButton.RightButton, QtCore.QPoint(5, 5)
     assert list(bubble.buttons) == ["pace", "across"]  # what the step asks
-    qtbot.mousePress(box, right, pos=spot)
+    qtbot.mouseClick(box, right, pos=spot)
     assert list(bubble.buttons) == ["pace", "across"]
-    qtbot.mousePress(box, right, CTRL, pos=spot)
+    qtbot.mouseClick(box, right, CTRL, pos=spot)
     assert bubble.isVisible() and list(bubble.buttons) == ["way", "end", "small-shows", "look"]
     assert not bubble.settled  # a setting is not asked in rounds
     assert not bubble.geometry().intersects(box.geometry()) and w.rect().contains(bubble.geometry())
@@ -378,15 +394,15 @@ def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
     bubble.buttons["look"]["stronger"].click()
     assert d.leader.look == "stronger" and d.leader.tether.look.thick > thick
     assert d.guide.state == "driving"  # a click there does not pause the guide
-    qtbot.mousePress(box, right, CTRL, pos=spot)  # away again: what the step asks is back
+    qtbot.mouseClick(box, right, CTRL, pos=spot)  # away again: what the step asks is back
     assert bubble.isVisible() and list(bubble.buttons) == ["pace", "across"]
     w.run.go("far")
     at(w, qtbot, "far")  # a step that asks nothing: the settings are there all the same
     assert not bubble.isVisible()
-    qtbot.mousePress(box, right, CTRL, pos=spot)
+    qtbot.mouseClick(box, right, CTRL, pos=spot)
     assert bubble.isVisible() and list(bubble.buttons) == ["way", "end", "small-shows", "look"]
     assert bubble.buttons["way"]["fade"].isChecked()
-    qtbot.mousePress(box, right, CTRL, pos=spot)
+    qtbot.mouseClick(box, right, CTRL, pos=spot)
     assert not bubble.isVisible()
 
 
@@ -394,7 +410,7 @@ def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, opene
     panel = opened
     d = w.display
     node = QtCore.QRect(panel.pos() + QtCore.QPoint(100, 60), QtCore.QSize(80, 40))
-    d.leader._nodes = lambda: [node]
+    d.nodes = lambda: [node]
     d.options.pick("depth", "behind")
     panel.settle()
     spot = QtCore.QPoint(140, 80)
@@ -435,22 +451,21 @@ def test_it_begins_as_a_bar_that_the_resting_mouse_opens_and_a_click_pins(w, pan
     w.now += see_through.LEAVES + 0.01
     panel.look()
     assert not panel.unfolded and panel.geometry() == bar
-    told = []
-    panel.floated.connect(lambda: told.append(panel.floats.to_json()["pinned"]))
+    told = heard(panel, "changed")
     qtbot.mouseClick(folded.step, Qt.MouseButton.LeftButton)
     w.now += 99
     panel.look()
-    assert panel.unfolded and told == [True] and panel.icon.isChecked()
+    assert panel.unfolded and len(told) == 1 and panel.floats.pinned and panel.icon.isChecked()
     w.at = panel.icon.mapToGlobal(panel.icon.rect().center())
     panel.icon.click()
-    assert not panel.unfolded and told == [True, False]
+    assert not panel.unfolded and len(told) == 2 and not panel.floats.pinned
     w.now += 99
     panel.look()  # the mouse that folded it is still there
     assert not panel.unfolded
 
 
 def test_the_bars_buttons_do_not_open_it_and_move_the_script(w, panel, qtbot):
-    b, told = panel.folded.buttons, []
+    b, told = panel.folded.buttons, heard(panel, "stopped")
     rest(w, panel, b["next"].mapTo(panel, b["next"].rect().center()))
     assert not panel.unfolded
     b["next"].click()
@@ -458,9 +473,8 @@ def test_the_bars_buttons_do_not_open_it_and_move_the_script(w, panel, qtbot):
     assert panel.folded.step.text() == "step 2 [3]" and w.display.guide.state == "driving"
     b["previous"].click()
     at(w, qtbot, "one")
-    panel.done.connect(lambda: told.append(True))
-    b["done"].click()
-    assert told == [True]
+    b["done"].click()  # the person is done with the script: the host is told, and leaves it
+    assert told == [("stopped", "hand")]
 
 
 def test_it_unfolds_out_of_the_bar_and_the_box_does_not_go_away_for_it(w, panel, qtbot):
@@ -558,3 +572,100 @@ def test_another_distance_counts_when_it_comes_back(w, qtbot):
     qtbot.waitUntil(lambda: not d.leader.moving, timeout=5000)
     after = gaps(plain(box.geometry()), plain(d._rect("accept")))
     assert after[1] - before[1] > 40, (before, after)
+
+
+# ---- the scriptpath as a described component (D88 to D90): one door, one channel ----
+def test_it_is_asked_through_one_door_by_the_hand_and_by_a_script(w, qtbot):
+    panel = PathPanel(w.display, clock=lambda: 0.0)
+    panel.find = lambda: w.run
+    panel.set_font(w.font())
+    panel.watch(False)
+    told = heard(panel, "asked", "opened", "closed", "moved", "resized", "changed")
+    d = panel.describes
+    assert (
+        d.shows == ("hidden", "strip", "open") and d.starts == "strip" and panel.level == "hidden"
+    )
+    assert d.takes == ("show", "place", "zoom", "show through") and d.opens_after_resting == 0.35
+    # a script asks by its switch: that counts as the person's, and is told as the script's
+    assert panel.op({"op": "show", "to": "strip", "by": "script"})
+    assert panel.isVisible() and panel.level == "strip" and not panel.unfolded
+    assert told == [("asked", "script"), ("opened", "script")]
+    del told[:]
+    assert panel.op({"op": "show", "to": "open"})  # the hand: pinned open
+    panel.settle()
+    assert panel.level == "open" and panel.unfolded and panel.floats.pinned
+    assert told == [("asked", "hand"), ("changed", "hand"), ("opened", "hand")]
+    del told[:]
+    was = panel.pos()
+    assert panel.op({"op": "place", "to": [0.5, 0.0], "by": "script"})
+    assert panel.pos() != was and panel.floats.share == (0.5, 0.0)
+    assert panel.op({"op": "zoom", "to": 1.3})
+    assert panel.floats.scale == 1.3
+    assert panel.op({"op": "show through", "to": 0.4, "by": "script"})
+    assert dict(panel.floats.clear) == {"gives": 0.4}
+    assert told == [("moved", "script"), ("resized", "hand"), ("changed", "script")]
+    # what the person set is theirs until they ask again: an agent is refused, and nothing moves
+    there, kept = panel.pos(), panel.floats
+    for op in (
+        {"op": "place", "to": [0, 1]},
+        {"op": "zoom", "to": 1},
+        {"op": "show through", "to": 0.1},
+        {"op": "show", "to": "strip"},
+        {"op": "show", "to": "hidden"},
+        {"op": "reset"},
+    ):
+        assert not panel.op({**op, "by": "agent"})
+        with pytest.raises(Refused, match="stays as the person set it"):
+            panel.op({**op, "by": "agent"}, strict=True)
+    assert panel.pos() == there and panel.floats == kept and panel.level == "open"
+    assert panel.op(
+        {"op": "zoom", "to": 1.3, "by": "agent"}
+    )  # saying again what is so is let through
+    with pytest.raises(LayoutError, match="does not take 'size'"):
+        panel.op({"op": "size", "to": [3, 4]}, strict=True)
+    assert not panel.op({"op": "show", "to": "full"})  # a level it has not
+    # "reset" asks for the default; then it is nobody's, and an agent may ask
+    assert panel.op({"op": "reset", "by": "script"})
+    assert panel.floats == type(panel.floats)() and panel.level == "strip"
+    assert panel.op({"op": "zoom", "to": 0.9, "by": "agent"}) and panel.floats.scale == 0.9
+    assert panel.op({"op": "show", "to": "hidden", "by": "agent"}) and not panel.isVisible()
+    assert panel.level == "hidden" and not panel.on
+
+
+def test_what_the_resting_pointer_does_is_the_rules_and_never_undoes_a_pin(w, panel):
+    told = heard(panel, "asked", "opened", "closed")
+    rest(w, panel, panel.folded.mapTo(panel, panel.folded.step.geometry().center()))
+    assert panel.unfolded and told == [("opened", "rule")]  # nobody asked: the pointer rested
+    w.at = QtCore.QPoint(-9999, -9999)
+    panel.look()
+    w.now += see_through.LEAVES + 0.01
+    panel.look()
+    assert not panel.unfolded and told == [("opened", "rule"), ("closed", "rule")]
+    assert panel.op({"op": "show", "to": "open"})
+    w.now += 99
+    panel.look()  # the pointer is away for long: the pin is the person's, and holds
+    assert panel.unfolded and panel.level == "open"
+    panel.over()  # the script is over: the next one begins without it, and the pin is kept
+    assert not panel.isVisible() and not panel.on and panel.floats.pinned
+    assert panel.op({"op": "show", "to": "strip", "by": "script"})
+    assert panel.isVisible() and panel.unfolded  # as the person pinned it
+
+
+def test_it_goes_by_what_its_description_says(w):
+    from graphkit_core.mwidget.kinds import described
+
+    slow = described("floating panel", opens_after_resting=2.0, in_the_way="stays in front")
+    w.display.options = None  # no person's setting: what it declares counts
+    panel = PathPanel(w.display, slow, {"wide": 30}, clock=lambda: w.now)
+    w.now, w.at = 0.0, QtCore.QPoint(-9999, -9999)
+    panel.mouse = lambda: w.at
+    panel.find = lambda: w.run
+    panel.set_font(w.font())
+    assert panel.op({"op": "show", "to": "strip"})
+    panel.watch(False)
+    assert panel._depth() == see_through.FRONT and panel.folds.rests == 2.0
+    rest(w, panel, panel.folded.mapTo(panel, panel.folded.step.geometry().center()))
+    assert not panel.unfolded  # the usual 0.35 s are not enough for this one
+    w.now += 2.0
+    panel.look()
+    assert panel.unfolded and panel.width() <= 30 * panel.fontMetrics().height()

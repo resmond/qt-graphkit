@@ -125,6 +125,7 @@ def test_a_share_runs_from_nothing_to_all_and_then_what_follows(win, qtbot):
     seen, done = [], []
     arranger.run(win, "way", 120, seen.append, lambda: done.append(True))
     assert arranger.running(win, "way") and arranger.aim(win, "way") == 1.0 and not done
+    assert seen == [0.0]  # it begins where it starts, at once
     qtbot.waitUntil(lambda: bool(done), timeout=3000)
     assert seen[-1] == 1.0 and seen == sorted(seen) and len(seen) > 2 and done == [True]
     assert not arranger.running(win, "way") and arranger.share(win, "way") is None
@@ -162,6 +163,7 @@ def test_a_run_can_be_brought_to_its_end_or_left_where_it_is(win, qtbot):
     assert not arranger.finish(win, "way")  # none runs
     arranger.run(win, "way", 5000, seen.append, lambda: done.append("second"), start=0.25, to=0.75)
     assert arranger.aim(win, "way") == 0.75 and arranger.share(win, "way") == 0.25
+    assert seen[-1] == 0.25
     arranger.cancel(win, "way")
     assert not arranger.running(win, "way") and done == ["first"] and seen[-1] != 0.75
     arranger.run(win, "way", 5000, seen.append, lambda: done.append("third"))

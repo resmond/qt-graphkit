@@ -214,8 +214,13 @@ class _Run(QtCore.QVariantAnimation):
         super().__init__(owner)
         self.step: Callable[[float], object] = lambda share: None
         self.done: Callable[[], object] = lambda: None
-        self.valueChanged.connect(lambda share: self.step(float(share)))
+        self.stepped = False  # since it began
+        self.valueChanged.connect(self._step)
         self.finished.connect(lambda: self.done())
+
+    def _step(self, share) -> None:
+        self.stepped = True
+        self.step(float(share))
 
 
 def _halt(move: _Run) -> None:
@@ -235,10 +240,11 @@ def run(
     start: float = 0.0,
     to: float = 1.0,
 ) -> None:
-    """``step(share)`` as a share runs from ``start`` to ``to`` over ``ms``, then ``done()``. One
-    run for each name an owner gives: asked again, it begins anew. ``within``: the widget whose
-    window says whether things move (the owner, if that is a widget). With "reduced motion" there,
-    or without a time, it is at its end at once: ``step(to)``, then ``done()``."""
+    """``step(share)`` as a share runs from ``start`` to ``to`` over ``ms``, then ``done()``. It
+    begins with ``step(start)``, before this returns. One run for each name an owner gives: asked
+    again, it begins anew. ``within``: the widget whose window says whether things move (the
+    owner, if that is a widget). With "reduced motion" there, or without a time, it is at its end
+    at once: ``step(to)``, then ``done()``."""
     move = kept(owner, RUN + name)
     if move is None:
         move = kept(owner, RUN + name, lambda: _Run(owner))
@@ -258,7 +264,10 @@ def run(
         move.setStartValue(float(start))
         move.setEndValue(float(to))
     _glides().add(move)
+    move.stepped = False
     move.start()
+    if not move.stepped:  # Qt says a value only when it is another one than the last
+        move._step(float(start))
     if pressed():
         move.pause()
 

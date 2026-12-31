@@ -25,19 +25,15 @@ from graphkit_core.speaking_box import stand as P
 from graphkit_core.speaking_box import travel as T
 
 from qt_graphkit._qt import QtCore, QtWidgets
-from qt_graphkit.widgets.mpanels import Panel
-from qt_graphkit.widgets.mwidget import MWidgetCardBody
-from qt_graphkit.widgets.overlays import FloatingCard, room_above
+from qt_graphkit.widgets.overlays import room_above
 from qt_graphkit.widgets.pointing import Light, Tether, ZoneLayer, drawn, plain
 from qt_graphkit.widgets.referred import Referred
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
 
-PANELS = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
 LEISURE = 3.2  # times the pointer's glide: what the paces are measured against (``moving``)
 JUMPS = 24  # px: a correction this small is not worth a glide
-MOST_NODES = 1500  # looked at: of more, each is too small to matter
 RUNS = QtCore.QAbstractAnimation.State.Running
 LOOKS_MS = 1000  # between two looks at the window while the zones are shown
 
@@ -49,7 +45,6 @@ class BoxLeader(QtCore.QObject):
         self.tether, self.layer = Tether(display.window), ZoneLayer(display.window)
         self.at: Rect | None = None  # where the box stands, or is going to
         self.start: L.Point | None = None  # where its line begins
-        self.things: tuple[Rect, ...] = ()  # what a line should not run over, when last measured
         self.next: tuple | None = None  # what the box holds when it arrives (``prepare``)
         self._from = self._to = QtCore.QPointF()
         self.travels = False
@@ -167,64 +162,13 @@ class BoxLeader(QtCore.QObject):
         return False
 
     # ---- the map of the window -----------------------------------------------------------------
-    def panels(self) -> list[QtWidgets.QWidget]:
-        """The window's panels that are seen now."""
-        d = self.display
-        return [p for kind in PANELS for p in d.window.findChildren(kind) if d._drawn(p)]
-
     def measure(self, name: str | None) -> M.ScreenMap:
-        """What is where now; ``name``: the target that is in focus."""
-        d, window, parts = self.display, self.display.window, []
-
-        def add(kind: str, rects) -> None:
-            parts.extend(M.Part(plain(r), kind) for r in rects if not r.isEmpty())
-
-        zero = QtCore.QPoint(0, 0)
-        cards = [QtCore.QRect(p.mapTo(window, zero), p.size()) for p in self.panels()]
-        add(M.PANEL, [*cards, d._talk_rect()])
-        entries = [e for e in d._entries.values() if e.kind == "button"]
-        add(M.BUTTON, [r for e in entries if (r := d._rect(e.name)) is not None])
-        in_use = [where() for where in (*d.in_use, *d.keep_off)]
-        in_use = [r for r in in_use if r is not None]
-        add(M.KEPT, [r for where in d.kept_free if (r := where()) is not None])
-        if d.marker_bar.isVisible():
-            in_use.append(d.marker_bar.geometry())
-        add(M.IN_USE, in_use)
-        add(M.WORDS, d._words())
-        add(M.NODE, self._nodes())
-        rect = d._rect(name) if name is not None else None
-        kind = M.NODE if (name or "").startswith("node:") else M.BUTTON
-        kind = M.AREA if name == d.ALL_NODES else kind
-        focus = M.Part(plain(rect), kind, M.FOCUS, name or "") if rect is not None else None
-        scope = [plain(r) for r in map(d._rect, d._keep) if r is not None]
-        margin = D.SPACE[1]
-        room = room_above(window).adjusted(margin, margin, -margin, -margin)
-        inch = M.inch_of(window.screen().physicalDotsPerInch())
-        equal = [a.target for a in self.referred.around.also if a.kind == R.INSTEAD]
-        toward = M.around_all([plain(r) for r in map(d._rect, equal) if r is not None])
-        screen = M.picture(plain(room), parts, focus, scope, inch, toward)
-        self.things = L.things(screen)
-        return screen
+        """What is where now (the display measures it); ``name``: the target that is in focus."""
+        return self.display.measure(name)
 
     def line(self, box: QtCore.QRect, target: QtCore.QRect) -> tuple[L.Point, L.Point]:
         """The line from the box, or from a label, to its target (``lines.line``)."""
-        return L.line(plain(box), plain(target), self.things)
-
-    def _nodes(self) -> list[QtCore.QRect]:
-        graph = self.display._graph
-        if graph is None:
-            return []
-        port = graph.sync.node_graph.viewer().viewport()
-        if not self.display._drawn(port):
-            return []
-        to, seen, out = port.mapTo(self.display.window, QtCore.QPoint(0, 0)), port.rect(), []
-        for node_id in graph.graph.nodes:
-            rect = graph.node_rect(node_id)
-            if rect is not None and not (rect := rect.intersected(seen)).isEmpty():
-                out.append(rect.translated(to))
-                if len(out) == MOST_NODES:
-                    break
-        return out
+        return L.line(plain(box), plain(target), self.display.things)
 
     # ---- from step to step ---------------------------------------------------------------------
     def leaves(self) -> None:
