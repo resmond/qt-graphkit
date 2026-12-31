@@ -3742,3 +3742,45 @@ to come back and work on it; until then it is a distraction.
 - **qt-graphkit-app:** passes the setting at the start and when the settings change, and has the tick.
 
 **To look at again:** when the panel is worked on.
+
+## D120. A step offers answers, and the button says Save while one is typed (provisional) — 2026-12-31
+
+**Context.** The owner went through two live reviews in one window and typed every answer into the speaking box. Most answers were
+"yes", often with a refinement in a second note. Once an answer was typed and Next was pressed without Enter: the note was kept, but
+nothing said so, and it was typed again at the next step.
+
+**Decided by the owner.**
+- **Offered answers are tried in the options of the speaking box,** first for questions that are answered with yes or no.
+- **They fold out of the box by themselves,** when the question is asked, above any pick that is adjusted. This is an exception, for
+  answers only, to "a step folds nothing out by itself" (D114): an answer behind the menu would be more work than typing it.
+  Settings stay behind the menu.
+- **A plain one is kept with one click and the script goes on:** one click for every yes.
+- **One that takes a comment** is the same entry with a small pencil after its words. The click keeps it and puts the answer box in
+  use; what is typed then is kept with it.
+- **The button Next reads Save once an answer is typed,** keeps it on a click without going on, and reads Next again.
+
+**How.**
+1. **A step names its answers among its options:** `{ kind = "answer", says = "No", comment = true }` (graphkit-core
+   `options.entries`; the kind is built now). An answer needs a question, and no two say the same. They are no setting: not asked in
+   rounds, not remembered from step to step.
+2. **Only where the box takes the answer itself** (`speaking_box.offers`): a host keeps answers, and no other window has the question.
+   While the presenter's window is open none are offered.
+3. **What is kept** (`sequence.answers`): a line of the answers file as before, with two more fields, `chosen` and `comment`; `answer`
+   is both, as a person would write it ("No: the letters are too small"). A typed note has neither field. A choice is kept when it
+   is clicked, and again with its comment when that is kept, so nothing is lost if the script is left between the two; the last
+   line counts, as with typed notes.
+4. **The step stays** after an answer with a comment, and after a plain one where the step waits for something else than Next.
+5. **Save** (`speaking_box.notes`): the button reads it while the answer box holds words that are not kept. It is as wide for either
+   word. Every other way of going on keeps what was typed, as before. The presenter's window had this rule already (D100), in its
+   own words, and is left as it is.
+6. **The chosen answer is marked,** in the colour of what it folds out of, also when the person comes back to the step.
+7. **A rehearsal can be run in one window** (`--one-window` with `--screen`): only then the box has the questions. It checks that
+   the answers fold out by themselves with a place of their own, that each is kept as it says, that one with a comment puts the
+   answer box in use, and the three states of the button. The stand-in takes the first plain answer, as a person who says yes does.
+
+**What it does not do.** No offered answers in the presenter's window. "More about this" and jumps are still data only. What folds
+out moves to a new place when the box changes its size, as the options always did; with an answer box that opens under a click
+this is seen more often.
+
+**Provisional** until the owner has been through its live review (`examples/speaking-box/scripts/offered-answers.toml`).
+**Amends** D114 (what folds out by itself; the button of the answer box) and D116 (answers are built).

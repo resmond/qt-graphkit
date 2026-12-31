@@ -24,11 +24,13 @@ the box. That code is fenced in `widgets/guide.py` and is the first thing named 
 | `also = [{ target, says, kind, tick }]` | Up to three more targets, each with a label. `kind`: `together` (with the main target), `instead` (several equal ones, numbered; the step has no `target`) or `standing` (it stays from step to step until it is ticked; two at most in a script) |
 | `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
 | `options = ["pace"]` | The open picks that a step is about (`pace`, `across`, `down`). The box's menu marks them; nothing folds out by itself |
+| `options = [{ kind = "answer", says = "Yes" }, { kind = "answer", says = "No", comment = true }]` | Answers that the step offers to its `question`. They fold out of the box by themselves, where the box takes the answer. `comment = true` gives one room for a comment. They may stand beside picks in the same list |
 | `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
 | `<first>...</first>` in `text`, `spoken`, `spoken_more` | What is said on the first pass only. On a repeat it is left out, and the box offers **Explain again** |
 
 A script that offers a pick which is not open is refused when it is read, with the file, the step and the
-reason. So is one that names a kind of entry which is not built.
+reason. So is one that names a kind of entry which is not built ("more about this", a jump), one that
+offers an answer at a step without a question, and one with two answers that say the same.
 
 ## What the person can do with it
 
@@ -47,6 +49,19 @@ reason. So is one that names a kind of entry which is not built.
   keeps the answer: the box is emptied, one line again at its own width, and says "Saved". A click takes
   it up for another note, empty and without that word; the last note is the answer that counts, and every
   note is kept. Clear only empties what is typed.
+- **See that a typed answer is not kept yet:** while the answer box holds words that are not kept, the
+  button that goes on reads **Save**. A click on it keeps them as Enter does and stays at the step; the
+  answer box says "Saved", and the button reads **Next** again. Emptying the answer box does the same to
+  the button. The button is as wide for either word, so nothing moves under the hand. Every other way of
+  going on (the scriptpath, the space bar, the script by itself) keeps what was typed, as before.
+- **Click an answer that the step offers.** They fold out of the box with the question, by themselves,
+  under the words "Your answer" and above any pick that is adjusted. A plain one is kept with one click,
+  as if it had been typed and kept with Enter, and the script goes on at once; where the step waits for
+  something else it is only kept, and marked. One with a small pencil after its words takes a comment:
+  the click keeps it, marks it and puts the answer box in use, empty. What is typed and kept then is
+  kept with it ("No: the letters are too small"). Going on without typing leaves the choice alone. The
+  one that counts is marked when the person comes back to the step. They are offered only where the box
+  takes the answer itself: while the presenter's window has the question, none are.
 - **Fold the options away** and out again with the box's Options button. In the options: a pick counts at
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
@@ -100,8 +115,13 @@ One widget (`widgets.options.Options`) for two owners: the speaking box and the 
 
 - **It draws entries.** Four kinds are defined as data (`graphkit_core.options.entries`): a setting; an
   offered answer to the step's question, with room for a comment; "more about this"; a jump to a
-  document, a view or another script. **Only settings are built.** Each kind has a drawer of its own, so
-  nothing else changes when the next kind is built.
+  document, a view or another script. **Settings and offered answers are built.** Each kind has a
+  drawer of its own, so nothing else changes when the next kind is built.
+- **Offered answers stand first, in one row,** all at once: they are not asked in rounds, are no
+  setting of the person's, and nothing of them is remembered from step to step. The widget says that
+  one was clicked (`answered`); what that means is its owner's (`SpeakingBox.choose`), who also says
+  what stands on each and which one is chosen. The chosen one has the colour of what it folds out of,
+  and is as large as the others.
 - **Rounds.** A spread that is a scale offers its last pick in the middle and one option to either
   side. After "Show me" the next round is around the pick. Two spreads are asked at a time; "Settled"
   brings in the next one.
@@ -160,6 +180,11 @@ panel.restore(kept_place)  # Floating.to_json() of last time
 - **What goes along with a script knows the display by a small interface** (`widgets.scene.Scene`):
   where a named target is, the room and its map, the graph, what must be kept clear, the text size,
   whether things glide.
+- **A host that keeps answers** says so to the box (`box.takes_notes = True`) and is told what to keep:
+  `box.noted(text)` for a typed note, `box.chose(chosen, comment)` for an offered answer and the comment
+  typed to it. Before the question goes it asks `box.keep_typed()`, and for the question that comes it
+  says what is kept and which offered answer that chose: `box.show_note(text, chosen)`. A stand-in for
+  the person answers through the display: `display.offered()` and `display.answer_offered("Yes")`.
 
 ## Where it is
 
@@ -168,6 +193,7 @@ panel.restore(kept_place)  # Floating.to_json() of last time
 | Scriptpath in both windows | `floating`, `see_through` | `widgets/scriptpath.py` (the card), `path_panel.py`, `path_bar.py` |
 | Screen map | `screen_map` | measured by `GuideDisplay.measure` |
 | Speaking box | `speaking_box/stand`, `lines`, `travel`, `forms`, `settings` | `widgets/speaking_box.py` (the box), `box_leader.py`, `pointing.py` |
+| Its answer box, and offered answers | `speaking_box/notes`, `offers`; `sequence/answers` | `widgets/script_notes.py`, `speaking_box.py`, `referred.py`, `options.py` |
 | What a step refers to | `speaking_box/referred` | `widgets/referred.py` |
 | Options | `options/rounds`, `fold`, `showing`, `entries` | `widgets/options.py` |
 
