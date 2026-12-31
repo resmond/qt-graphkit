@@ -196,6 +196,12 @@ class Tether(Through):
         self.end = ARROW
         self._bracket = QtCore.QLineF()  # along the edge of the target
 
+    @property
+    def bracket_line(self) -> QtCore.QLineF:
+        """Of a line that ends in a bracket: where that lies, along the edge of its target (a
+        line of no length: it ends in something else)."""
+        return self._bracket
+
     def head(self) -> float:
         """The arrow's length, in px; the ball is as wide."""
         return 8 + 4 * self.thick()

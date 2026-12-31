@@ -1124,6 +1124,10 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         placing of an agent's own guiding."""
         self._place_callout()
 
+    def widget_of(self, name: str) -> QtWidgets.QWidget | None:
+        """The widget a named target is in (None: there is no such target)."""
+        return self._widget(name)
+
     def speaks_of(self, widget: QtWidgets.QWidget) -> bool:
         """Whether what is spoken of now is this widget, or in it."""
         meant = self._widget(self._at) if self._at is not None else None
