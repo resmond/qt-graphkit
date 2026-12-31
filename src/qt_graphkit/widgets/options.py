@@ -10,7 +10,9 @@ D90): it belongs to another component, stands beside it and goes along with it.
   drawer of their own, and nothing else here changes for them.
 - **Offered answers stand first, in one row,** all at once and not in rounds. A click on one
   says so (``answered``); what that means is its owner's, who also says what stands on each
-  (``offers``) and which one is chosen (``choose``).
+  (``offers``) and which one is chosen (``choose``). Beside them stands a pencil, where its
+  owner has one (``offers_pencil``): the person turns it on to add a comment to the answer they
+  click (``refining``; its owner says whether it is on: ``set_refines``).
 - **"Show me", "Compare" and "Settled" ask graphkit-core:** ``options.showing.Showing`` says what
   is shown, in which order and for how long, ``options.rounds.Choices`` what is asked in this
   round. A pick counts at once, and moves nothing under the hand.
@@ -68,6 +70,7 @@ class Options(QtWidgets.QFrame):
     changed = Signal()
     resets = Signal()
     answered = Signal(object)  # the ``Entry`` of an offered answer that was clicked
+    refining = Signal(bool)  # the person turned the pencil beside the answers on, or off
 
     def __init__(
         self,
@@ -96,6 +99,10 @@ class Options(QtWidgets.QFrame):
         self.offers: Callable[[Entry], tuple[str, str]] = lambda entry: (entry.says, "")
         self.offers_title = ""
         self.chosen = ""
+        # the pencil beside them: its sign and its tip (None: there is none), and whether it is on
+        self.offers_pencil: tuple[str, str] | None = None
+        self.pencil: QtWidgets.QPushButton | None = None
+        self.refines = False
         self._offered: dict[str, Entry] = {}
         self.choices: Choices | None = None
         self.showing = Showing(None, tours)  # "Show me" and "Compare": the rule is graphkit-core's
@@ -195,7 +202,7 @@ class Options(QtWidgets.QFrame):
                     w.hide()
                     w.deleteLater()
         self.buttons, self.settled, self.compare, self.answers = {}, {}, {}, {}
-        self.show_me = self.once_more = self.reset = None
+        self.show_me = self.once_more = self.reset = self.pencil = None
         colour = D.swatch_colour(D.STRIP.swatch, scheme_at())
         c = D.COLOURS[scheme_at()]
         self.setStyleSheet(
@@ -208,6 +215,13 @@ class Options(QtWidgets.QFrame):
             f"border-radius: {D.RADII['small']}px; padding: {D.SPACE[0]}px {D.SPACE[2]}px; }}"
             f"#guide-answer:hover {{ background: {c['hover']}; }}"
             f"#guide-answer:checked {{ background: {colour}; color: {c['surface']}; "
+            f"border-color: {colour}; }}"
+            # the pencil beside them is round, so that it is not taken for one more answer
+            f"#guide-pencil {{ background: transparent; color: {c['text-dim']}; "
+            f"border: {D.BORDER['thin']}px solid {c['control-edge']}; "
+            f"border-radius: {D.RADII['pill']}px; padding: {D.SPACE[0]}px {D.SPACE[1]}px; }}"
+            f"#guide-pencil:hover {{ background: {c['hover']}; }}"
+            f"#guide-pencil:checked {{ background: {colour}; color: {c['surface']}; "
             f"border-color: {colour}; }}"
         )
         font, shown = self._font, self.shown()
@@ -266,6 +280,14 @@ class Options(QtWidgets.QFrame):
             b.setChecked(entry.says == self.chosen)
             line.addWidget(b)
         line.addStretch(1)
+        if self.offers_pencil is not None:
+            sign, tip = self.offers_pencil
+            b = self.pencil = self._button(sign, tip, self._pencilled, font)
+            b.setObjectName("guide-pencil")
+            b.setAccessibleName(tip)
+            b.setCheckable(True)
+            b.setChecked(self.refines)
+            line.addWidget(b)
         self.rows.addLayout(line)
 
     def say_offers(self) -> None:
@@ -273,6 +295,18 @@ class Options(QtWidgets.QFrame):
         again (the words stay, so nothing changes its size)."""
         for says, b in self.answers.items():
             b.setToolTip(self.offers(self._offered[says])[1])
+
+    def _pencilled(self) -> None:
+        on = not self.refines
+        self.set_refines(self.refines)  # the click itself turns nothing: its owner says so
+        self.refining.emit(on)
+
+    def set_refines(self, on: bool) -> None:
+        """Whether a comment goes with the answer that is clicked next: the pencil is on."""
+        self.refines = on
+        if self.pencil is not None:
+            self.pencil.setChecked(on)
+        self.say_offers()
 
     def _answered(self, entry: Entry) -> None:
         self.choose(self.chosen)  # the click itself marks nothing: its owner says what counts

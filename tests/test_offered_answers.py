@@ -21,7 +21,7 @@ question = "Is it clear?"
 options = [
   "pace",
   { kind = "answer", says = "Yes" },
-  { kind = "answer", says = "No", comment = true },
+  { kind = "answer", says = "No" },
 ]
 [[step]]
 name = "press"
@@ -66,8 +66,9 @@ def test_offered_answers_fold_out_by_themselves_above_what_is_adjusted(w, qtbot)
     box, bubble = d.speaking_box, referred.options
     assert bubble.isVisible() and box.options.isVisible()  # nobody asked: the step offers them
     assert list(bubble.answers) == ["Yes", "No"] and bubble.buttons == {}
-    assert [b.text() for b in bubble.answers.values()] == ["Yes", f"No {O.PENCIL}"]
+    assert [b.text() for b in bubble.answers.values()] == ["Yes", "No"]
     assert bubble.answers["Yes"].toolTip() == O.TIP_GOES_ON
+    assert bubble.pencil.text() == O.PENCIL and not bubble.pencil.isChecked()  # beside them
     assert not bubble.geometry().intersects(box.geometry()) and w.rect().contains(bubble.geometry())
     assert not any(b.isChecked() for b in bubble.answers.values())
     assert box.notes.isVisible()  # the answer box stays, for an answer that fits none of them
@@ -113,17 +114,26 @@ def test_a_stand_in_answers_through_the_display_and_a_double_click_is_one_answer
     assert box.deaf
     bubble.answers["Yes"].click()
     assert w.kept == [] and w.run.cursor.at == "one" and not bubble.answers["Yes"].isChecked()
-    d.answer_offered("Yes")  # a stand-in is not a hasty hand
-    assert w.kept == [("Yes", "")]
+    d.answer_offered("No", comment=True)  # a stand-in is not a hasty hand; as with the pencil on
+    assert w.kept == [("No", "")] and w.run.cursor.at == "one" and box.notes.open
+    d.answer_offered("Yes")
+    assert w.kept[-1] == ("Yes", "")
     box.deaf_ms = 0
     at(w, qtbot, "press")
     box.options.click()  # folded away: none is offered for a click
     assert d.offered() == ()
 
 
-def test_an_answer_with_a_comment_puts_the_answer_box_in_use_and_both_are_kept(w, qtbot):
+def test_with_the_pencil_on_an_answer_puts_the_answer_box_in_use_and_both_are_kept(w, qtbot):
     d, bubble = w.display, w.display.leader.referred.options
     box = d.speaking_box
+    bubble.pencil.click()  # the person wants to say more
+    assert box.refines and bubble.pencil.isChecked() and w.kept == []
+    assert bubble.answers["No"].toolTip() == O.TIP_COMMENT == bubble.answers["Yes"].toolTip()
+    bubble.pencil.click()  # and not: it toggles
+    assert not box.refines and not bubble.pencil.isChecked()
+    assert bubble.answers["Yes"].toolTip() == O.TIP_GOES_ON
+    bubble.pencil.click()
     bubble.answers["No"].click()
     assert w.kept == [("No", "")] and w.run.cursor.at == "one"  # kept, and the step stays
     assert bubble.answers["No"].isChecked() and box.notes.open and not box.notes.toPlainText()
@@ -132,8 +142,10 @@ def test_an_answer_with_a_comment_puts_the_answer_box_in_use_and_both_are_kept(w
     assert w.kept[-1] == ("No", "the letters are too small") and box.notes.saved
     box.notes.setPlainText("and too pale")  # another note goes with the same choice
     assert box.keep_typed() and w.kept[-1] == ("No", "and too pale")
-    box.show_note("", "")  # the next question: what is typed is a note of its own again
-    box.notes.setPlainText("nothing")
+    w.display.choose("Next")
+    at(w, qtbot, "press")  # another question: the pencil is off again
+    assert not box.refines and not bubble.pencil.isChecked()
+    box.notes.setPlainText("nothing")  # and what is typed is a note of its own, the whole answer
     box.notes.keep()
     assert w.kept[-1] == "nothing"
 

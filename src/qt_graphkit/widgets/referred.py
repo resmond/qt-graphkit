@@ -10,6 +10,7 @@ A step no longer folds its options out by itself: it only names the picks it is 
 **But the answers a step offers to its question fold out by themselves** (2026-12-31;
 ``graphkit_core.speaking_box.offers``), above what the person adjusts: an answer behind a menu
 would be more work than typing it. They are offered only where the box takes the answer itself.
+Beside them is a pencil that the person turns on to add a comment to the answer they click.
 
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
@@ -122,10 +123,13 @@ class Referred(QtCore.QObject):
         self.options.changed.connect(self._fold)
         # the answers the step offers to its question, where the box takes the answer itself
         self.offered: tuple[Entry, ...] = ()
-        self.options.offers = lambda entry: (O.words(entry), O.tip(entry, leader.box.offers))
+        box = leader.box
+        self.options.offers = lambda entry: (entry.says, O.tip(box.refines, box.offers))
         self.options.offers_title = O.TITLE
-        self.options.answered.connect(leader.box.choose)
-        leader.box.marks = lambda: self.options.choose(leader.box.chosen)
+        self.options.offers_pencil = (O.PENCIL, O.PENCIL_TIP)  # the person adds a comment
+        self.options.answered.connect(box.choose)
+        self.options.refining.connect(box.refine)
+        box.marks = self._mark_answers
         leader.box.options.clicked.connect(lambda _=False: self._folded(W.HAND))
         self._beside: Rect | None = None  # where the box was when the labels got their places
         # the box's own settings are folded out, in place of what the person adjusts (D106)
@@ -203,11 +207,17 @@ class Referred(QtCore.QObject):
         self._menu = self.menu()
         self._menu.popup(at.mapToGlobal(QtCore.QPoint(0, at.height())))
 
+    def _mark_answers(self) -> None:
+        """Which offered answer counts, and whether the pencil is on: as the box says."""
+        box = self.leader.box
+        self.options.choose(box.chosen)
+        self.options.set_refines(box.refines)
+
     def _fill(self) -> None:
         """The answers the step offers, and under them what the person adjusts, as entries of the
         kind setting; or the box's own settings."""
         choices, font = self.display.options, self.leader.box.font()
-        self.options.chosen = self.leader.box.chosen
+        self.options.chosen, self.options.refines = self.leader.box.chosen, self.leader.box.refines
         if self.settings:
             names = [s.name for s in S.OF_THE_BOX if s.name in choices.spreads]
             entries = [*self.offered, *(setting(n) for n in names)]

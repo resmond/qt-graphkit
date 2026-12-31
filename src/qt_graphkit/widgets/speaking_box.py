@@ -184,6 +184,8 @@ class SpeakingBox(Part):
         self.chosen = ""
         self.marks: Callable[[], None] = lambda: None
         self._comments = ""
+        # the pencil beside the offered answers is on: a comment goes with the one clicked next
+        self.refines = False
         # told: the person types an answer here (True), or is done with it (False)
         self.attends: Callable[[bool], None] = lambda _on: None
         self._attended = False
@@ -261,7 +263,12 @@ class SpeakingBox(Part):
         self.answer = answer
         self._offers, self._replies = tuple(choices), reply
         self._appeared = time.monotonic()
+        another = question != self.asked  # question: the pencil is off again
+        if another:
+            self._comments, self.refines = "", False
         self.markdown, self.asked, self.speaks = text, question, ""
+        if another:
+            self.marks()
         self.words.spoken.out()
         self.said.clear()
         self.said.hide()
@@ -404,14 +411,20 @@ class SpeakingBox(Part):
     def show_note(self, text: str, chosen: str = "") -> None:
         """The answer that is kept for the question asked now ("": none), and the offered answer
         it chose ("": it was typed)."""
-        self._comments = ""
+        self._comments, self.refines = "", False
         self.notes.show_text(text)
-        self._mark(chosen)
+        self.chosen = chosen
+        self.marks()
 
     def _mark(self, chosen: str) -> None:
         if chosen != self.chosen:
             self.chosen = chosen
             self.marks()
+
+    def refine(self, on: bool) -> None:
+        """The person turned the pencil beside the offered answers on, or off."""
+        self.refines = on
+        self.marks()
 
     @property
     def saves(self) -> bool:
@@ -455,17 +468,18 @@ class SpeakingBox(Part):
         if not self.deaf:
             self.take(entry)
 
-    def take(self, entry: Entry) -> None:
-        """An answer that the step offers is the person's: it is kept. A plain one goes on where
-        the box offers that; one with room for a comment puts the answer box in use, and what
-        is typed there is kept with it."""
-        self._comments = entry.says if entry.comment else ""
+    def take(self, entry: Entry, comment: bool | None = None) -> None:
+        """An answer that the step offers is the person's: it is kept. It goes on where the box
+        offers that; with a ``comment`` (left out: as the pencil says) the step stays, the
+        answer box is put in use, and what is typed there is kept with the answer."""
+        comment = self.refines if comment is None else comment
+        self._comments = entry.says if comment else ""
         self._mark(entry.says)
         self.chose(entry.says, "")
-        if entry.comment:
+        if comment:
             if self.notes_on:
                 self.notes.take_up()
-        elif O.goes_on(entry, self._offers) and self.answer is not None:
+        elif O.goes_on(False, self._offers) and self.answer is not None:
             self._answered("choice", NEXT)
 
     def unkept(self) -> str:

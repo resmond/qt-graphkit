@@ -1424,14 +1424,15 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         referred = self.leader.referred
         return referred.offered if referred.options.isVisible() else ()
 
-    def answer_offered(self, says: str) -> None:
+    def answer_offered(self, says: str, comment: bool = False) -> None:
         """One of them as the person's answer: what a stand-in for the person asks, in place of
-        clicking it."""
+        clicking it. ``comment``: as with the pencil on, a comment goes with it and the step
+        stays."""
         entry = next((e for e in self.offered() if e.says == says), None)
         if entry is None:
             some = ", ".join(e.says for e in self.offered()) or "none"
             raise ValueError(f"the speaking box does not offer {says!r} now (it offers: {some})")
-        self.speaking_box.take(entry)
+        self.speaking_box.take(entry, comment)
 
     def _offer_more(self) -> None:
         more = self.speaking_box.offer_more(self.guide.talk.more_now())
