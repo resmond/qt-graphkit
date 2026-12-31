@@ -118,3 +118,62 @@ def test_many_asks_in_a_burst_are_one_act(win):
         arranger.soon(win, "it", lambda i=i: done.append(i))
     settle()
     assert done == [4]
+
+
+# ---- a share from nothing to all over a time: the box's travel, unfolding, fading ----
+def test_a_share_runs_from_nothing_to_all_and_then_what_follows(win, qtbot):
+    seen, done = [], []
+    arranger.run(win, "way", 120, seen.append, lambda: done.append(True))
+    assert arranger.running(win, "way") and arranger.aim(win, "way") == 1.0 and not done
+    qtbot.waitUntil(lambda: bool(done), timeout=3000)
+    assert seen[-1] == 1.0 and seen == sorted(seen) and len(seen) > 2 and done == [True]
+    assert not arranger.running(win, "way") and arranger.share(win, "way") is None
+    assert not arranger._glides().now  # nothing is left to hold still
+
+
+def test_with_reduced_motion_or_without_a_time_it_is_at_its_end_at_once(win):
+    seen, done = [], []
+    arranger.run(win, "way", 0, seen.append, lambda: done.append(1))
+    assert seen == [1.0] and done == [1] and not arranger.running(win, "way")
+    arranger.set_motion(win, "reduced")
+    arranger.run(win, "way", 500, seen.append, lambda: done.append(2), start=1.0, to=0.0)
+    assert seen == [1.0, 0.0] and done == [1, 2] and not arranger.running(win, "way")
+    owner = QtCore.QObject(win)  # no widget itself: it says in which window it moves
+    arranger.run(owner, "fade", 500, seen.append, within=win.box)
+    assert seen[-1] == 1.0 and not arranger.running(owner, "fade")
+
+
+def test_a_run_stands_still_under_a_pressed_mouse_and_goes_on_afterwards(win, qtbot):
+    seen, done = [], []
+    arranger.run(win, "way", 150, seen.append, lambda: done.append(True))
+    QTest.mousePress(win, LEFT, pos=QtCore.QPoint(500, 300))
+    at = list(seen)
+    QTest.qWait(300)
+    assert seen == at and not done and arranger.running(win, "way")
+    QTest.mouseRelease(win, LEFT, pos=QtCore.QPoint(500, 300))
+    qtbot.waitUntil(lambda: bool(done), timeout=3000)
+    assert seen[-1] == 1.0
+
+
+def test_a_run_can_be_brought_to_its_end_or_left_where_it_is(win, qtbot):
+    seen, done = [], []
+    arranger.run(win, "way", 5000, seen.append, lambda: done.append("first"), how=arranger.SLOWING)
+    assert arranger.finish(win, "way") and seen[-1] == 1.0 and done == ["first"]
+    assert not arranger.finish(win, "way")  # none runs
+    arranger.run(win, "way", 5000, seen.append, lambda: done.append("second"), start=0.25, to=0.75)
+    assert arranger.aim(win, "way") == 0.75 and arranger.share(win, "way") == 0.25
+    arranger.cancel(win, "way")
+    assert not arranger.running(win, "way") and done == ["first"] and seen[-1] != 0.75
+    arranger.run(win, "way", 5000, seen.append, lambda: done.append("third"))
+    arranger.run(win, "way", 40, seen.append, lambda: done.append("fourth"))  # asked again
+    qtbot.waitUntil(lambda: done[-1] == "fourth", timeout=3000)
+    assert "third" not in done
+
+
+def test_an_owner_destroyed_as_its_share_runs_is_forgotten(win):
+    owner = QtCore.QObject(win)
+    arranger.run(owner, "way", 5000, lambda share: None, within=win)
+    gone(owner)
+    QTest.mouseClick(win, LEFT, pos=QtCore.QPoint(500, 300))  # nothing is paused
+    settle()
+    assert not arranger._glides().now

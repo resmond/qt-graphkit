@@ -9,6 +9,11 @@ it here and keep no timer or animation of their own.
 - ``glide``: a widget moves to its new place in the one length and the one curve of the window
   (``design.MOTION_MS``, slowing at the end); at once with "reduced motion" (``set_motion``), or
   when it is not in sight. It stands still under a pressed mouse, and goes on afterwards.
+- ``run``: a share runs from nothing to all over a time, for a way that is no glide of a widget's
+  geometry: the speaking box's travel with its line ahead, an unfolding, a fade. Whoever asks says
+  what each share looks like (``step``) and what follows (``done``). It stands still under a pressed
+  mouse and is at its end at once with "reduced motion", as a glide is. ``finish`` brings it to its
+  end now (a picture is wanted), ``cancel`` leaves it where it is.
 """
 
 from __future__ import annotations
@@ -21,7 +26,14 @@ from graphkit_core.space import may_move
 from qt_graphkit._qt import Qt, QtCore, QtWidgets
 
 AGAIN_MS = 120  # until it is tried again, when nothing may move now
-GLIDE, MOTION = "arrange:glide", "motion"
+GLIDE, MOTION, RUN = "arrange:glide", "motion", "arrange:run:"
+# how a share goes over its time: steadily; slowing at the end, as a glide; gently at both ends
+STEADY, SLOWING, GENTLE = "steady", "slowing", "gentle"
+_CURVES = {
+    STEADY: QtCore.QEasingCurve.Type.Linear,
+    SLOWING: QtCore.QEasingCurve.Type.OutCubic,
+    GENTLE: QtCore.QEasingCurve.Type.InOutCubic,
+}
 
 
 def kept(owner: QtCore.QObject, name: str, make: Callable[[], object] | None = None):
@@ -65,9 +77,12 @@ def _due(owner: QtCore.QObject) -> dict[str, Callable[[], object]]:
 
 
 def cancel(owner: QtCore.QObject, name: str) -> None:
+    """What waits under that name does not come, and what runs under it stays where it is."""
     _due(owner).pop(name, None)
     if (wait := kept(owner, f"arrange:{name}")) is not None:
         wait.stop()
+    if (move := kept(owner, RUN + name)) is not None:
+        _halt(move)
 
 
 def waits(owner: QtCore.QObject, name: str) -> bool:
@@ -75,11 +90,16 @@ def waits(owner: QtCore.QObject, name: str) -> bool:
     return name in _due(owner) or wait is not None and wait.isActive()
 
 
-def every(owner: QtCore.QObject, name: str, ms: int, act: Callable[[], object]) -> QtCore.QTimer:
-    """Looks again every ``ms`` once it is started."""
+def every(
+    owner: QtCore.QObject, name: str, ms: int, act: Callable[[], object], precise: bool = False
+) -> QtCore.QTimer:
+    """Looks again every ``ms`` once it is started. ``precise``: to the millisecond, for what goes
+    along with a voice."""
     wait = _wait(owner, name)
     wait.act = act
     wait.setInterval(ms)
+    if precise:
+        wait.setTimerType(Qt.TimerType.PreciseTimer)
     return wait
 
 
@@ -188,9 +208,96 @@ def glide(widget: QtWidgets.QWidget, to: QtCore.QRect, seen: bool = True) -> Non
         move.pause()
 
 
+# ---- a share from nothing to all over a time ---------------------------------------------------
+class _Run(QtCore.QVariantAnimation):
+    def __init__(self, owner: QtCore.QObject) -> None:
+        super().__init__(owner)
+        self.step: Callable[[float], object] = lambda share: None
+        self.done: Callable[[], object] = lambda: None
+        self.valueChanged.connect(lambda share: self.step(float(share)))
+        self.finished.connect(lambda: self.done())
+
+
+def _halt(move: _Run) -> None:
+    move.stop()
+    _glides().gone(id(move))
+
+
+def run(
+    owner: QtCore.QObject,
+    name: str,
+    ms: int,
+    step: Callable[[float], object],
+    done: Callable[[], object] | None = None,
+    *,
+    within: QtWidgets.QWidget | None = None,
+    how: str = STEADY,
+    start: float = 0.0,
+    to: float = 1.0,
+) -> None:
+    """``step(share)`` as a share runs from ``start`` to ``to`` over ``ms``, then ``done()``. One
+    run for each name an owner gives: asked again, it begins anew. ``within``: the widget whose
+    window says whether things move (the owner, if that is a widget). With "reduced motion" there,
+    or without a time, it is at its end at once: ``step(to)``, then ``done()``."""
+    move = kept(owner, RUN + name)
+    if move is None:
+        move = kept(owner, RUN + name, lambda: _Run(owner))
+        glides, key = _glides(), id(move)
+        move.finished.connect(lambda: glides.gone(key))
+        move.destroyed.connect(lambda: glides.gone(key))
+    _halt(move)
+    move.step, move.done = step, done or (lambda: None)
+    widget = within or (owner if isinstance(owner, QtWidgets.QWidget) else None)
+    if ms <= 0 or (widget is not None and not motion_ms(widget)):
+        step(float(to))
+        move.done()
+        return
+    with QtCore.QSignalBlocker(move):  # set up in silence: a value on the way says nothing yet
+        move.setDuration(ms)
+        move.setEasingCurve(_CURVES[how])
+        move.setStartValue(float(start))
+        move.setEndValue(float(to))
+    _glides().add(move)
+    move.start()
+    if pressed():
+        move.pause()
+
+
+def running(owner: QtCore.QObject, name: str) -> bool:
+    move = kept(owner, RUN + name)
+    return move is not None and move.state() != QtCore.QAbstractAnimation.State.Stopped
+
+
+def aim(owner: QtCore.QObject, name: str) -> float | None:
+    """Where the share that runs under that name is going (None: none runs)."""
+    return float(kept(owner, RUN + name).endValue()) if running(owner, name) else None
+
+
+def share(owner: QtCore.QObject, name: str) -> float | None:
+    """How far the share that runs under that name has got (None: none runs)."""
+    return float(kept(owner, RUN + name).currentValue()) if running(owner, name) else None
+
+
+def finish(owner: QtCore.QObject, name: str) -> bool:
+    """What runs under that name is at its end now, with all that follows; whether one ran."""
+    if not running(owner, name):
+        return False
+    move = kept(owner, RUN + name)
+    to = float(move.endValue())
+    _halt(move)
+    move.step(to)
+    move.done()
+    return True
+
+
 __all__ = [
+    "GENTLE",
+    "SLOWING",
+    "STEADY",
+    "aim",
     "cancel",
     "every",
+    "finish",
     "glide",
     "gliding",
     "halt",
@@ -198,7 +305,10 @@ __all__ = [
     "later",
     "motion_ms",
     "pressed",
+    "run",
+    "running",
     "set_motion",
+    "share",
     "soon",
     "waits",
     "when_free",
