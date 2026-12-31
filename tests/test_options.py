@@ -65,9 +65,9 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
     assert bubble.isVisible() and not shared(box, where) and w.rect().contains(bubble.geometry())
     assert not bubble.geometry().intersects(d._rect("accept"))
     assert bubble.geometry().size().width() >= bubble.inside.width()
-    assert list(bubble.buttons) == ["pace", "way"] and bubble.buttons["pace"]["0.3"].isChecked()
+    assert list(bubble.buttons) == ["pace", "way"] and bubble.buttons["pace"]["0.45"].isChecked()
     bubble.buttons["way"]["fade"].click()
-    assert d.options.now("way") == "fade" and d.options.now("pace") == "0.3"
+    assert d.options.now("way") == "fade" and d.options.now("pace") == "0.45"
     assert bubble in d._own_parts()  # a click there does not pause the guide
     d.callout_box.options.click()
     assert not bubble.isVisible()
@@ -221,13 +221,13 @@ def shown(w):
 def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
     d, bubble = w.display, w.display.avatar.referred.bubble
     d.glide_ms = 20
-    assert shown(w) == ["0.2", "0.3", "0.45"]
-    bubble.buttons["pace"]["0.45"].click()
-    assert shown(w) == ["0.2", "0.3", "0.45"]
+    assert shown(w) == ["0.3", "0.45", "0.75"]
+    bubble.buttons["pace"]["0.75"].click()
+    assert shown(w) == ["0.3", "0.45", "0.75"]
     bubble.show_me.click()
     qtbot.waitUntil(lambda: not d.avatar.moving, timeout=5000)
-    assert shown(w) == ["0.3", "0.45", "0.75"] and bubble.isVisible()
-    assert bubble.buttons["pace"]["0.45"].isChecked()
+    assert shown(w) == ["0.45", "0.75", "1"] and bubble.isVisible()
+    assert bubble.buttons["pace"]["0.75"].isChecked()
 
 
 def test_the_last_two_are_shown_one_after_the_other(w, qtbot):

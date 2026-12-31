@@ -3448,6 +3448,8 @@ the speaking box, so that a label for a target below it stood beside the options
 - **Labels have their places before the options,** each on the side of its own target; the options take what is left.
 - **The quickest pace of the last round is the middle of the next,** and the two distances begin at 1.5 and 0.75 inch.
 - **The small form** stays as it was, with face and bars. **Dragging** stays as built; nothing was said about it yet.
+- **After its live review:** the lines, the brackets and the places of the labels look right as built. The pace that was picked, 0.45
+  times as long, was not the quickest on offer for the first time; the box begins with it.
 
 **How.**
 1. **The rules are graphkit-core's:** `avatar.line` (which pair of places), `avatar.starts` and `tips` (the places), `avatar.bracket` (how
