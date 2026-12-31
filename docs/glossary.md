@@ -268,7 +268,7 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **stand-in** | What plays the person in a rehearsal or in a script's test, in a play-pen only: it answers the guide and presses what a step waits for. | robot, user, bot | D49, D93 |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
-| **Frontiers** | Where unfinished work is gathered until it has its own place: a section of the Explorer. | Backstage (that is the window), experiments, labs | D82 |
+| **Workshop** | Where unfinished work is gathered until it has its own place: a section of the Explorer. | Frontiers (its name until 2026-12-28; Frontier now means leading-edge work), Backstage (that is the window), experiments, labs | D82, D118 |
 | **backstage graph** | The app's own state (query, perspective, tools, scripts) drawn as a graph, with the values in effect. | meta-graph, workings graph | D32 |
 | **backstage window** | A floating window showing a backstage graph, which can be moved to another screen. | inspector, workings window | D32 |
 | **tuning** | One change to the app's state made in a backstage window, checked by the core and logged in the trail. | tweak | D32 |

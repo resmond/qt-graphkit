@@ -2,7 +2,7 @@
 id: brief-2026-12-28-frontiers-becomes-workshop
 kind: brief
 track: T2
-status: open
+status: in-progress
 read_first:
   - CLAUDE.md
   - ~/src/graphkit-core/docs/briefs/2026-12-28-frontiers-becomes-workshop.md
