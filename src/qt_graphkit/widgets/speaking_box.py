@@ -444,12 +444,21 @@ class SpeakingBox(Part):
         self._kept(text)
         return True
 
+    @property
+    def deaf(self) -> bool:
+        """It appeared so shortly ago that a click on a choice or an offered answer is no answer
+        yet: the second click of a double click on the step before."""
+        return (time.monotonic() - self._appeared) * 1000 < self.deaf_ms
+
     def choose(self, entry: Entry) -> None:
-        """The person clicked an answer that the step offers: it is kept. A plain one goes on
-        where the box offers that; one with room for a comment puts the answer box in use, and
-        what is typed there is kept with it."""
-        if (time.monotonic() - self._appeared) * 1000 < self.deaf_ms:
-            return  # the second click of a double click on the step before
+        """The person clicked an answer that the step offers."""
+        if not self.deaf:
+            self.take(entry)
+
+    def take(self, entry: Entry) -> None:
+        """An answer that the step offers is the person's: it is kept. A plain one goes on where
+        the box offers that; one with room for a comment puts the answer box in use, and what
+        is typed there is kept with it."""
         self._comments = entry.says if entry.comment else ""
         self._mark(entry.says)
         self.chose(entry.says, "")
@@ -516,7 +525,7 @@ class SpeakingBox(Part):
         for part in self.buttons.values():
             part.setFont(self.font())
         small = self.small = self._travels or (self.shrunk and may)
-        if (b := self.buttons.get(NEXT)) is not None and self.takes_notes:
+        if (b := self.buttons.get(NEXT)) is not None and self.notes_on:
             wide = b.fontMetrics().horizontalAdvance  # as wide for either word: nothing moves
             room = b.sizeHint().width() - wide(b.text())
             b.setMinimumWidth(room + max(wide(NEXT), wide(N.SAVE)))

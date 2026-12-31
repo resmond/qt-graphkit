@@ -103,6 +103,24 @@ def test_a_plain_answer_is_kept_with_one_click_and_goes_on(w, qtbot):
     assert bubble.answers["Not yet"].isChecked() and not bubble.answers["Yes"].isChecked()
 
 
+def test_a_stand_in_answers_through_the_display_and_a_double_click_is_one_answer(w, qtbot):
+    d, bubble = w.display, w.display.leader.referred.options
+    box = d.speaking_box
+    assert [e.says for e in d.offered()] == ["Yes", "No"]
+    with pytest.raises(ValueError, match="does not offer 'Maybe' now .it offers: Yes, No"):
+        d.answer_offered("Maybe")
+    box.deaf_ms = 60_000  # the box has only just appeared: a click is no answer yet
+    assert box.deaf
+    bubble.answers["Yes"].click()
+    assert w.kept == [] and w.run.cursor.at == "one" and not bubble.answers["Yes"].isChecked()
+    d.answer_offered("Yes")  # a stand-in is not a hasty hand
+    assert w.kept == [("Yes", "")]
+    box.deaf_ms = 0
+    at(w, qtbot, "press")
+    box.options.click()  # folded away: none is offered for a click
+    assert d.offered() == ()
+
+
 def test_an_answer_with_a_comment_puts_the_answer_box_in_use_and_both_are_kept(w, qtbot):
     d, bubble = w.display, w.display.leader.referred.options
     box = d.speaking_box

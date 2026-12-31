@@ -66,6 +66,7 @@ from graphkit_core.guide import (
 )
 from graphkit_core.mwidget import design as D
 from graphkit_core.options import Choices
+from graphkit_core.options.entries import Entry
 from graphkit_core.screen_map import LARGE, ScreenMap, area, framed
 from graphkit_core.space import Rect, clear_place
 from graphkit_core.speaking_box.lines import things
@@ -1416,6 +1417,21 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
             offered = ", ".join(box.buttons) or "none"
             raise ValueError(f"the callout does not offer {choice!r} now (it offers: {offered})")
         box.answer("choice", choice)
+
+    def offered(self) -> tuple[Entry, ...]:
+        """The answers that the speaking box offers to the question asked now, where they are
+        folded out (``graphkit_core.speaking_box.offers``)."""
+        referred = self.leader.referred
+        return referred.offered if referred.options.isVisible() else ()
+
+    def answer_offered(self, says: str) -> None:
+        """One of them as the person's answer: what a stand-in for the person asks, in place of
+        clicking it."""
+        entry = next((e for e in self.offered() if e.says == says), None)
+        if entry is None:
+            some = ", ".join(e.says for e in self.offered()) or "none"
+            raise ValueError(f"the speaking box does not offer {says!r} now (it offers: {some})")
+        self.speaking_box.take(entry)
 
     def _offer_more(self) -> None:
         more = self.speaking_box.offer_more(self.guide.talk.more_now())
