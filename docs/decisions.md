@@ -3828,7 +3828,7 @@ second live review of offered answers (D120) the owner asked for answers made of
 **What it does not do.** A letter typed in the note is not a link, and nothing checks that the words use a letter that exists. A
 thing that cannot be seen (a node that is scrolled away, a card that is closed) has no circle until it can.
 
-## D122. A question asks the person to select some nodes, each with a letter (provisional) — 2026-12-31
+## D122. A question asks the person to select some nodes, each with a letter — 2026-12-31
 
 **Context.** D121 put a letter in a circle on each thing a quick note is about. The idea behind it was an answer made of things on
 the screen and words about them, asked for by a guide script's question.
@@ -3864,4 +3864,5 @@ the screen and words about them, asked for by a guide script's question.
 **What it does not do.** Only nodes can be selected, not rows or buttons. A letter typed in the answer is not checked against the
 letters that exist.
 
-**Provisional** until the owner has seen the changes of point 7 (`examples/speaking-box/scripts/select-nodes.toml`).
+**Reviewed.** The owner went through `examples/speaking-box/scripts/select-nodes.toml` in one window on 2026-12-31, asked for the
+labels and for the changes of point 7, and then had the brief closed and "provisional" taken off this entry.
