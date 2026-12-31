@@ -201,10 +201,14 @@ class Options(QtWidgets.QFrame):
         self.setStyleSheet(
             f"#guide-options {{ background: palette(window); border-radius: {D.RADII['large']}px; "
             f"border: {D.BORDER['thick']}px solid {colour}; }}"
-            # the offered answer that is chosen: in the colour of what it folds out of
-            f"#guide-answer:checked {{ background: {colour}; color: {c['surface']}; "
-            f"border: {D.BORDER['thin']}px solid {colour}; "
+            # an offered answer is as large chosen as not; the chosen one has the colour of
+            # what it folds out of
+            f"#guide-answer {{ background: {c['surface-raised']}; color: {c['title']}; "
+            f"border: {D.BORDER['thin']}px solid {c['control-edge']}; "
             f"border-radius: {D.RADII['small']}px; padding: {D.SPACE[0]}px {D.SPACE[2]}px; }}"
+            f"#guide-answer:hover {{ background: {c['hover']}; }}"
+            f"#guide-answer:checked {{ background: {colour}; color: {c['surface']}; "
+            f"border-color: {colour}; }}"
         )
         font, shown = self._font, self.shown()
         bold = QtGui.QFont(font)
