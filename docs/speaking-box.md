@@ -1,0 +1,160 @@
+# The speaking box, its lines and labels, and the options
+
+For someone who writes a guide script that uses them, and for someone who hosts them in a window. The
+terms are in the [glossary](glossary.md) under "Live reviews"; how a script is written and rehearsed is in
+qt-graphkit-app's `docs/live-reviews.md`; sequences and the presenter's window are in
+[sequences.md](sequences.md).
+
+## What it is
+
+While a guide script leads, the **speaking box** goes along from step to step. It stands near what it
+speaks of, points at it with a line of its own, and shows the voice's words as they are said. Beside it
+stand **labels** for what else the step refers to, and the **options** fold out of it. The rest of the
+window is dimmed by a **veil**. The **scriptpath** can stand in the main window too.
+
+An agent that guides by itself does not have this: it keeps its loose pointer and the older placing of
+the box. That code is fenced in `widgets/guide.py` and is the first thing named to retire.
+
+## What a script says
+
+| In a step | What it does |
+|---|---|
+| `target` | What the box speaks of. Its line goes there. A target of 15% of the window or more is framed, and the box stands in a quiet zone |
+| `scope = ["card:view-card"]` | Targets that belong to what is explained. The box covers none of them; the panel that holds the target is in scope by itself |
+| `also = [{ target, says, kind, tick }]` | Up to three more targets, each with a label. `kind`: `together` (with the main target), `instead` (several equal ones, numbered; the step has no `target`) or `standing` (it stays from step to step until it is ticked; two at most in a script) |
+| `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
+| `options = ["pace"]` | Picks that are still open, offered in rounds: `pace`, `across`, `down` |
+| `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
+
+A script that offers a pick which is not open is refused when it is read, with the file, the step and the
+reason. So is one that names a kind of entry which is not built.
+
+## What the person can do with it
+
+- **Shrink it** with the dash at its top right, to its **small form**: a face, a few bars that move with
+  the voice, and a plus that opens it again. It still points.
+- **Tick a label** that has a check box: "got it". Label and line go. Nothing waits for a tick.
+- **Fold the options away** and out again with the box's Options button. In the options: a pick counts at
+  once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
+  **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
+  question.
+- **Ctrl + right-click on the box** folds out its own settings, in place of what the step asks, and away
+  again.
+- **Drag it** by any free place in it. Its labels, its options and all lines go with it, and it stays
+  where it was put until the next step. **Dragging is carried over as built: it has not been reviewed
+  yet.**
+
+## Where it stands, and its lines
+
+The rules have no toolkit; they are graphkit-core's `speaking_box` package, and they ask a map of the
+window (`screen_map`) that the display measures anew at each step.
+
+- **It stands at one of the four corners around its target,** so far to the side and so far above or
+  below: two distances (1.5 and 0.75 inch to begin with). It takes the corner that faces away from the
+  window's edges; straight beside or above only where no corner has room.
+- **It covers nothing in scope.** Where it is crowded, its line gets longer.
+- **It stays where it is** while that is nearly as good as the best place, and while the person reads.
+- **Its line leaves at the cleanest of eight places:** the four corners and the middle of each side. It
+  meets its target at a side sooner than at the top or bottom, runs along neither edge, and goes around
+  a box that lies in its way if it can.
+- **How a line ends** is a person's setting: a bracket (to begin with), an arrow, a ball, or as it fits
+  the target. A bracket above or below lies along the whole width; a row, or something very wide, has a
+  short one where the line comes to it.
+- **It travels with its line ahead:** the line goes first and the box follows, at a pace of 0.45 times
+  the time of the first reviews.
+
+## Labels and the veil
+
+- A label stands close against the box, on the side of its own target, and has its place **before** the
+  options. Its line follows the same rule as the box's. No line crosses another or runs over a label,
+  where that can be helped.
+- Which labels are ticked is kept by graphkit-core (`speaking_box.referred.Ticks`): a tick is no gate, it
+  stays over a pause, and a label that stands apart stays until it is ticked.
+- The veil has the window's own ground, with an opening for the target, the panel it is in, what is in
+  scope, and each label's target that is not ticked. Clicks go through it. It lifts while the guide is
+  paused.
+
+## The options
+
+One widget (`widgets.options.Options`) for two owners: the speaking box and the scriptpath.
+
+- **It draws entries.** Four kinds are defined as data (`graphkit_core.options.entries`): a setting; an
+  offered answer to the step's question, with room for a comment; "more about this"; a jump to a
+  document, a view or another script. **Only settings are built.** Each kind has a drawer of its own, so
+  nothing else changes when the next kind is built.
+- **Rounds.** A spread that is a scale offers its last pick in the middle and one option to either
+  side. After "Show me" the next round is around the pick. Two spreads are asked at a time; "Settled"
+  brings in the next one.
+- **Each pick of the live reviews has one of three ends:**
+
+  | End | Picks | Where |
+  |---|---|---|
+  | Open | pace; distance to the side; distance above or below | offered in rounds, when a step names it |
+  | A person's setting | how the box moves; where a line ends; what the small form shows; the look (calmer, rich, stronger) | the box's settings: Ctrl + right-click on the box |
+  | A person's setting | what the scriptpath does while it is in the way; the same look | the scriptpath's options: Ctrl + right-click on it |
+  | Fixed | where a line leaves; the bracket's width; the small form's size; the blur behind a see-through panel | a named constant beside its rule |
+
+  The look is one value for the box, its lines and the card in both windows.
+
+## The scriptpath in the main window
+
+The same card as in the presenter's window, for as long as a script runs, once the person or the script
+asks for it (`scriptpath.show`).
+
+- **It folds to a narrow bar** and begins folded: icon, "step 3 [12]", Prev, Next, Done. The mouse
+  resting on the bar opens it, but not on one of its buttons; it folds when the mouse has left. A click
+  on free ground pins it open; its icon folds it. Done leaves the script, which can be taken up again.
+- **In the way, it lets what lies under it show through,** blurred, and clicks go through too. The mouse
+  resting on it brings it back.
+- **One set of mouse moves for what floats:** drag moves it, Ctrl + wheel scales it, Alt + wheel changes
+  how much shows through, Ctrl + right-click opens its options.
+
+## For a host
+
+```python
+display = GuideDisplay(window)  # the guide over a window, with its targets
+choices = Choices(settings.ALL, kept_picks)  # graphkit_core.options, speaking_box.settings
+choices.watch(lambda name: keep(choices.kept()))  # the picks are the host's to keep
+display.offer(choices)
+display.box_options.describes = options_description  # from a spec file, kind "fold-out"
+panel = PathPanel(display, scriptpath_description, register, options=options_description)
+panel.find = lambda: the_running_script  # a Track, or None
+panel.restore(kept_place)  # Floating.to_json() of last time
+```
+
+- **The scriptpath and the options are described components** (D88 to D90). Each has a spec with a
+  `describes` block: its levels, what it opens on, after how long it goes back, what it does in the way,
+  the verbs it takes and the events it tells of. The kinds are `floating panel` and `fold-out`
+  (`graphkit_core.mwidget.kinds`). qt-graphkit-app's are `mwidgets/scriptpath.yaml` and
+  `mwidgets/options.yaml`.
+- **One door.** `panel.op({"op": "show", "to": "strip", "by": "script"})`, and `place`, `zoom`,
+  `show through`, `reset`; `options.op({"op": "show", "to": "open"})`. Each says who it is by. A
+  script's ask counts as the person's. What the person set is theirs until they ask again: an agent's
+  ask on it is refused, nothing moves, and one quiet line offers to allow it.
+- **One channel** (`widgets.channel`). The scriptpath tells that it was asked for, its level (opened,
+  closed), what the person changed by hand (moved, resized, changed), and `stopped` when they are done
+  with the script. A host keeps `panel.floats.to_json()` on the first and leaves the script on the last.
+- **Nothing here keeps a timer or an animation.** Travel, unfolding, fading and looking again are asked
+  of `widgets.arranger`, in the lengths of `design.LENGTHS_MS`. They stand still under a pressed mouse,
+  and with "reduced motion" nothing glides, unfolds or fades.
+- **What goes along with a script knows the display by a small interface** (`widgets.scene.Scene`):
+  where a named target is, the room and its map, the graph, what must be kept clear, the text size,
+  whether things glide.
+
+## Where it is
+
+| Unit | Rules (graphkit-core) | Drawing (qt-graphkit) |
+|---|---|---|
+| Scriptpath in both windows | `floating`, `see_through` | `widgets/scriptpath.py` (the card), `path_panel.py`, `path_bar.py` |
+| Screen map | `screen_map` | measured by `GuideDisplay.measure` |
+| Speaking box | `speaking_box/stand`, `lines`, `travel`, `forms`, `settings` | `widgets/speaking_box.py` (the box), `box_leader.py`, `pointing.py` |
+| What a step refers to | `speaking_box/referred` | `widgets/referred.py` |
+| Options | `options/rounds`, `fold`, `showing`, `entries` | `widgets/options.py` |
+
+## Limits
+
+- The map is of one window. No line goes from one window to another.
+- A target that lies under a card is not noticed. Of more than 1,500 nodes none is looked at.
+- Only four ways of getting lost are noticed by a script's detours.
+- For up to 0.4 s after the scriptpath changes what it does in the way, what lies behind it is not
+  blurred yet.

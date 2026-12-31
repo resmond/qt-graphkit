@@ -1,7 +1,9 @@
 # Sequences: a start, steps, an end, and one place where you are
 
-**Provisional**, written 2026-12-12 with a first prototype (D49, proposed). Nothing here is decided. It is
-there to be tried, and to find out whether two quite different uses really share one thing.
+Written 2026-12-12 with a first prototype (D49). **Accepted as proposed on 2026-12-30,** all eight points,
+when the live reviews were promoted: sequences, the presenter's window and guide scripts are relied on in
+every live review since 2026-12-28. What is still open is at the end. The speaking box, its labels and the
+options, which go along with a script in the main window, are in [speaking-box.md](speaking-box.md).
 
 ## The idea
 
@@ -46,6 +48,14 @@ or on the screen only), the time, and what was last pressed in the main window. 
 - It is private: a window apart, in no picture of the main window, with nothing in it that an agent can point
   at or read. What was pressed is shown and not kept.
 - Nothing of it exists until it is opened.
+- **One thing is amber at a time,** where the attention belongs: the words while they are read aloud; then what
+  is to be done in the main window, or the question and its answer box; then the large button that goes on
+  (D96). The space bar goes on too, except in the answer box. The button does not hurry who types, and while
+  something typed is not saved it saves first (D100).
+- **The words follow the voice:** the word that is heard is lit, the next one rises and three behind it sink
+  (D98 to D100). While a voice reads a guide script, the same words glide in the speaking box in the main
+  window, where the eye belongs, and smaller here (D101).
+- **The answers of a live review are typed here** and kept as lines of JSON (D93).
 
 ## Use 2: a guide script
 
@@ -78,7 +88,9 @@ in the Journey menu asks whether to start; a presenter's window is not needed, a
   `guide_answer`, `guide_mark` and `guide_stop` are refused, and so is every other tool that changes the view.
 - **The voice.** The voices of the settings speak, as for any guide. *Prepare the voice* makes the recordings of all
   lines ahead, and only on request; the menu says how many characters a voice that costs money would be sent. What
-  is in the library is not made again. `script_check` has this computer's own voice only, and its hidden test none.
+  is in the library is not made again. `script_check` has this computer's own voice unless it is given the voices
+  of a settings file (`--voices`); its hidden test has none. A rehearsal with voices has the first one record every
+  line and hears it back (D94).
 - **A step that cannot be shown** says so in a callout, with *Next* and *Leave the script*.
 
 ## What the two uses really share
@@ -109,8 +121,12 @@ its own (in both uses it says the words of a step and does not act by itself); f
 walk through one in the main window: D50); recording a
 script from a real guided display.
 
-## Open
+## Settled, and still open
 
-1. A Wayland desktop lets no program choose a place for its window. On a second screen the window can only open
-   filling it. Not tried on a real second screen.
-2. Should an agent be able to ask for the lead while a script runs? Now the person has to leave the script first.
+- **Settled 2026-12-30:** an agent does not ask for the lead while a script runs. The person leaves the script
+  first; then an agent asks with `guide_start`, as ever.
+- **Owed:** a trial of the presenter's window on a real second screen. A Wayland desktop lets no program choose a
+  place for its window, so there it can only open filling the screen.
+- **Not split yet:** the run of a script (`graphkit_core.sequence.run`) is one class of about 1,000 lines:
+  stepping, pausing, detours and testing together.
+- **Named, not built:** three modes of a guide script: review, tutoring, rehearsal (the glossary has them).

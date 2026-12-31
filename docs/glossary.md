@@ -18,7 +18,7 @@ When a new term is agreed, add it here.
 | **inference server** | The local server a local model runs in (for example llama.cpp). | | plan, chat windows |
 | **provider API** | A hosted model's API (for example the Messages API). | | plan, chat windows |
 | **editor link** | The JSON-RPC socket over which an editor or agent calls a running app's tools. | | D18 |
-| **sidecar** | graphkit-core running beside a repository as its own process, one per repository. | daemon | D21 |
+| **sidecar** | graphkit-core running beside a repository as its own process, one per repository. Not the *presenter's window*, which is a window beside the main one. | daemon, presenter's window | D21 |
 
 ## Jobs and runs
 
@@ -259,13 +259,13 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **resting**, **near**, **presented** | The states of a panel that is not hidden: small with what matters; all of it because the person is at it; all of it because a guide points at it. Provisional. | collapsed, expanded (nodes) | D48 |
 | **traits** | Data that say what changes a panel's state: what wakes it, how it opens, when it recedes, what holds it, what it always shows. Provisional. | settings | D48 |
 | **tool**, **workspace**, **reference**, **signal** (of a panel) | Kinds of panels, each with default traits. Provisional. | | D48 |
-| **sequence** | Something that goes step by step: a start, steps, an end, one cursor. Provisional. | workflow, timeline | D49 (proposed) |
-| **sequence strip** | A sequence drawn as a line, with Start, Previous, Next and End. Not the *trace strip* (D35). Provisional. | progress bar, timeline, stepper | D49 (proposed) |
-| **key step** | A step worth finding again at a glance, drawn larger. Provisional. | milestone, marker | D49 (proposed) |
-| **cursor** (of a sequence) | Where one is in it. There is one, in the core, however many windows show it. Provisional. | position, playhead | D49 (proposed) |
-| **lane** | A row of a sequence strip: who acts. Provisional. | track, swimlane | D49 (proposed) |
-| **presenter's window** | A private window for the second screen: the steps, the words, what comes next. Provisional. | speaker view, second screen | D49 (proposed) |
-| **stand-in** | What plays the person in a script's test, in a play-pen only. Provisional. | robot, user | D49 (proposed) |
+| **sequence** | Something that goes step by step: a start, steps, an end, one cursor. | workflow, timeline | D49 |
+| **sequence strip** | A sequence drawn as a line, with Start, Previous, Next and End. Not the *trace strip* (D35). In a card of its own it is the *scriptpath*. | progress bar, timeline, stepper | D49 |
+| **key step** | A step worth finding again at a glance, drawn larger. | milestone, marker | D49 |
+| **cursor** (of a sequence) | Where one is in it. There is one, in the core, however many windows show it. | position, playhead | D49 |
+| **lane** | A row of a sequence strip or of the scriptpath: who acts, the voice or the person. | track, swimlane | D49, D99 |
+| **presenter's window** | The private window beside the main one, for a second screen: the scriptpath, the present step's words, what comes next, the question with its answer box, and the button that goes on. Not the *sidecar*, which is graphkit-core's own process. | speaker view, second screen, sidecar | D49, D96, D100 |
+| **stand-in** | What plays the person in a rehearsal or in a script's test, in a play-pen only: it answers the guide and presses what a step waits for. | robot, user, bot | D49, D93 |
 | **change steps** | How the view moves from one result to the next: nodes leaving fade out; the nodes in both glide, the view with them; new nodes fade in. | animation | D31 |
 | **roll-out** | Nodes showing more than their name (properties as a card) because few are shown and the room has space; they roll back to names when it does not. | expand | D31 |
 | **Frontiers** | Where unfinished work is gathered until it has its own place: a section of the Explorer. | Backstage (that is the window), experiments, labs | D82 |
@@ -276,7 +276,7 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **view script** | Python run against `gk`, from the console or a file. | macro | D32 |
 | **guided display** | An agent shows the person something in the running window: it points, explains, asks, and presses what only changes the view. Experimental. | remote control | D39 |
 | **pointer** | The agent's own pointer in a guided display, apart from the person's mouse. | cursor (the person's) | D39 |
-| **callout** | The bubble beside what the pointer is at, with the agent's words and any answers it offers. In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip | D39, D67 |
+| **callout** | What an agent that guides by itself says beside what its pointer is at, with any answers it offers. While a guide script leads, the same box is the *speaking box*, which goes along and points by itself. In authoring a query, also the bubble beside a pointed tab or phantom, tied to it by a cone. | popup, tooltip, speaking box (for an agent's own) | D39, D67 |
 | **mark** | A number the person (or the agent) puts on something on the screen, to refer to it as #1. | pin, annotation | D39 |
 | **target** | Something in the window with a name that the pointer can go to; **safe** when pressing it only changes what is shown. | widget, element | D39 |
 | **talk panel** | The small panel over the window with Speaking, Listening and Selecting. In a bar its label is its **switches**: a word for each, a click on it turns it on or off, ⋯ opens the panel (D74). | voice panel, toolbar | D40 |
@@ -302,7 +302,7 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **interest** | How much a panel matters now: most for the focus, less for what is tied to it. | priority, weight | D43 |
 | **strip** | A folded panel: a button with its name at the left edge that unfolds it. | tab, shelf item | D43 |
 | **help script** | A short script (2-4 animated steps) in the deck script format that shows how to do something on the live app, the chat narrating; parameters pick a variation from context (e.g. the kind of control asked about). Planned. | scriptlet | cadcam-kg roadmap 23 |
-| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words, what it waits for. Presented to a person, or run as a hidden test. Provisional; how it and the *help script* join is open. | macro, walkthrough, tour | D49 (proposed) |
+| **guide script** | A file of steps that a guide follows over the window: what it presses to get there, what it points at, the words for the eye and for the ear, what it waits for, and what should be seen to change. Presented to a person, or run as a hidden test. How it and the *help script* join is open. | macro, tour, walkthrough (that is the going through it) | D49, D93 |
 | **advance** | How a walkthrough goes from step to step: the person's choice, *step by step* or *continuous*. | pace (that is the voice's), mode | D59 |
 | **step by step** | An advance: every step waits for Next. | milestones | D59 |
 | **continuous** | An advance: a step that only tells something goes on by itself; what needs the person still waits. | autoplay | D59 |
@@ -315,3 +315,30 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **role** | An alias of a swatch that says what a colour is for ("2nd level - key"); a rule that names a role follows the palette. | theme colour | D33 |
 | **emphasis** | How a node stands out besides colour: strong border, halo, dashed border, bold name. | highlight (a different thing) | D33 |
 | **guidepost** | A button around the selected card of a backstage window: a way on to another part, or a quick setting. | | D33 |
+
+## Live reviews
+
+The terms of the live reviews as they were promoted on 2026-12-30: the presenter's window with the
+words that follow the voice, the speaking box with the scriptpath in both windows, and the options.
+*Sequence*, *lane*, *presenter's window*, *stand-in* and *guide script* are under "The view".
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **live review** | A person looks at something new in the running app and says what they think of it, led through the window by a guide script that was rehearsed first. Their answers are typed in the presenter's window. | demo, user test, survey | D93 |
+| **walkthrough** | One going through a guide script by a person, from its start to its end. The file is a *guide script*; the nine of 28 to 30 December are the acceptance checks of these units. | tour, tutorial, demo | D59, D93 |
+| **rehearsal** | A guide script run in a play-pen, at the size of the person's screen, before they are asked: a *stand-in* does what the person would, the voice says every line and is heard back, and a picture is kept of each step for somebody to look at. | dry run (that is a job's), test run, preview | D93, D94 |
+| **mode** (of a guide script) | What a script is run for. **Review**: it asks, records answers and offers picks. **Tutoring**: it explains, and offers more. **Rehearsal**: any script, run by a stand-in as a check. The three are named and nothing is built to tell them apart yet; all nine walkthroughs are reviews. | lesson, demo mode, test mode; *guided review* (that is a claim's) | settled 2026-12-30 |
+| **scriptpath** | The card with a script's steps on its two lanes, its title and its moves (in code the scriptpath-control). It is in the presenter's window, and in the main window for as long as a script runs: there it floats, folds to a narrow bar, and lets what lies behind it show through. | stepper, timeline, progress bar, script control | D97, D105, D107 |
+| **speaking box** | The box that goes along with a guide script from step to step: it stands near what it speaks of, points at it with a line of its own, and shows the voice's words as they are said. One name in code, documents and conversation. | avatar, callout (that is an agent's own), bubble, tooltip | D101 to D108 |
+| **small form** | The speaking box shrunk by the person: a face, a few bars that move with the voice, and a plus that opens it again. It still points, and the words are large in the presenter's window. | minimised, collapsed, icon, pill | D103 to D106 |
+| **label** | The small box close against the speaking box that names a secondary target of the step, with a line of its own. It is of one of three kinds: it goes with the main target; it is one of several equal ones, numbered; or it stands apart, calm and dotted, until it is ticked. | tag, badge, annotation, callout | D104, D105 |
+| **tick** | The person's "got it" on a label that has a check box: label and line go, and the target is dimmed with the rest. It is no gate, and it stays over a pause. | confirm, acknowledge, check (that is a rehearsal's) | D104, D106 |
+| **veil** | The window's own ground laid over all that a step does not refer to, as strongly as the step says, with an opening for each thing that is referred to. Clicks go through it; it lifts while the window is the person's. | overlay, mask, spotlight, dimming layer | D104 |
+| **frame** | The dashed outline around many things that are meant together (all the nodes of the graph), open at a side where they go on beyond the view. One thing has a ring of light instead. | selection box, bounding box, highlight | D104, D105 |
+| **screen map** | What is where in a window now: its panels, buttons, words and boxes, what is in focus and in scope, what is in use, and the quiet zones. Measured anew at each step; anything that is put over a window asks it. | layout, hit map, scene graph | D103 |
+| **quiet zone** | A free rectangle of the screen map, where something can stand and cover nothing: the largest ones, six at most. | free space, safe area, dead zone | D103 |
+| **options** | What a person can choose about the thing the options fold out of: the speaking box (what a step still asks, in rounds, and the box's own settings) or the scriptpath (its settings). One widget for both. | options bubble, menu, popup, settings dialog | D105, D106 |
+| **spread** | One thing to choose with its options, one of which it begins with. | parameter, knob, setting (only some are) | D105 |
+| **round** | One offer of a spread that is a scale: the last pick in the middle, and one option to either side. After "Show me" the next round is around the new pick; "Settled" ends them. | iteration (that is a work item's), step | D103, D106 |
+| **entry** | One thing that the options hold. Four kinds are defined as data: a setting; an offered answer to the step's question, with room for a comment; "more about this"; a jump to a document, a view or another script. Only settings are built. | item (that is an MWidget's), row, option | settled 2026-12-30 |
+| **open**, **a person's setting**, **fixed** (of a pick) | The three ends a pick of the live reviews can have. **Open**: still asked in rounds, when a step names it. **A person's setting**: kept, and reached from the options of the box or of the scriptpath (Ctrl + right-click); no step offers it any more. **Fixed**: no spread any more, but a named constant beside its rule. | preference (that is the app's settings file), default, hard-coded | settled 2026-12-30 |

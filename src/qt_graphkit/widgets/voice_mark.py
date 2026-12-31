@@ -1,4 +1,5 @@
-"""The mark of a voice (D102): a disc with a ring around it that widens as the voice gets louder.
+"""The mark of a voice (unit 3 of the live reviews; D102): a disc with a ring around it that widens
+as the voice gets louder.
 
 It has the colour of the voice's lane on the path (``design.path_colour``), never the amber that
 says where to look. How loud the voice is comes from graphkit-core (``Aloud.loud``), already

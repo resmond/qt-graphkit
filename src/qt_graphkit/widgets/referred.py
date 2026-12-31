@@ -1,6 +1,6 @@
-"""What a guide script's step refers to beside its target (D104): the secondary targets, each with
-a label close against the speaking box, the veil over all that is not referred to, and the
-options that fold out of the box (D105; ``widgets.options``).
+"""What a guide script's step refers to beside its target (unit 7 of the live reviews; D104): the
+secondary targets, each with a label close against the speaking box, the veil over all that is not
+referred to, and the options that fold out of the box (D105; ``widgets.options``).
 
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the

@@ -27,15 +27,19 @@ the **Space** key read it or stop it. The key then presses no button and does no
 in a box for typing it stays a space. What is in another window (a detached panel, a
 dialog) cannot be pointed at.
 
-**While a voice leads a guide script** (D101) the callout shows the voice's own words, and they
-glide along with it, as in the presenter's window. Above them stand the voice's name and a mark that
-moves with how loud it is (D102). An agent's callout keeps its text: what the
-voice says of that may be only a summary.
+**The speaking box** (``widgets.speaking_box``) is what says it, for an agent and for a guide
+script alike. While a voice leads a guide script it shows the voice's own words, which glide along
+with it, under the voice's name and a mark that moves with how loud it is (D101, D102). An agent's
+own callout keeps its text: what the voice says of that may be only a summary.
 
 **While a script leads** the box goes along from step to step and points by itself
 (``widgets.box_leader``, D103). It holds the explanation; the question stands in the window that
-leads, if one is open (``lead_from``). The person can shrink it to a few bars that move with the
-voice.
+leads, if one is open (``lead_from``). What goes along with a script (the box's leader, the labels
+and the veil, the scriptpath) knows this display by a small interface and nothing private
+(``widgets.scene.Scene``).
+
+**An agent's own guiding is fenced** (``Pointer``, ``OwnGuiding``): the loose pointer and the older
+placing of the box. Not promoted with the live reviews, and the first thing named to retire.
 """
 
 from __future__ import annotations

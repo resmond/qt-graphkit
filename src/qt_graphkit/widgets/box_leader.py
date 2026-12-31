@@ -1,5 +1,6 @@
-"""The speaking box as it goes along with a guide script (D103): it stands near what it speaks of,
-points at it with a line of its own, and glides there from step to step.
+"""The speaking box as it goes along with a guide script (unit 6 of the live reviews; D103): it
+stands near what it speaks of, points at it with a line of its own, and glides there from step to
+step.
 
 Where it stands is graphkit-core's (``speaking_box.stand``), on a map of the window
 (``screen_map``) that the display measures each time a step begins. ``GuideDisplay`` has one

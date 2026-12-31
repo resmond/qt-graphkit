@@ -1,8 +1,8 @@
-"""The sequence strip (D49, proposed): a line with a start, steps and an end, the present step on
-it, and the four moves below, together in the middle: [Start] (Previous) (Next) [End]. What a step
-is, and what a move does, is the sequence's: ``graphkit_core.sequence`` (``Track``). A click on a
-step goes there, and so do the keys (Left, Right, Page Up and Page Down, which is what a presenter's
-remote sends, Home, End).
+"""The sequence strip (unit 1 of the live reviews; D49): a line with a start, steps and an end, the
+present step on it, and the four moves below, together in the middle: [Start] (Previous) (Next)
+[End]. What a step is, and what a move does, is the sequence's: ``graphkit_core.sequence``
+(``Track``). A click on a step goes there, and so do the keys (Left, Right, Page Up and Page Down,
+which is what a presenter's remote sends, Home, End).
 
 ``StripLine`` is the line alone. A step's sign says its state, not only its colour: a number for
 what is ahead, a tick for what is done, a filled disc for where one is. A test's failed step is a

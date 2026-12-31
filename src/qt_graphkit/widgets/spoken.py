@@ -1,4 +1,5 @@
-"""The words that stand out while a text is read, lit in a page of text (D98, D99).
+"""The words that stand out while a text is read, lit in a page of text (unit 3 of the live reviews;
+D98, D99).
 
 ``SpokenWords`` is drawn over a text browser's own text: each word brighter (in the light scheme
 darker) and heavier by its level, at the place it already has. Real bold is wider and would move

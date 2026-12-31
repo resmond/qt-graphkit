@@ -1,6 +1,6 @@
-"""What is drawn over a window and takes no click: the base of it, the light around a target, the
-line from the speaking box to it, the layer that shows the quiet zones (D103), and the veil over
-what is not referred to (D104).
+"""What is drawn over a window and takes no click (units 6 and 7 of the live reviews): the base of
+it, the light around a target, the line from the speaking box to it, the layer that shows the quiet
+zones (D103), and the veil over what is not referred to (D104).
 
 Where they are is graphkit-core's (``speaking_box``, ``screen_map``); here they are only drawn.
 What fades or flashes does so by the arranger (``widgets.arranger``): none of them has a timer or

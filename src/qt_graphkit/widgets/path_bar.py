@@ -1,6 +1,6 @@
-"""The scriptpath-control folded to a narrow bar (D107): its icon, "step 3 [12]", and the three
-moves that are needed most, one below the other. ``PathPanel`` shows either this or the whole
-control.
+"""The scriptpath-control folded to a narrow bar (unit 4 of the live reviews; D107): its icon, "step
+3 [12]", and the three moves that are needed most, one below the other. ``PathPanel`` shows either
+this or the whole control.
 
 **Done** leaves the script, which can be taken up again; the panel says so to its host.
 """

@@ -1,6 +1,6 @@
-"""The scriptpath-control (D97): a card that shows the way through a script and moves along it.
-From the top: a title bar (what can be presented, the title, the time), the path with its steps,
-their names between two rules, and the moves in a box of their own.
+"""The scriptpath-control (unit 4 of the live reviews; D97): a card that shows the way through a
+script and moves along it. From the top: a title bar (what can be presented, the title, the time),
+the path with its steps, their names between two rules, and the moves in a box of their own.
 
 It stands out as a panel does: a shade of its own against the darker ground around it
 (``ground``, which the host gives its window), a border, a soft shadow, and the

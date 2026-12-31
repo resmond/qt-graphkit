@@ -1,7 +1,7 @@
-"""The presenter's window (D49, proposed): a window of its own for the second screen. It shows the
-scriptpath-control (D97) of what is on the main window, the present step large with its words, what
-comes next, the words of the voice, the time, and what was last pressed. Its moves are the
-sequence's own, so the main window follows, and the other way round.
+"""The presenter's window (unit 2 of the live reviews; D49, D96 to D100): a window of its own for
+the second screen. It shows the scriptpath-control (D97) of what is on the main window, the present
+step large with its words, what comes next, the words of the voice, the time, and what was last
+pressed. Its moves are the sequence's own, so the main window follows, and the other way round.
 
 It is private: a top-level window, in no picture of the main window and with no target a guide can
 point at. It has no button for a verdict; it says that one is awaited and which one came.
