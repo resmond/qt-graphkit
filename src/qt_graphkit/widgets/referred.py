@@ -226,7 +226,7 @@ class Referred(QtCore.QObject):
             shown = stands and rect is not None
             new = shown and not label.isVisible()
             if shown:
-                start, tip = rules.line(plain(label.geometry()), plain(rect))
+                start, tip = self.avatar.line(label.geometry(), rect)
                 self.avatar.lead(label.line, label.light, start, tip, label.also.target, rect)
                 ring, open_at = d._ring(label.also.target, rect)
                 calm = label.also.kind == rules.STANDING
@@ -244,33 +244,35 @@ class Referred(QtCore.QObject):
         return (*self.labels, self.bubble)
 
     def _place(self, folded_out: bool) -> None:
-        """All of them; those that stay when one goes keep their places."""
+        """All of them; those that stay when one goes keep their places. The labels have theirs
+        first, each on the side of its target, and the options take what is left (D108)."""
         d, box = self.display, plain(self.display.callout_box.geometry())
         self._beside = box
-        screen, taken = self.avatar.measure(d._at), []
+        screen, how = self.avatar.measure(d._at), self.avatar.how()
+        places: list[Rect] = []
+        lines: list[tuple[rules.Point, rules.Point]] = []
+        if self.labels:
+            rects = []
+            for label in self.labels:
+                label.line.look = self.avatar.tether.look
+                label.fit(d.callout_box.font())
+                rects.append(d._rect(label.also.target) or d.callout_box.geometry())
+            sizes = [
+                ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
+            ]
+            gaps = [x.apart for x in self.labels]
+            off, start = self.avatar.off(), self.avatar.start
+            places = rules.snuggle(box, sizes, screen, start, gaps, (), off, how)
+            for label, at in zip(self.labels, places, strict=True):
+                label.move(at.x, at.y)
+            lines = [self.avatar.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
         if folded_out:
             size = self.bubble.inside.width(), self.bubble.inside.height()
             edge = 2 * D.BORDER["thick"]
             size = size[0] + edge, size[1] + edge
-            at = rules.fold(box, size, screen, self.avatar.start)
-            taken = [at]
+            at = rules.fold(box, size, screen, self.avatar.start, places, how, lines)
             self.bubble.unfold(drawn(at), drawn(box), FOLDS_MS if d.glide_ms > 0 else 0)
             self.bubble.raise_()
-        if not self.labels:
-            return
-        rects = []
-        for label in self.labels:
-            label.line.look = self.avatar.tether.look
-            label.fit(d.callout_box.font())
-            rects.append(d._rect(label.also.target) or d.callout_box.geometry())
-        sizes = [
-            ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
-        ]
-        gaps = [x.apart for x in self.labels]
-        off = self.avatar.off()
-        places = rules.snuggle(box, sizes, screen, self.avatar.start, gaps, taken, off)
-        for label, at in zip(self.labels, places, strict=True):
-            label.move(at.x, at.y)
 
     def shift(self, by: QtCore.QPoint) -> None:
         """The person drags the box: labels, options and lines go with it."""

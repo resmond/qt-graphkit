@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from graphkit_core import screen_map as M
-from graphkit_core.avatar import ARROW, BALL, BRACKET, INSET
+from graphkit_core.avatar import ARROW, BALL, BRACKET, WHOLE, bracket
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
 
@@ -199,6 +199,7 @@ class Tether(Through):
         self.calm = False  # dotted, and not amber (D105)
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
         self.end = ARROW
+        self.span = WHOLE  # of a bracket above or below (``avatar.SPAN``)
         self._bracket = QtCore.QLineF()  # along the edge of the target
 
     def head(self) -> float:
@@ -222,7 +223,9 @@ class Tether(Through):
         long = math.dist(start, tip)
         if long > RING + self.head() and not (framed and end == BALL):
             b -= (b - a) * (RING / long)
-        along = self._along(b, tip, at) if end == BRACKET and at is not None else QtCore.QLineF()
+        along = QtCore.QLineF()
+        if end == BRACKET and at is not None:
+            along = self._along(b, tip, at)
         if (a, b, end, along) == (self.start, self.tip, self.end, self._bracket):
             return
         self.start, self.tip, self.end, self._bracket = a, b, end, along
@@ -234,14 +237,13 @@ class Tether(Through):
         self.setGeometry(around.toAlignedRect())
         self.update()
 
-    @staticmethod
-    def _along(b: QtCore.QPointF, tip: tuple[int, int], at: Rect) -> QtCore.QLineF:
-        """The bracket: along the edge of the target that the line comes to, a whole short edge or
-        a part of a long one."""
-        if tip[0] in (at.x, at.x + at.width):
-            return QtCore.QLineF(b.x(), at.y, b.x(), at.y + at.height)
-        left, right = max(tip[0] - INSET, at.x), min(tip[0] + INSET, at.x + at.width)
-        return QtCore.QLineF(left, b.y(), right, b.y())
+    def _along(self, b: QtCore.QPointF, tip: tuple[int, int], at: Rect) -> QtCore.QLineF:
+        """The bracket along the edge of the target that the line comes to (``avatar.bracket`` says
+        how much of it), as far off that edge as the line ends."""
+        (x, y), (x2, y2) = bracket(tip, at, self.span)
+        if x == x2:
+            return QtCore.QLineF(b.x(), y, b.x(), y2)
+        return QtCore.QLineF(x, b.y(), x2, b.y())
 
     def _ends(self, p: QtGui.QPainter, a, b, back, colour, more: float) -> None:
         """What the line ends in; ``more``: px around it, of the ground's colour."""

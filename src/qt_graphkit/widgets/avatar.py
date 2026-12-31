@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
 
 PANELS = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
+LINES = frozenset((rules.END.name, rules.START.name, rules.SPAN.name))  # seen at once (D108)
 LEISURE = 3.2  # times the pointer's glide: what the paces are measured against (``moving``)
 JUMPS = 24  # px: a correction this small is not worth a glide
 MOST_NODES = 1500  # looked at: of more, each is too small to matter
@@ -44,7 +45,8 @@ class Avatar(QtCore.QObject):
         self.display, self.box = display, display.callout_box
         self.tether, self.layer = Tether(display.window), ZoneLayer(display.window)
         self.at: Rect | None = None  # where the box stands, or is going to
-        self.start: rules.Point | None = None  # the corner its line begins at
+        self.start: rules.Point | None = None  # where its line begins
+        self.things: tuple[Rect, ...] = ()  # what a line should not run over, when last measured
         self.next: tuple | None = None  # what the box holds when it arrives (``prepare``)
         self._from = self._to = QtCore.QPointF()
         self.travels = False
@@ -105,6 +107,10 @@ class Avatar(QtCore.QObject):
     def off(self) -> tuple[float, float]:
         """How far from its target it should stand, to the side and up or down, in inches."""
         return float(self._chosen(rules.ACROSS)), float(self._chosen(rules.DOWN))
+
+    def how(self) -> str:
+        """Where a line may leave the box, or a label (``avatar.START``)."""
+        return self._chosen(rules.START)
 
     # ---- the person drags it (D107) ------------------------------------------------------------
     def grab(self) -> bool:
@@ -190,7 +196,13 @@ class Avatar(QtCore.QObject):
         inch = M.inch_of(window.screen().physicalDotsPerInch())
         equal = [a.target for a in self.referred.around.also if a.kind == rules.INSTEAD]
         toward = M.around_all([plain(r) for r in map(d._rect, equal) if r is not None])
-        return M.picture(plain(room), parts, focus, scope, inch, toward)
+        screen = M.picture(plain(room), parts, focus, scope, inch, toward)
+        self.things = rules.things(screen)
+        return screen
+
+    def line(self, box: QtCore.QRect, target: QtCore.QRect) -> tuple[rules.Point, rules.Point]:
+        """The line from the box, or from a label, to its target (``avatar.line``)."""
+        return rules.line(plain(box), plain(target), self.how(), self.things)
 
     def _nodes(self) -> list[QtCore.QRect]:
         graph = self.display._graph
@@ -271,7 +283,7 @@ class Avatar(QtCore.QObject):
             last = rules.kept_at(self.at, size, self.start)
         screen = self.measure(name)
         self._stood_off = self.off()
-        there = rules.stand(screen, size, last, reads, self._stood_off)
+        there = rules.stand(screen, size, last, reads, self._stood_off, self.how())
         self.at, self.start, self._tip = there.at, there.start, there.tip
         self._places[self._stood_off] = self.at, self.start
         self._to = QtCore.QPointF(there.at.x, there.at.y)
@@ -295,6 +307,7 @@ class Avatar(QtCore.QObject):
         end = rules.end_for(plain(rect), around, self._chosen(rules.END))
         if end == rules.BRACKET and not there:
             end = rules.ARROW  # it closes around it on arrival
+        line.span = self._chosen(rules.SPAN)
         line.go(start, tip, end, plain(rect), around)
         light.outline(end != rules.BRACKET)
 
@@ -315,7 +328,7 @@ class Avatar(QtCore.QObject):
         rect = self.display._rect(self.display._at) if self.display._at is not None else None
         if rect is None or self.start is None:
             return
-        (x, y), (x2, y2) = rules.line(plain(self.box.geometry()), plain(rect))
+        (x, y), (x2, y2) = self.line(self.box.geometry(), rect)
         to = round(x + (x2 - x) * much), round(y + (y2 - y) * much)
         self.lead(
             self.tether, self.display.light, (x, y), to, self.display._at, rect, there=much >= 1
@@ -406,7 +419,7 @@ class Avatar(QtCore.QObject):
     def counts(self, name: str) -> None:
         """Something else counts now, of a thing one may choose."""
         self.referred.bubble.mark()
-        if name == rules.END.name:
+        if name in LINES:  # the lines at once; nothing moves under the hand that picks
             self.point()
         elif name in FORMS:
             self.dress_small()
@@ -500,7 +513,7 @@ class Avatar(QtCore.QObject):
             self.tether.hide()
             d.light.outline(True)
             return
-        self.start, tip = rules.line(plain(self.box.geometry()), plain(rect))
+        self.start, tip = self.line(self.box.geometry(), rect)
         self.lead(self.tether, d.light, self.start, tip, d._at, rect)
         if not self.tether.isVisible():  # a card may have come in front since
             self.tether.show()

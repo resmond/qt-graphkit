@@ -3431,3 +3431,36 @@ made the box jump, and letting go of it on a label or on the options left them l
 6. **After the icon folded it, the mouse has to leave** before resting opens it again.
 7. **Done leaves the script;** it can be taken up again. The panel only says so (`PathPanel.done`), the host does it.
 8. **The options try more places:** where no corner of the box is free, the bubble slides along its sides.
+
+## D108. A line leaves the box where it is cleanest, a bracket lies along the whole edge, and labels come before options (provisional) — 2026-12-30
+
+**Context.** The live review of D107. The folding bar was liked as it is. Three things about the lines were not right. A line began only
+at a corner of the box, where the middle of a side would often have looked better. A bracket above or below a box was a short piece near
+one end and said nothing of how wide the box is, while a bracket at its side had its whole height. And the options took the place below
+the speaking box, so that a label for a target below it stood beside the options, with its line to the top of its target.
+
+**Decided by the owner.**
+- **A line may leave the box at eight places:** its four corners and the middle of each side. It takes the one that gives the cleanest
+  line. Labels follow the same rule.
+- **A line meets its target at a side sooner than at the top or bottom.** It goes to the top or bottom only where it comes from almost
+  straight above or below, or where the way to a side runs over something.
+- **A bracket above or below lies along the whole width,** with the line at its middle. A row, or something very wide, keeps a short one.
+- **Labels have their places before the options,** each on the side of its own target; the options take what is left.
+- **The quickest pace of the last round is the middle of the next,** and the two distances begin at 1.5 and 0.75 inch.
+- **The small form** stays as it was, with face and bars. **Dragging** stays as built; nothing was said about it yet.
+
+**How.**
+1. **The rules are graphkit-core's:** `avatar.line` (which pair of places), `avatar.starts` and `tips` (the places), `avatar.bracket` (how
+   much of the edge), `avatar.START` and `SPAN` (spreads), `avatar.things` (what a line should not run over). The bracket's shape was the
+   drawing's before; `Tether` now only draws what `bracket` gives.
+2. **Cleanest means:** short; going away from the edge it leaves and from the edge it meets, not along them; not back along the box from
+   a corner; and over no box, button or words, if another way is not much longer.
+3. **A label is low,** so its corners stand back for the middles of its ends. The same holds for the box in its small form.
+4. **One line rule for all that is drawn and weighed:** where the box stands, where a label stands and where the options fold out all ask
+   `line` with the same pick, so the line that is weighed is the one that is seen.
+5. **Lines keep out of each other's way.** A label's line crosses no other line and runs over no label, where that can be helped; the
+   options keep off the labels' lines as off the main one, and may stand beyond a label where nothing beside the box is free.
+6. **A pick moves nothing under the hand.** Picking where the line leaves, or how wide the bracket is, redraws the lines at once; labels
+   and options keep their places until the next step.
+7. **A rehearsal checks the lines** (`script_check.lines_that_fail`): each leaves where it should, runs over neither the box nor a label
+   nor the options, and its bracket has the length the rule gives.
