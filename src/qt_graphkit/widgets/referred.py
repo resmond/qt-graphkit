@@ -35,9 +35,7 @@ from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colo
 if TYPE_CHECKING:
     from qt_graphkit.widgets.box_leader import BoxLeader
 
-FORMS = frozenset((S.SHOWS.name,))  # of the small form
-OFFS = frozenset((S.ACROSS.name, S.DOWN.name))  # how far it stands
-TOURS = FORMS | OFFS | {S.PACE.name, S.WAY.name}  # seen only as it goes
+TOURS = S.TOURS  # the picks that are seen only as the box goes
 TICKED_MS = 300  # the tick is seen before its label goes
 
 
@@ -103,7 +101,7 @@ class Referred(QtCore.QObject):
         super().__init__(leader)
         self.leader, self.display = leader, leader.display
         self.veil = Veil(leader.display.window)
-        self.around = R.ALONE
+        self.ticks = R.Ticks()  # which labels are ticked: the rule is graphkit-core's
         self.labels: list[GotIt] = []
         self.bubble = OptionsBubble(leader.display.window)
         self.bubble.shows.connect(leader.show_me)
@@ -111,26 +109,22 @@ class Referred(QtCore.QObject):
         self.bubble.settles.connect(self._settle)
         self.bubble.again.connect(self._again)
         leader.box.options.clicked.connect(self._fold)
-        self.known: set[str] = set()  # ticked, of those that stand from step to step
-        self.got: set[str] = set()  # ticked in this step
-        self._last: tuple[R.Around, set[str]] | None = None  # as it was before a pause
         self._beside: Rect | None = None  # where the box was when the labels got their places
         # the box's own settings are folded out, in place of what the step asks (D106)
         self.settings = False
         self._was: object = None  # what the veil was open for
 
+    @property
+    def around(self) -> R.Around:
+        """What the step refers to now."""
+        return self.ticks.around
+
     def refer(self, around: R.Around) -> None:
         """A step begins, or the same one goes on."""
-        last, self._last = self._last, None
-        if last is not None and last[0] == around:  # a pause was between: what they got they got
-            self.got = last[1]
-        elif around != self.around:
-            self.got = set()
-        self.around = around
+        labelled = self.ticks.refer(around)
         self._drop()
-        for n, also in enumerate(around.also, 1):
-            if also.target not in self.got | self.known:
-                self.labels.append(self._label(also, n))
+        for n, also in labelled:
+            self.labels.append(self._label(also, n))
         box, choices = self.leader.box, self.display.options
         box.has_options = bool(around.options) and choices is not None
         box.options.setChecked(box.has_options)
@@ -197,8 +191,7 @@ class Referred(QtCore.QObject):
         """They have got it: its target goes back to how it is when nobody speaks of it."""
         if label in self.labels:
             self.labels.remove(label)
-            standing = label.also.kind == R.STANDING
-            (self.known if standing else self.got).add(label.also.target)
+            self.ticks.tick(label.also)
             label.away()
             self.follow()
 
@@ -212,15 +205,18 @@ class Referred(QtCore.QObject):
     def done(self) -> None:
         """Nothing is referred to any more: the veil fades."""
         self._drop()
-        if self.around != R.ALONE:
-            self._last = self.around, self.got
-        self.around, self.got = R.ALONE, set()
+        self.ticks.done()
         self.dim()
 
     def off(self) -> None:
         self._drop()
-        self.around, self.got, self._was, self._last = R.ALONE, set(), None, None
+        self.ticks.off()
+        self._was = None
         self.veil.off()
+
+    def forget(self) -> None:
+        """The script is over: nothing is ticked any more, also of what stood from step to step."""
+        self.ticks.forget()
 
     @property
     def _leads(self) -> bool:
@@ -324,7 +320,7 @@ class Referred(QtCore.QObject):
         """What is referred to now."""
         d = self.display
         some = ([d._at] if d._at is not None else []) + list(d._keep) + list(self.around.names)
-        return [n for n in dict.fromkeys(some) if n not in self.got]
+        return self.ticks.meant(some)
 
     def dim(self) -> None:
         d, dim = self.display, self.around.dim

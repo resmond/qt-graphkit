@@ -1038,7 +1038,7 @@ class GuideDisplay(QtCore.QObject):
 
     def offer(self, choices: Choices) -> None:
         """What a person may choose at a step (D105): the host's."""
-        self.options = choices
+        self.options = self.leader.showing.choices = choices
         choices.watch(self.leader.counts)
         self.leader.dress_small()
         self.leader.wear()
@@ -1693,7 +1693,7 @@ class GuideDisplay(QtCore.QObject):
         self._at = self._beside = None
         self._present(None)
         self.leader.away()
-        self.leader.referred.known = set()
+        self.leader.referred.forget()
         for part in (self.pointer, self.light, self.speaking_box, self.marker_bar):
             part.hide()
 

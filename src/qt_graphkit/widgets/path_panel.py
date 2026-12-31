@@ -27,6 +27,7 @@ from dataclasses import replace
 from graphkit_core import floating as F
 from graphkit_core import see_through as T
 from graphkit_core.mwidget import design as D
+from graphkit_core.options.showing import HOLD, HOLDS, Showing
 from graphkit_core.sequence import Track
 from graphkit_core.space import clear_place
 from graphkit_core.speaking_box import settings as S
@@ -36,7 +37,7 @@ from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
 from qt_graphkit.widgets.guide import GuideDisplay
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.mwidget import MWidgetCardBody
-from qt_graphkit.widgets.options_bubble import FOLDS_MS, HOLDS_MS, OptionsBubble
+from qt_graphkit.widgets.options_bubble import FOLDS_MS, OptionsBubble
 from qt_graphkit.widgets.overlays import FloatingCard, room_above
 from qt_graphkit.widgets.path_bar import FoldedPath, fit_icon, path_icon
 from qt_graphkit.widgets.pointing import drawn, plain
@@ -97,6 +98,7 @@ class PathPanel(QtWidgets.QWidget):
         self.options = OptionsBubble(display.window)
         self.options.compares.connect(self._compare)
         self.options.resets.connect(self.reset)
+        self.showing = Showing(display.options)  # "Compare": the rule is graphkit-core's
         self._compares = QtCore.QTimer(self)
         self._compares.setSingleShot(True)
         self._compares.timeout.connect(self._compared)
@@ -475,20 +477,15 @@ class PathPanel(QtWidgets.QWidget):
         return self.options.geometry() if self.options.isVisible() else None
 
     def _compare(self, name: str) -> None:
-        choices = self.display.options
+        """The pick before, for a moment, and then this one again."""
         self._compared()
-        if (before := choices.before(name)) is not None:
-            self._compared_now = name
-            choices.show(name, before)
-            self._compares.start(HOLDS_MS)
-
-    _compared_now = ""
+        self.showing.choices = self.display.options
+        if self.showing.compare(name) == HOLD:
+            self._compares.start(round(1000 * HOLDS))
 
     def _compared(self) -> None:
-        name, self._compared_now = self._compared_now, ""
         self._compares.stop()
-        if name:
-            self.display.options.show(name, None)
+        self.showing.end()
 
     # ---- giving way ----------------------------------------------------------------------------
     def look(self) -> None:

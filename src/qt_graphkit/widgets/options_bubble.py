@@ -20,7 +20,6 @@ from qt_graphkit.widgets.look import scheme_at
 FOLDS_MS = 260
 SHOW = "Show me"
 SETTLED, COMPARE = "Settled", "Compare the last two"
-HOLDS_MS = 1600  # so long the pick before is seen, where nothing moves
 
 
 class OptionsBubble(QtWidgets.QFrame):
@@ -200,4 +199,4 @@ def _inside(layout) -> list[QtWidgets.QWidget | None]:
     return [layout.itemAt(i).widget() for i in range(layout.count())] if layout else []
 
 
-__all__ = ["HOLDS_MS", "OptionsBubble"]
+__all__ = ["OptionsBubble"]
