@@ -28,11 +28,13 @@ from graphkit_core.floating import DRAGS, LEFT, MOVE, OPTIONS, RIGHT, press
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence.telling import EXPLAIN
 from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
+from graphkit_core.speaking_box.settings import MENU, MENU_TIP
 from graphkit_core.talk import STOP_READING
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import scheme_at
 from qt_graphkit.widgets.markdown import markdown_html
+from qt_graphkit.widgets.script_notes import ScriptNotes
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import BRIGHTER, Page
 from qt_graphkit.widgets.voice_mark import AvatarFace, VoiceBars, VoiceMark
@@ -101,6 +103,9 @@ class SpeakingBox(Part):
         self._offers: tuple[str, ...] = ()
         self._replies = False
         self.has_options = False
+        # its menu ("⋯"): whether there is one now, and told that they ask for it, at this button
+        self.has_menu = False
+        self.menus: Callable[[QtWidgets.QWidget], None] = lambda _at: None
         self.markdown = ""  # as the agent wrote it
         self._appeared = 0.0
         self._early = False  # the last press on a choice came too soon
@@ -128,6 +133,10 @@ class SpeakingBox(Part):
             button.setAutoRaise(True)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.clicked.connect(self._other_form)
+        # one in each place the box may be worked from: beside its name, in its small form, and
+        # in its last row where no voice speaks and the name is not there
+        self.dots = tuple(self._dots() for _ in range(3))
+        who.addWidget(self.dots[0])
         who.addWidget(self.shrink)
         self.voice.hide()
         self.pill = QtWidgets.QWidget()  # all there is of it in the small form (D103)
@@ -138,6 +147,7 @@ class SpeakingBox(Part):
         moves.addWidget(self.face)
         moves.addWidget(self.bars)
         moves.addWidget(self.grow)
+        moves.addWidget(self.dots[1])
         self.pill.hide()
         self.words = Page()  # the voice's own, in place of the text (D101)
         self.words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -153,6 +163,16 @@ class SpeakingBox(Part):
         self.question.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.question.setWordWrap(True)
         self.asked = ""  # the question as the agent wrote it
+        # the answer to it is typed here, where the question stands here and a host keeps answers
+        # (``speaking_box.notes``); told: this answer is kept ("": the kept one is taken back)
+        self.notes = ScriptNotes()
+        self.notes.hide()
+        self.takes_notes = False
+        self.noted: Callable[[str], None] = lambda _text: None
+        self.resized: Callable[[], None] = lambda: None  # told: it is another size, by itself
+        self.notes.kept.connect(lambda text: self.noted(text.strip()))
+        self.notes.cleared.connect(lambda: self.noted(""))
+        self.notes.folded = self._notes_folded
         self.options = QtWidgets.QPushButton("Options")  # they fold out of the box (D105)
         self.options.setCheckable(True)
         self.options.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -189,11 +209,13 @@ class SpeakingBox(Part):
             self.words,
             self.line,
             self.question,
+            self.notes,
             self.said,
             self.reply,
         ):
             self.box.addWidget(part)
         last = QtWidgets.QHBoxLayout()
+        last.addWidget(self.dots[2])
         last.addWidget(self.options)
         last.addWidget(self.more)
         last.addWidget(self.again)
@@ -201,6 +223,18 @@ class SpeakingBox(Part):
         self.box.addLayout(last)
         self.box.addWidget(self.aloud, 0, Qt.AlignmentFlag.AlignRight)
         self.last = last
+
+    def _dots(self) -> QtWidgets.QToolButton:
+        b = QtWidgets.QToolButton()
+        b.setObjectName("guide-dots")
+        b.setText(MENU)
+        b.setToolTip(MENU_TIP)
+        b.setAccessibleName(MENU_TIP)
+        b.setAutoRaise(True)
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        b.clicked.connect(lambda _=False: self.menus(b))
+        b.hide()
+        return b
 
     def say(
         self,
@@ -342,6 +376,26 @@ class SpeakingBox(Part):
         self.fit()
         return True
 
+    # ---- the answer box ------------------------------------------------------------------------
+    @property
+    def notes_on(self) -> bool:
+        """The answer is typed here: a host keeps answers, and the question stands here."""
+        return self.takes_notes and bool(self.asked) and not self.explains and not self.small
+
+    def show_note(self, text: str) -> None:
+        """The answer that is kept for the question asked now ("": none)."""
+        self.notes.show_text(text)
+
+    def unkept(self) -> str:
+        """What is typed in the answer box now, for a host that keeps it before the question
+        goes."""
+        return self.notes.toPlainText().strip()
+
+    def _notes_folded(self) -> None:
+        if self.isVisible():
+            self.fit()
+            self.resized()
+
     def offer_again(self, on: bool) -> bool:
         """What it says left out what only a first pass says, and that can be asked for again
         (``sequence.telling``); whether that changed."""
@@ -379,7 +433,7 @@ class SpeakingBox(Part):
         parts = (self.text, self.question, self.said, self.reply, self.more, self.again, self.aloud)
         self.options.setFont(self.font())
         self.options.setVisible(self.has_options and not (self._travels or self.shrunk and may))
-        for part in (*parts, self.shrink):
+        for part in (*parts, self.shrink, *self.dots):
             part.setFont(self.font())
         for part in self.buttons.values():
             part.setFont(self.font())
@@ -395,8 +449,14 @@ class SpeakingBox(Part):
         self.line.setVisible(asks and bool(self.markdown or self.speaks) and not small)
         self.said.setVisible(bool(self.said.text()) and not small)
         self.reply.setVisible(self._replies and not small)
+        self.notes.setFont(self.font())
+        self.notes.fit()
+        self.notes.setVisible(self.takes_notes and asks and not small)
         self.more.setVisible(bool(self.more.text()) and not small)
         self.again.setVisible(self._again and not small)
+        for dots in self.dots[:2]:  # beside the name, and in the small form: with their rows
+            dots.setVisible(self.has_menu)
+        self.dots[2].setVisible(self.has_menu and not self.speaks and not small)
         self.aloud.setVisible(bool(self.aloud.text()) and not small)
         for part in self.buttons.values():  # small, the way to go on stays where it is the only one
             part.setVisible(not small or not (self._travels or self.elsewhere()))
@@ -419,6 +479,9 @@ class SpeakingBox(Part):
             f"border-radius: {D.RADII['small']}px; }}"
             f"#guide-grow:hover {{ background: {c['hover']}; }}"
         )
+        self.dots[1].setFont(bold)  # in the small form it is a button like the plus beside it
+        self.dots[1].setFixedSize(round(PLUS * em), round(PLUS * em))
+        self.dots[1].setStyleSheet(self.grow.styleSheet().replace("guide-grow", "guide-dots"))
         html, longest = markdown_html(self.markdown, self.font())
         self.text.setText(html)
         bold = QtGui.QFont(self.font())
@@ -444,6 +507,7 @@ class SpeakingBox(Part):
             label.setMinimumSize(0, 0)  # else the last text's height is the least it answers
             label.setFixedWidth(min(inner, max(longest + 8, 10 * em)))
             label.setFixedHeight(max(label.heightForWidth(label.width()), 0))
+        self.notes.setFixedWidth(self.question.width())
         if self.speaks:
             self._fit_words(inner)
         self.last.invalidate()

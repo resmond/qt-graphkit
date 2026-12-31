@@ -57,6 +57,7 @@ class BoxLeader(QtCore.QObject):
         self.before: Rect | None = None  # where it stood at the last step
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = T.GLIDE  # how it goes now
+        self._lined = True  # its line comes out where this leg ends (not where it only goes away)
         self._stood_off = P.OFF  # how far off it was asked to stand
         self._held = False  # the person drags it
         self.put = P.Put()  # where they put it: there it stays until the next step
@@ -185,6 +186,7 @@ class BoxLeader(QtCore.QObject):
         self._held = False
         self.put.release()  # the work moves on: it stands by the rules again
         self.travels, self._way, self._places = True, self._chosen(S.WAY), {}
+        self._lined = True
         self.tether.hide()
         seen, self._left = box.isVisible() or self._left, False
         was, corner = plain(box.geometry()), self.start
@@ -258,7 +260,7 @@ class BoxLeader(QtCore.QObject):
         now = T.course(self._way, float(share))
         self.box.move((self._from + (self._to - self._from) * now.moved).toPoint())
         self._see(now.seen)
-        if now.reach is not None:
+        if now.reach is not None and self._lined:
             self._reach(now.reach)
 
     def lead(
@@ -286,7 +288,8 @@ class BoxLeader(QtCore.QObject):
         effect.setOpacity(max(much, 0.0))
 
     def _reach(self, much: float) -> None:
-        """The line goes ahead of the box."""
+        """The box stands, and its line comes out to the target, as it will stay
+        (``travel.COMES_OUT``)."""
         d = self.display
         rect = d.where(d.spoken_of) if d.spoken_of is not None else None
         if rect is None or self.start is None:
@@ -331,6 +334,7 @@ class BoxLeader(QtCore.QObject):
         self._small = way == T.SMALL or bool(S.FORMS & {*asked, self.showing.comparing})
         if self._small:
             box.travel(True)
+        self._lined = False  # it only goes away: no line comes out there
         self._start_leg(T.GLIDE if way == T.AHEAD else way, starts, self._out)
         self.referred.point()
 
@@ -341,6 +345,7 @@ class BoxLeader(QtCore.QObject):
 
     def _next_leg(self) -> None:
         if self.showing.turn():
+            self._lined = True
             self._start_leg(self._chosen(S.WAY), self._out, self._home)
             return
         if not self.showing.touring:
@@ -370,6 +375,7 @@ class BoxLeader(QtCore.QObject):
         if not self.showing.home():
             return
         arranger.cancel(self, TOUR)
+        self._lined = True
         self._to = self._from = self._home
         if self._small:
             self.box.travel(False)

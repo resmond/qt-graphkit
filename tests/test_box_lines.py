@@ -34,6 +34,7 @@ def w(led, qtbot):  # noqa: F811
     led.run.next()
     d.choose("Start")
     at(led, qtbot, "one")
+    d.leader.referred.adjust("across", "down")  # as the person chose in the box's menu
     return led
 
 

@@ -667,6 +667,7 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self.leader = BoxLeader(self)  # the callout, while it goes along with a script (D103)
         self.speaking_box.elsewhere = self._led_elsewhere
         self.speaking_box.formed = self._formed
+        self.speaking_box.resized = self._place_callout
         # told whether the person has shrunk the callout: the words then glide only in the window
         # that leads (D103)
         self.shrinks: list[Callable[[bool], None]] = []

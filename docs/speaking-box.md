@@ -23,7 +23,7 @@ the box. That code is fenced in `widgets/guide.py` and is the first thing named 
 | `scope = ["card:view-card"]` | Targets that belong to what is explained. The box covers none of them; the panel that holds the target is in scope by itself |
 | `also = [{ target, says, kind, tick }]` | Up to three more targets, each with a label. `kind`: `together` (with the main target), `instead` (several equal ones, numbered; the step has no `target`) or `standing` (it stays from step to step until it is ticked; two at most in a script) |
 | `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
-| `options = ["pace"]` | Picks that are still open, offered in rounds: `pace`, `across`, `down` |
+| `options = ["pace"]` | The open picks that a step is about (`pace`, `across`, `down`). The box's menu marks them; nothing folds out by itself |
 | `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
 | `<first>...</first>` in `text`, `spoken`, `spoken_more` | What is said on the first pass only. On a repeat it is left out, and the box offers **Explain again** |
 
@@ -35,6 +35,14 @@ reason. So is one that names a kind of entry which is not built.
 - **Shrink it** with the dash at its top right, to its **small form**: a face, a few bars that move with
   the voice, and a plus that opens it again. It still points.
 - **Tick a label** that has a check box: "got it". Label and line go. Nothing waits for a tick.
+- **Say what folds out**, in the menu of the box (**⋯**: beside its name, in its small form, or in its
+  last row where no voice speaks): each pick that is still open, marked where the step is about it, and
+  "Show quiet zones". What is chosen folds out of the box and stays from step to step, until it is chosen
+  again or settled. An option says what it does: "0.75 inch above or below", "33% quicker" than the pace
+  it began with.
+- **Answer the question in the box**, where no presenter's window is open and the host keeps answers:
+  under the question is one line that is not in use until it is clicked, then three. The line below the
+  typed one stays empty, and the Clear button stands in it. Enter keeps the answer.
 - **Fold the options away** and out again with the box's Options button. In the options: a pick counts at
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
@@ -42,7 +50,7 @@ reason. So is one that names a kind of entry which is not built.
 - **Explain again**, a button in the box at a step that left something out: on a repeat pass a script
   leaves out what it marks for the first pass only, and this says the step once more in all its words.
   The step keeps them for the rest of the walkthrough. The small form has no room for the button.
-- **Ctrl + right-click on the box** folds out its own settings, in place of what the step asks, and away
+- **Ctrl + right-click on the box** folds out its own settings, in place of what is adjusted, and away
   again.
 - **Drag it** by any free place in it. Its labels, its options and all lines go with it, and it stays
   where it was put until the next step. **Dragging is carried over as built: it has not been reviewed
@@ -53,6 +61,10 @@ reason. So is one that names a kind of entry which is not built.
 The rules have no toolkit; they are graphkit-core's `speaking_box` package, and they ask a map of the
 window (`screen_map`) that the display measures anew at each step.
 
+- **Its lines are calm while it moves.** The lines of the step before go at once when it sets out, only
+  the target is lit on the way, and its line comes out to the target once the box stands, as it will
+  stay (the last quarter of the time). A box that is small on its way has its line when it opens. "Line
+  first" goes as "Glides" does: what made it differ is what made the line restless.
 - **It stands at one of the four corners around its target,** so far to the side and so far above or
   below: two distances (1.5 and 0.75 inch to begin with). It takes the corner that faces away from the
   window's edges; straight beside or above only where no corner has room.

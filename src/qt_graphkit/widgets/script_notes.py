@@ -1,0 +1,131 @@
+"""The answer box of the speaking box (unit 6 of the live reviews; after them, 2026-12-31): one
+line that is not in use until it is clicked, then three, with the line below the typed one always
+empty and the button that clears it in that line. How high it is and when it folds is
+graphkit-core's (``speaking_box.notes``); this only draws it and says what was typed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from graphkit_core.mwidget import design as D
+from graphkit_core.speaking_box import notes as N
+
+from qt_graphkit._qt import Qt, QtGui, QtWidgets, Signal
+from qt_graphkit.widgets.look import scheme_at
+
+
+class ScriptNotes(QtWidgets.QPlainTextEdit):
+    """``kept``: Enter was pressed, with what is in it. ``cleared``: the person emptied it with its
+    button. ``folded``: it is one line or three now, so what holds it has another size."""
+
+    kept = Signal(str)
+    cleared = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("guide-notes")
+        self.open = False
+        self.folded: Callable[[], None] = lambda: None
+        self.setPlaceholderText(N.WAITS)
+        self.setTabChangesFocus(True)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)  # only a click puts it in use
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.document().setDocumentMargin(D.SPACE[1])
+        self.clear_button = QtWidgets.QToolButton(self)  # inside the box, in its spare line
+        self.clear_button.setObjectName("guide-notes-clear")
+        self.clear_button.setText(N.CLEAR)
+        self.clear_button.setToolTip(N.CLEAR_TIP)
+        self.clear_button.setAutoRaise(True)
+        self.clear_button.setCursor(Qt.CursorShape.ArrowCursor)
+        self.clear_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clear_button.clicked.connect(self._clear)
+        self.clear_button.hide()
+        self.textChanged.connect(self._follow)
+        self.fit()
+
+    # ---- its form ------------------------------------------------------------------------------
+    def _line(self) -> int:
+        return QtGui.QFontMetrics(self.font()).lineSpacing()
+
+    def fit(self) -> None:
+        """As high as its lines, with the spare one kept free of text while it is open."""
+        line, edge = self._line(), 2 * round(self.document().documentMargin())
+        spare = N.SPARE * line if self.open else 0
+        self.setViewportMargins(0, 0, 0, spare)
+        self.setFixedHeight(N.lines(self.open) * line + edge)
+        self.clear_button.setFont(self.font())
+        self.clear_button.setVisible(self.open)
+        self._dress()
+        self._place_button()
+
+    def _dress(self) -> None:
+        c = D.COLOURS[scheme_at()]
+        words = c["text"] if self.open else c["text-dim"]
+        self.setStyleSheet(
+            f"#guide-notes {{ background: {c['surface-raised']}; color: {words}; "
+            f"border: {D.BORDER['thin']}px solid {c['control-edge']}; "
+            f"border-radius: {D.RADII['small']}px; }}"
+            f"#guide-notes-clear {{ color: {c['text-dim']}; border: none; "
+            f"padding: 0 {D.SPACE[1]}px; }}"
+            f"#guide-notes-clear:hover {{ color: {c['title']}; }}"
+        )
+
+    def _place_button(self) -> None:
+        b = self.clear_button
+        b.setFixedHeight(self._line())
+        b.adjustSize()
+        edge = D.BORDER["thin"]  # in the spare line, clear of the lines that take text
+        b.move(self.width() - b.width() - edge - D.SPACE[0], self.height() - b.height() - edge)
+
+    def set_open(self, on: bool) -> None:
+        if on != self.open:
+            self.open = on
+            self.fit()
+            self.folded()
+
+    def _follow(self) -> None:
+        """The typed line stays above the spare one: the view never lets text into it."""
+        self.ensureCursorVisible()
+
+    # ---- the person ----------------------------------------------------------------------------
+    def show_text(self, text: str) -> None:
+        """What is kept for the question that is asked now; it is open if there is something."""
+        self.blockSignals(True)
+        self.setPlainText(text)
+        self.blockSignals(False)
+        self.set_open(not N.folds(text, self.hasFocus()))
+
+    def _clear(self) -> None:
+        self.clear()
+        self.cleared.emit()
+        self.setFocus()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.set_open(True)
+        super().mousePressEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self.set_open(True)
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().focusOutEvent(event)
+        if N.folds(self.toPlainText(), False):
+            self.set_open(False)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        if enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.kept.emit(self.toPlainText())
+            return
+        super().keyPressEvent(event)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._place_button()
+
+
+__all__ = ["ScriptNotes"]

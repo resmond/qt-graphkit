@@ -2,6 +2,11 @@
 secondary targets, each with a label close against the speaking box, the veil over all that is not
 referred to, and the options that fold out of the box (D105; ``widgets.options``).
 
+**The person says what folds out** (after the live reviews, 2026-12-31): the box has a menu
+(``menu``, its "⋯"), with each pick that is still open and the quiet zones. What they choose
+there folds out (``adjust``) and stays from step to step, until they choose it again or settle it.
+A step no longer folds its options out by itself: it only names the picks it is about.
+
 A label says what its target is. It may have a check box: ticked it means "got it". Label, line and
 light then go, and the target is dimmed with the rest. It is no gate: what is left goes with the
 step, and is there again when the person comes back to it. Where the labels stand is graphkit-core's
@@ -112,8 +117,12 @@ class Referred(QtCore.QObject):
         self.options.changed.connect(self._fold)
         leader.box.options.clicked.connect(lambda _=False: self._folded(W.HAND))
         self._beside: Rect | None = None  # where the box was when the labels got their places
-        # the box's own settings are folded out, in place of what the step asks (D106)
+        # the box's own settings are folded out, in place of what the person adjusts (D106)
         self.settings = False
+        # the picks the person chose to adjust, in the box's menu: they stay from step to step
+        self.adjusting: tuple[str, ...] = ()
+        self._menu: QtWidgets.QMenu | None = None
+        leader.box.menus = self.open_menu
         self._was: object = None  # what the veil was open for
 
     @property
@@ -128,20 +137,66 @@ class Referred(QtCore.QObject):
         for n, also in labelled:
             self.labels.append(self._label(also, n))
         box, choices = self.leader.box, self.display.options
-        box.has_options = bool(around.options) and choices is not None
+        box.has_menu = choices is not None
+        box.has_options = bool(self.adjusting) and choices is not None
         box.options.setChecked(box.has_options)
         if box.has_options:
             self._fill()
-        self._ask(W.SCRIPT)  # the step asks for them, or for none
+        self._ask(W.HAND if box.has_options else W.SCRIPT)  # what they adjust stays; else none
+
+    # ---- what the person adjusts: the box's menu -------------------------------------------------
+    def adjust(self, *names: str) -> None:
+        """The person chose what to adjust (in the box's menu): these picks fold out of the box,
+        and stay from step to step. The same again, or none: they fold away. One that was settled
+        is asked again."""
+        box, choices = self.leader.box, self.display.options
+        if choices is None:
+            return
+        names = tuple(n for n in names if n in choices.spreads and choices.spreads[n].asked)
+        self.adjusting = () if names == self.adjusting else names
+        choices.again(n for n in self.adjusting if n in choices.settled)
+        self.settings = False
+        box.has_options = bool(self.adjusting)
+        box.options.setChecked(box.has_options)
+        if box.has_options:
+            self._fill()
+        self.leader.box.fit()
+        self._folded(W.HAND)
+
+    def menu(self) -> QtWidgets.QMenu:
+        """What the box's "⋯" offers: each pick that is still open (ticked: it is folded out;
+        marked where the step is about it), and the quiet zones."""
+        menu, choices = QtWidgets.QMenu(self.leader.box), self.display.options
+        for spread in S.OPEN:
+            if choices is None or spread.name not in choices.spreads:
+                continue
+            here = f"  ·  {S.ASKED_HERE}" if spread.name in self.around.options else ""
+            action = menu.addAction(spread.title + here)
+            action.setCheckable(True)
+            action.setChecked(spread.name in self.adjusting)
+            action.triggered.connect(lambda _=False, n=spread.name: self.adjust(n))
+        menu.addSeparator()
+        zones = menu.addAction(S.ZONES)
+        zones.setCheckable(True)
+        zones.setChecked(self.leader.layer.isVisible())
+        zones.triggered.connect(lambda on: self.leader.show_zones(bool(on)))
+        return menu
+
+    def open_menu(self, at: QtWidgets.QWidget) -> None:
+        """Below the button that was pressed."""
+        if self._menu is not None:
+            self._menu.deleteLater()
+        self._menu = self.menu()
+        self._menu.popup(at.mapToGlobal(QtCore.QPoint(0, at.height())))
 
     def _fill(self) -> None:
-        """What the step asks, as entries of the kind setting; or the box's own settings."""
+        """What the person adjusts, as entries of the kind setting; or the box's own settings."""
         choices, font = self.display.options, self.leader.box.font()
         if self.settings:
             names = [s.name for s in S.OF_THE_BOX if s.name in choices.spreads]
             self.options.fill([setting(n) for n in names], choices, font, rounds=False)
             return
-        self.options.fill([setting(n) for n in self.around.options], choices, font)
+        self.options.fill([setting(n) for n in self.adjusting], choices, font)
 
     def _wanted(self) -> bool:
         """Whether the options are folded out: the box's settings, or what the step asks while
@@ -172,7 +227,16 @@ class Referred(QtCore.QObject):
         self._folded(W.HAND)
 
     def _fold(self) -> None:
-        """What is at the box gets its place anew: the options came, went, or hold other things."""
+        """What is at the box gets its place anew: the options came, went, or hold other things.
+        When all that the person adjusted is settled, it folds away."""
+        box, choices = self.leader.box, self.display.options
+        if self.adjusting and not self.settings and choices is not None:
+            if not choices.open(self.adjusting):
+                self.adjusting = ()
+                box.has_options = False
+                box.options.setChecked(False)
+                box.fit()
+                self._ask(W.HAND)
         self._beside = None
         self.point()
 
@@ -210,6 +274,8 @@ class Referred(QtCore.QObject):
 
     def off(self) -> None:
         self._drop()
+        self.adjusting = ()
+        self.leader.box.has_menu = False
         self.ticks.off()
         self._was = None
         self.veil.off()

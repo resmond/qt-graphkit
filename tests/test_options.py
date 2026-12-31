@@ -58,6 +58,7 @@ def w(led, qtbot):  # noqa: F811
     led.run.next()
     d.choose("Start")
     at(led, qtbot, "one")
+    d.leader.referred.adjust("pace", "across")  # as the person chose in the box's menu
     return led
 
 
@@ -76,8 +77,64 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
     d.speaking_box.options.click()
     assert bubble.isVisible()
     w.run.go("far")
-    at(w, qtbot, "far")
+    at(w, qtbot, "far")  # what the person adjusts stays with the box from step to step
+    assert bubble.isVisible() and d.speaking_box.options.isVisible()
+    assert list(bubble.buttons) == ["pace", "across"]
+    d.leader.referred.adjust("pace", "across")  # the same again: they fold away
     assert not bubble.isVisible() and not d.speaking_box.options.isVisible()
+
+
+def test_a_step_folds_nothing_out_by_itself_and_the_menu_of_the_box_does(w, qtbot):
+    d, referred = w.display, w.display.leader.referred
+    box, bubble = d.speaking_box, referred.options
+    referred.adjust()  # none: as before the person chose anything
+    assert not bubble.isVisible() and referred.around.options == ("pace", "across")
+    assert box.has_menu and any(b.isVisible() for b in box.dots)
+    menu = referred.menu()
+    says = [a.text() for a in menu.actions() if not a.isSeparator()]
+    assert says == [
+        "How long it takes  \u00b7  asked at this step",
+        "How far to the side  \u00b7  asked at this step",
+        "How far above or below",
+        "Show quiet zones",
+    ]
+    assert not any(a.isChecked() for a in menu.actions())
+    menu.actions()[2].trigger()  # one that the step is not about can be adjusted as well
+    assert bubble.isVisible() and list(bubble.buttons) == ["down"]
+    assert [a.isChecked() for a in referred.menu().actions()[:3]] == [False, False, True]
+    assert d.guide.state == "driving"  # the menu is the box's own: it does not pause the guide
+    w.run.go("far")
+    at(w, qtbot, "far")
+    assert bubble.isVisible() and list(bubble.buttons) == ["down"]  # it stays, forward
+    w.run.go("one")
+    at(w, qtbot, "one")
+    assert bubble.isVisible() and list(bubble.buttons) == ["down"]  # and back
+    bubble.settled["down"].click()  # settled: it folds away, and the menu can ask it again
+    assert not bubble.isVisible() and referred.adjusting == ()
+    referred.menu().actions()[2].trigger()
+    assert bubble.isVisible() and list(bubble.buttons) == ["down"]
+    zones = referred.menu().actions()[-1]
+    assert not zones.isChecked() and not d.leader.layer.isVisible()
+    zones.trigger()
+    assert d.leader.layer.isVisible() and referred.menu().actions()[-1].isChecked()
+    referred.menu().actions()[-1].trigger()
+    assert not d.leader.layer.isVisible()
+
+
+def test_an_option_says_what_it_does_and_not_only_a_value(w):
+    bubble = w.display.leader.referred.options
+    assert bubble.buttons["pace"]["0.45"].text() == "as it began"
+    says = {key: b.text() for key, b in bubble.buttons["pace"].items()}
+    assert says == {"0.3": "33% quicker", "0.45": "as it began", "0.75": "67% slower"}
+    assert bubble.buttons["across"]["1.5"].text() == "1.5 inch to the side"
+    assert S.DOWN.says("0.75") == "0.75 inch above or below"
+    assert [S.paced(k, "0.45") for k in ("0.3", "0.45", "0.6", "1", "4")] == [
+        "33% quicker",
+        "as it began",
+        "33% slower",
+        "2.2 times as long",
+        "8.9 times as long",
+    ]
 
 
 def test_options_that_the_host_does_not_have_are_said(w, qtbot):
@@ -109,7 +166,10 @@ def test_each_way_brings_it_there_whole(w, qtbot, way):
     at(w, qtbot, "far")
     middle = [x for x in seen if 0.1 < x[0] < 0.95]
     assert middle and all(x[1] == (way == T.SMALL) for x in middle)
-    assert any(x[2] for x in middle) == (way == T.AHEAD)
+    # no line while it moves, in any way; it comes out once the box stands (not from a small one)
+    goes = 1.0 if way == T.SMALL else 1 - T.COMES_OUT
+    assert not any(x[2] for x in seen if 0.02 < x[0] < goes)
+    assert any(x[2] for x in seen if goes < x[0] < 1) == (way != T.SMALL)
     assert any(x[3] for x in middle) == (way == T.FADE)
     assert abs(box.x() - home) > 100
     assert not box.small and box.graphicsEffect() is None and d.leader.tether.isVisible()
@@ -377,7 +437,7 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
 def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
     d, box = w.display, w.display.speaking_box
     bubble, right, spot = d.leader.referred.options, Qt.MouseButton.RightButton, QtCore.QPoint(5, 5)
-    assert list(bubble.buttons) == ["pace", "across"]  # what the step asks
+    assert list(bubble.buttons) == ["pace", "across"]  # what the person adjusts
     qtbot.mouseClick(box, right, pos=spot)
     assert list(bubble.buttons) == ["pace", "across"]
     qtbot.mouseClick(box, right, CTRL, pos=spot)
@@ -394,10 +454,11 @@ def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
     bubble.buttons["look"]["stronger"].click()
     assert d.leader.look == "stronger" and d.leader.tether.look.thick > thick
     assert d.guide.state == "driving"  # a click there does not pause the guide
-    qtbot.mouseClick(box, right, CTRL, pos=spot)  # away again: what the step asks is back
+    qtbot.mouseClick(box, right, CTRL, pos=spot)  # away again: what they adjust is back
     assert bubble.isVisible() and list(bubble.buttons) == ["pace", "across"]
+    d.leader.referred.adjust()  # they adjust nothing any more
     w.run.go("far")
-    at(w, qtbot, "far")  # a step that asks nothing: the settings are there all the same
+    at(w, qtbot, "far")  # nothing is folded out: the settings are there all the same
     assert not bubble.isVisible()
     qtbot.mouseClick(box, right, CTRL, pos=spot)
     assert bubble.isVisible() and list(bubble.buttons) == ["way", "end", "small-shows", "look"]
@@ -696,8 +757,8 @@ def test_the_options_draw_entries_and_only_settings_are_built(w):
 def test_the_options_are_asked_through_one_door_by_a_script_and_by_the_hand(w, qtbot):
     d, options = w.display, w.display.box_options
     told = heard(options, "asked", "opened", "closed")
-    assert options.wanted and options.isVisible()  # the step asked for them: a script
-    assert options.door.set_by("self", "show") == "hand"  # which counts as the person's
+    assert options.wanted and options.isVisible()  # the person asked for them, in the menu
+    assert options.door.set_by("self", "show") == "hand"
     d.speaking_box.options.click()  # the box's own button: the hand folds them away
     assert not options.wanted and not options.isVisible()
     assert told == [("asked", "hand"), ("closed", "hand")]
@@ -710,7 +771,9 @@ def test_the_options_are_asked_through_one_door_by_a_script_and_by_the_hand(w, q
         options.op({"op": "place", "to": [0, 0]}, strict=True)
     assert options.wanted
     del told[:]
-    w.run.go("far")  # the work moves on: what was asked for lets go, and that step asks for none
+    d.leader.referred.adjust()  # they adjust nothing any more
+    del told[:]
+    w.run.go("far")  # the work moves on: what was asked for lets go, and a step asks for none
     at(w, qtbot, "far")
     assert not options.wanted and not options.isVisible()
     assert ("asked", "script") in told

@@ -668,3 +668,101 @@ def test_the_small_form_has_no_room_for_it(window):
     assert box.small and not box.again.isVisible()
     click(window, box.grow)
     assert box.again.isVisible()
+
+
+# ---- the answer box (``graphkit_core.speaking_box.notes``) --------------------------------------
+def typed(window, widget, text):
+    QTest.keyClicks(widget, text)
+    QtWidgets.QApplication.processEvents()
+
+
+def test_the_answer_box_is_one_line_until_it_is_clicked_and_then_three(window):
+    from qt_graphkit.widgets.script_notes import ScriptNotes
+
+    notes = ScriptNotes()
+    notes.setParent(window)
+    notes.setGeometry(20, 20, 300, 20)
+    notes.show()
+    line = notes.fontMetrics().lineSpacing()
+    folded = notes.height()
+    assert not notes.open and not notes.clear_button.isVisible()
+    assert notes.placeholderText() == "Leave a comment"
+    told = []
+    notes.folded = lambda: told.append(notes.open)
+    click(window, notes.viewport())
+    assert notes.open and notes.height() == folded + 2 * line and told == [True]
+    assert notes.clear_button.isVisible() and notes.clear_button.text() == "Clear"
+    # the line below the typed one is free of text, and the button stands in it
+    assert notes.clear_button.y() >= notes.viewport().geometry().bottom()
+    assert notes.rect().contains(notes.clear_button.geometry())
+    typed(window, notes, "one")
+    for n in range(6):
+        QTest.keyClick(notes, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        typed(window, notes, f"line {n}")
+    cursor = notes.cursorRect()  # in the viewport: the typed line is seen, above the spare one
+    assert 0 <= cursor.top() and cursor.bottom() <= notes.viewport().height()
+    assert notes.viewport().height() <= notes.height() - line
+    kept = []
+    notes.kept.connect(kept.append)
+    QTest.keyClick(notes, Qt.Key.Key_Return)
+    assert kept == ["one\n" + "\n".join(f"line {n}" for n in range(6))]
+    window.button.setFocus()
+    assert notes.open  # with an answer in it, it stays open
+    cleared = []
+    notes.cleared.connect(lambda: cleared.append(True))
+    notes.clear_button.click()
+    assert notes.toPlainText() == "" and cleared == [True]
+    window.button.setFocus()
+    QtWidgets.QApplication.processEvents()
+    assert not notes.open and notes.height() == folded and told[-1] is False
+
+
+def test_the_box_takes_the_answer_where_it_shows_the_question(led):
+    box, noted = led.display.speaking_box, []
+    assert box.question.isVisible() and not box.notes.isVisible()  # no host keeps answers
+    box.takes_notes, box.noted = True, noted.append
+    box.fit()
+    assert box.notes.isVisible() and not box.notes.open
+    assert box.rect().contains(box.notes.geometry())
+    assert box.question.geometry().bottom() <= box.notes.geometry().top()
+    high = box.height()
+    click(led, box.notes.viewport())
+    assert box.notes.open and box.height() > high  # the box grows with it
+    assert led.rect().contains(box.geometry())
+    typed(led, box.notes, "It is clear.")
+    assert box.unkept() == "It is clear." and led.display.guide.state == DRIVING  # no pause
+    QTest.keyClick(box.notes, Qt.Key.Key_Return)
+    assert noted == ["It is clear."]
+    box.notes.clear_button.click()
+    assert noted == ["It is clear.", ""] and box.unkept() == ""
+    box.show_note("Kept before.")  # what a host has for this question
+    assert box.notes.toPlainText() == "Kept before." and box.notes.open
+    click(led, box.shrink)  # the small form has no room for it
+    assert box.small and not box.notes.isVisible()
+    click(led, box.grow)
+    led.display.speaking_box.elsewhere = lambda: True  # a presenter's window has the question
+    box.fit()
+    assert not box.question.isVisible() and not box.notes.isVisible()
+
+
+def test_the_box_has_its_menu_button_in_each_of_its_forms(led):
+    box = led.display.speaking_box
+    assert not any(b.isVisible() for b in box.dots)  # no host offers anything to choose
+    box.has_menu = True
+    box.fit()
+    beside_name, in_small, last_row = box.dots
+    assert beside_name.isVisible() and not last_row.isVisible() and beside_name.text() == "\u22ef"
+    asked = []
+    box.menus = asked.append
+    click(led, beside_name)
+    assert asked == [beside_name]
+    click(led, box.shrink)
+    assert box.small and in_small.isVisible() and not beside_name.isVisible()
+    assert box.rect().contains(in_small.geometry()) and in_small.size() == box.grow.size()
+    click(led, in_small)
+    assert asked == [beside_name, in_small]
+    click(led, box.grow)
+    led.run.next()  # a step without words for the ear: no name, so it is in the last row
+    box.has_menu = True  # as a host that offers something says at each step
+    box.fit()
+    assert last_row.isVisible() and not beside_name.isVisible()
