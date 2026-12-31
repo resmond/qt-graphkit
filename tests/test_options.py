@@ -10,7 +10,6 @@ from graphkit_core.sequence.run import ScriptRun
 from graphkit_core.sequence.script import read_script
 from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box import travel as T
-from graphkit_core.speaking_box.settings import ACROSS, DOWN, END, SHOWS, SIZE
 from test_box_leader import at, led  # noqa: F401 - the fixture
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
@@ -25,7 +24,7 @@ name = "one"
 title = "One"
 target = "accept"
 text = "It accepts."
-options = ["pace", "way"]
+options = ["pace", "across"]
 also = [{ target = "rows", says = "the rows", kind = "standing" }]
 [[step]]
 name = "far"
@@ -52,8 +51,7 @@ def w(led, qtbot):  # noqa: F811
     corner.move(1300, 800)
     corner.show()
     d.add("corner", "Far", corner, safe=True)
-    some = (S.PACE, S.WAY, see_through.DEPTH, see_through.BLUR, END)
-    d.offer(Choices((*some, ACROSS, DOWN, SIZE, SHOWS)))
+    d.offer(Choices(S.ALL))
     led.run = ScriptRun(read_script(SCRIPT), d.guide)
     led.run.next()
     d.choose("Start")
@@ -67,9 +65,9 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
     assert bubble.isVisible() and not shared(box, where) and w.rect().contains(bubble.geometry())
     assert not bubble.geometry().intersects(d._rect("accept"))
     assert bubble.geometry().size().width() >= bubble.inside.width()
-    assert list(bubble.buttons) == ["pace", "way"] and bubble.buttons["pace"]["0.45"].isChecked()
-    bubble.buttons["way"]["fade"].click()
-    assert d.options.now("way") == "fade" and d.options.now("pace") == "0.45"
+    assert list(bubble.buttons) == ["pace", "across"] and bubble.buttons["pace"]["0.45"].isChecked()
+    bubble.buttons["across"]["2"].click()
+    assert d.options.now("across") == "2" and d.options.now("pace") == "0.45"
     assert bubble in d._own_parts()  # a click there does not pause the guide
     d.speaking_box.options.click()
     assert not bubble.isVisible()
@@ -81,7 +79,7 @@ def test_the_options_fold_out_of_the_box_and_a_pick_counts(w, qtbot):
 
 
 def test_options_that_the_host_does_not_have_are_said(w, qtbot):
-    text = SCRIPT.replace('options = ["pace", "way"]', 'options = ["hats"]')
+    text = SCRIPT.replace('options = ["pace", "across"]', 'options = ["hats"]')
     w.run.leave()
     w.run = ScriptRun(read_script(text), w.display.guide)
     w.run.next()
@@ -205,8 +203,6 @@ def test_it_shows_what_is_under_it_and_the_mouse_brings_it_back(w, opened, qtbot
     panel.settle()
     assert panel.through == see_through.THROUGH["gives"] and panel.testAttribute(through)
     panel.grab()
-    d.options.pick("blur", "sharp")
-    assert not panel._blurs()
     w.at = panel.mapToGlobal(panel.rect().center())
     panel.look()
     assert panel.through
@@ -235,6 +231,7 @@ def test_show_me_puts_the_pick_in_the_middle(w, qtbot):
 def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
     d, bubble, seen = w.display, w.display.leader.referred.bubble, []
     d.glide_ms = 20
+    d.leader.referred.turn_settings()  # how it moves is a person's setting, among the box's own
     assert not bubble.compare["way"].isEnabled()
     bubble.buttons["way"]["fade"].click()
     assert bubble.compare["way"].isEnabled()
@@ -254,11 +251,11 @@ def test_the_last_two_are_shown_one_after_the_other(w, qtbot):
 def test_what_is_settled_makes_room_and_all_can_be_asked_again(w):
     bubble = w.display.leader.referred.bubble
     bubble.settled["pace"].click()
-    assert list(bubble.buttons) == ["way"] and bubble.isVisible()
-    bubble.settled["way"].click()
+    assert list(bubble.buttons) == ["across"] and bubble.isVisible()
+    bubble.settled["across"].click()
     assert not bubble.buttons and bubble.show_me is None
     bubble.once_more.click()
-    assert list(bubble.buttons) == ["pace", "way"]
+    assert list(bubble.buttons) == ["pace", "across"]
 
 
 def test_the_line_ends_as_one_picks(w):
@@ -344,7 +341,7 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
     qtbot.mousePress(panel.control.title, right)
     assert not panel.options.isVisible()
     qtbot.mousePress(panel.control.title, right, CTRL)
-    assert panel.options.isVisible() and list(panel.options.buttons) == ["depth", "blur"]
+    assert panel.options.isVisible() and list(panel.options.buttons) == ["depth", "look"]
     assert not panel.options.geometry().intersects(panel.geometry())
     assert w.rect().contains(panel.options.geometry()) and not panel.options.settled
     panel.options.buttons["depth"]["front"].click()
@@ -353,8 +350,44 @@ def test_ctrl_and_a_right_click_open_its_options(w, opened, qtbot):
     assert w.display.options.now("depth") == "gives"
     panel._compared()
     assert w.display.options.now("depth") == "front"
+    thick = w.display.leader.tether.look.thick
+    panel.options.buttons["look"]["stronger"].click()  # one value for the card and the box
+    assert panel.control.look == "stronger" and w.display.leader.look == "stronger"
+    assert w.display.leader.tether.look.thick > thick
     qtbot.mousePress(panel.control.title, right, CTRL)
     assert not panel.options.isVisible()
+
+
+def test_ctrl_and_a_right_click_on_the_box_open_its_settings(w, qtbot):
+    d, box = w.display, w.display.speaking_box
+    bubble, right, spot = d.leader.referred.bubble, Qt.MouseButton.RightButton, QtCore.QPoint(5, 5)
+    assert list(bubble.buttons) == ["pace", "across"]  # what the step asks
+    qtbot.mousePress(box, right, pos=spot)
+    assert list(bubble.buttons) == ["pace", "across"]
+    qtbot.mousePress(box, right, CTRL, pos=spot)
+    assert bubble.isVisible() and list(bubble.buttons) == ["way", "end", "small-shows", "look"]
+    assert not bubble.settled  # a setting is not asked in rounds
+    assert not bubble.geometry().intersects(box.geometry()) and w.rect().contains(bubble.geometry())
+    bubble.buttons["end"]["arrow"].click()
+    assert d.options.now("end") == "arrow" and d.leader.tether.end == "arrow"
+    bubble.buttons["way"]["fade"].click()
+    assert d.options.now("way") == "fade"
+    bubble.buttons["small-shows"]["face"].click()
+    assert box.bars.isHidden() and not box.face.isHidden()
+    thick = d.leader.tether.look.thick
+    bubble.buttons["look"]["stronger"].click()
+    assert d.leader.look == "stronger" and d.leader.tether.look.thick > thick
+    assert d.guide.state == "driving"  # a click there does not pause the guide
+    qtbot.mousePress(box, right, CTRL, pos=spot)  # away again: what the step asks is back
+    assert bubble.isVisible() and list(bubble.buttons) == ["pace", "across"]
+    w.run.go("far")
+    at(w, qtbot, "far")  # a step that asks nothing: the settings are there all the same
+    assert not bubble.isVisible()
+    qtbot.mousePress(box, right, CTRL, pos=spot)
+    assert bubble.isVisible() and list(bubble.buttons) == ["way", "end", "small-shows", "look"]
+    assert bubble.buttons["way"]["fade"].isChecked()
+    qtbot.mousePress(box, right, CTRL, pos=spot)
+    assert not bubble.isVisible()
 
 
 def test_behind_the_boxes_these_are_cut_out_until_the_mouse_rests_on_it(w, opened):
@@ -501,25 +534,17 @@ def test_what_is_put_on_the_box_or_its_labels_makes_them_go_and_nothing_else_doe
     assert not box.geometry().intersects(panel.geometry()) and bubble.isVisible()
 
 
-def test_the_small_form_is_as_one_picks_and_show_me_shows_it(w, qtbot):
+def test_the_small_form_shows_what_one_picks_and_comparing_shows_it(w, qtbot):
     d, box = w.display, w.display.speaking_box
-    wide = box.bars.width()
-    d.options.pick("small-size", "1.3")
-    assert box.bars.width() > wide
     d.options.pick("small-shows", "face")
     assert box.bars.isHidden() and not box.face.isHidden()
     d.options.pick("small-shows", "bars")
     assert box.face.isHidden() and not box.bars.isHidden()
-    text = SCRIPT.replace('options = ["pace", "way"]', 'options = ["small-size", "small-shows"]')
-    w.run.leave()
-    w.run = ScriptRun(read_script(text), d.guide)
-    w.run.next()
-    d.choose("Start")
-    at(w, qtbot, "one")
+    d.leader.referred.turn_settings()  # among the box's own settings
     d.glide_ms, seen = 30, []
-    d.leader.referred.bubble.show_me.click()
+    d.leader.referred.bubble.compare["small-shows"].click()  # the one before, then this one
     qtbot.waitUntil(lambda: (seen.append(box.small), not d.leader.moving)[1], timeout=5000)
-    assert seen[0] and not box.small
+    assert seen[0] and not box.small and d.options.now("small-shows") == "bars"
 
 
 def test_another_distance_counts_when_it_comes_back(w, qtbot):

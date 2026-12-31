@@ -52,7 +52,7 @@ from typing import Protocol
 from graphkit_core.components import words as W
 from graphkit_core.components.events import Event
 from graphkit_core.cues import Cue
-from graphkit_core.floating import DRAGS, LEFT, MOVE, press
+from graphkit_core.floating import DRAGS, LEFT, MOVE, OPTIONS, RIGHT, press
 from graphkit_core.guide import (
     AN_AGENT,
     CLOSED,
@@ -68,7 +68,7 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.options import Choices
 from graphkit_core.screen_map import LARGE, area, framed
 from graphkit_core.space import Rect, clear_place
-from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, may_shrink
+from graphkit_core.speaking_box.forms import BOTH, NEXT, ONLY_BARS, ONLY_FACE, SIZE, may_shrink
 from graphkit_core.speaking_box.referred import ALONE, Around
 from graphkit_core.spoken_answers import SpokenAnswers
 from graphkit_core.talk import STOP_READING
@@ -382,7 +382,8 @@ class SpeakingBox(_Part):
         self.formed: Callable[[], None] = lambda: None  # told: the person chose the other form
         self.shrunk = False  # the person's choice; ``small``: how it is now
         self.small = self._travels = False
-        self._small_size, self._small_shows = 1.0, BOTH  # as the person picked them (D107)
+        self._small_shows = BOTH  # as the person set it (D107)
+        self.asks: Callable[[], None] = lambda: None  # told: they ask for its settings (D106)
         # the person drags it: whether it can be now, to where, and that they let go
         self.grabs: Callable[[], bool] = lambda: False
         self.drags: Callable[[QtCore.QPoint], None] = lambda _to: None
@@ -529,11 +530,11 @@ class SpeakingBox(_Part):
             self._travels = on
             self._fit()
 
-    def small_as(self, size: float, shows: str) -> bool:
-        """The small form in another size (1: as it was), and what it shows; whether that is so."""
-        if (size, shows) == (self._small_size, self._small_shows):
+    def small_shows(self, shows: str) -> bool:
+        """What the small form shows (``forms.SHOWN``); whether it is small now and changed."""
+        if shows == self._small_shows:
             return False
-        self._small_size, self._small_shows = size, shows
+        self._small_shows = shows
         self._fit()
         return self.small
 
@@ -541,13 +542,16 @@ class SpeakingBox(_Part):
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         mods = event.modifiers()
         held = Qt.KeyboardModifier
+        names = {Qt.MouseButton.LeftButton: LEFT, Qt.MouseButton.RightButton: RIGHT}
         what = press(
-            LEFT if event.button() == Qt.MouseButton.LeftButton else "",
+            names.get(event.button(), ""),
             bool(mods & held.ControlModifier),
             bool(mods & held.AltModifier),
             bool(mods & held.ShiftModifier),
         )
-        if what == MOVE and self.grabs():
+        if what == OPTIONS:
+            self.asks()
+        elif what == MOVE and self.grabs():
             self._drag = event.globalPosition().toPoint(), self.pos()
         event.accept()
 
@@ -668,12 +672,12 @@ class SpeakingBox(_Part):
         em = self.fontMetrics().height()
         self.face.setVisible(self._small_shows != ONLY_BARS)
         self.bars.setVisible(self._small_shows != ONLY_FACE)
-        own, em = em, em * self._small_size
+        own, em = em, em * SIZE
         self.bars.setFixedSize(round(SMALL[0] * em), round(SMALL[1] * em))
         self.face.setFixedSize(round(FACE * em), round(FACE * em))
         bold = QtGui.QFont(self.font())
         bold.setBold(True)
-        bold.setPointSizeF(QtGui.QFontInfo(bold).pointSizeF() * self._small_size)
+        bold.setPointSizeF(QtGui.QFontInfo(bold).pointSizeF() * SIZE)
         self.grow.setFont(bold)
         self.grow.setFixedSize(round(PLUS * em), round(PLUS * em))
         em = own
@@ -1037,6 +1041,7 @@ class GuideDisplay(QtCore.QObject):
         self.options = choices
         choices.watch(self.leader.counts)
         self.leader.dress_small()
+        self.leader.wear()
 
     def is_large(self, rect: QtCore.QRect) -> bool:
         """Whether this is so much of the window that things have to stand on it."""

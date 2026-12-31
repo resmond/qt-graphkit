@@ -2,7 +2,7 @@
 track as the presenter's window.
 
 It is only there for a while, so it gives way: while it covers something, that shows through it,
-blurred if the person wants it so, and clicks go through too. The mouse resting on it brings it back
+blurred (``see_through.BLUR``), and clicks go through too. The mouse resting on it brings it back
 (the rule is ``graphkit_core.see_through``). Or it stays in front, or lies behind the boxes of the
 graph (``see_through.DEPTH``): then these are cut out of it, so that they are seen whole and take
 their own clicks.
@@ -29,6 +29,7 @@ from graphkit_core import see_through as T
 from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Track
 from graphkit_core.space import clear_place
+from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box.stand import beside
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
@@ -132,6 +133,7 @@ class PathPanel(QtWidgets.QWidget):
         display.kept_free.append(self._opens_at)
         if display.options is not None:
             display.options.watch(self._picked)
+            self.wear()
         self.hide()
 
     # ---- what it shows -------------------------------------------------------------------------
@@ -172,6 +174,14 @@ class PathPanel(QtWidgets.QWidget):
             self.options.hide()
         self.display.room_changed()
         self.shown_changed.emit(wanted)
+
+    def wear(self) -> None:
+        """The look as the person set it (``settings.LOOK``): the same as the speaking box's."""
+        choices = self.display.options
+        look = choices.now(S.LOOK.name) if S.LOOK.name in choices.spreads else S.LOOK.first
+        if look != self.control.look:
+            self.control.set_look(look)
+            self.folded.wear()
 
     def set_font(self, font: QtGui.QFont) -> None:
         self._base = QtGui.QFont(font)
@@ -446,7 +456,7 @@ class PathPanel(QtWidgets.QWidget):
         if self.options.isVisible() or choices is None:
             self.options.hide()
             return
-        names = [s.name for s in (T.DEPTH, T.BLUR) if s.name in choices.spreads]
+        names = [s.name for s in S.OF_THE_SCRIPTPATH if s.name in choices.spreads]
         font = self._base or self.font()
         self.options.fill(names, choices, moves=False, font=font, rounds=False, resets=True)
         self._fold_out()
@@ -534,11 +544,6 @@ class PathPanel(QtWidgets.QWidget):
         known = choices is not None and T.DEPTH.name in choices.spreads
         return choices.now(T.DEPTH.name) if known else T.DEPTH.first
 
-    def _blurs(self) -> bool:
-        choices = self.display.options
-        known = choices is not None and T.BLUR.name in choices.spreads
-        return (choices.now(T.BLUR.name) if known else T.BLUR.first) == T.BLURRED
-
     def _in_the_way(self) -> bool:
         d = self.display
         meant = d._widget(d._at) if d._at is not None else None
@@ -547,10 +552,13 @@ class PathPanel(QtWidgets.QWidget):
         return T.in_the_way(plain(self.geometry()), d.leader.measure(d._at))
 
     def _picked(self, name: str) -> None:
-        if name not in (T.DEPTH.name, T.BLUR.name):
+        if name not in [s.name for s in S.OF_THE_SCRIPTPATH]:
             return
         if self.options.isVisible():
             self.options.mark()
+        if name == S.LOOK.name:
+            self.wear()
+            return
         if self.isVisible():
             self.state = T.SeeThrough()  # one sees it at once, wherever the mouse is
             self._looked = -1.0
@@ -615,7 +623,7 @@ class PathPanel(QtWidgets.QWidget):
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
-        if not self.through or self._behind is None or not self._blurs():
+        if not self.through or self._behind is None:
             return
         p = QtGui.QPainter(self)
         p.setRenderHints(

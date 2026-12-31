@@ -19,7 +19,7 @@ name = "one"
 title = "One"
 target = "accept"
 text = "It accepts."
-options = ["start", "bracket"]
+options = ["across", "down"]
 also = [{ target = "rows:row 3", says = "a row" }]
 """
 
@@ -29,7 +29,7 @@ def w(led, qtbot):  # noqa: F811
     led.run.leave()
     d = led.display
     d.leader.referred.veil.fade_ms = 0
-    d.offer(Choices((S.PACE, S.END, S.START, S.SPAN)))
+    d.offer(Choices(S.ALL))
     led.run = ScriptRun(read_script(SCRIPT), d.guide)
     led.run.next()
     d.choose("Start")
@@ -47,9 +47,6 @@ def test_a_bracket_lies_along_the_whole_edge_it_comes_to(led):  # noqa: F811
     line.go((600, 100), (600, 300), L.BRACKET, node)  # from above: its width
     (x, y), (x2, y2) = ends(line)
     assert (x, x2) == (540, 660) and y == y2 < 300
-    line.span = L.HALF
-    line.go((600, 100), (600, 300), L.BRACKET, node)
-    assert [x for x, _ in ends(line)] == [570, 630]
     line.go((300, 320), (540, 320), L.BRACKET, node)  # from the side: its height
     (x, y), (x2, y2) = ends(line)
     assert (y, y2) == (300, 340) and x == x2 < 540
@@ -74,16 +71,15 @@ def test_the_labels_have_their_places_first_and_the_options_take_what_is_left(w)
     assert start in L.starts(plain(label.geometry()))
 
 
-def test_the_line_leaves_the_box_where_the_person_picked_and_nothing_moves(w):
+def test_the_line_leaves_the_box_where_it_is_cleanest_and_a_pick_moves_nothing(w):
     d, bubble = w.display, w.display.leader.referred.bubble
     box, there = plain(d.speaking_box.geometry()), bubble.geometry()
-    assert list(bubble.buttons) == ["start", "bracket"]
-    assert d.leader.start in L.starts(box)
-    for how in (L.MIDDLES, L.CORNERS, L.BEST):
-        bubble.buttons["start"][how].click()
-        assert d.leader.start in L.starts(box, how)
-        line = d.leader.tether
+    assert list(bubble.buttons) == ["across", "down"]
+    line = d.leader.tether
+    assert d.leader.start in L.starts(box) and (line.start.x(), line.start.y()) == d.leader.start
+    assert d.leader.line(d.speaking_box.geometry(), d._rect("accept"))[0] == d.leader.start
+    for name, key in (("across", "2"), ("down", "1.25"), ("across", "1")):
+        bubble.buttons[name][key].click()  # it counts when the box comes back from "Show me"
+        assert d.options.now(name) == key
         assert (line.start.x(), line.start.y()) == d.leader.start
         assert plain(d.speaking_box.geometry()) == box and bubble.geometry() == there
-    bubble.buttons["bracket"][L.HALF].click()
-    assert d.leader.tether.span == L.HALF

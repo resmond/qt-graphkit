@@ -12,7 +12,7 @@ import math
 from graphkit_core import screen_map as M
 from graphkit_core.mwidget import design as D
 from graphkit_core.space import Rect
-from graphkit_core.speaking_box.lines import ARROW, BALL, BRACKET, WHOLE, bracket
+from graphkit_core.speaking_box.lines import ARROW, BALL, BRACKET, bracket
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
 from qt_graphkit.widgets.look import scheme_at
@@ -199,7 +199,6 @@ class Tether(Through):
         self.calm = False  # dotted, and not amber (D105)
         self.start = self.tip = QtCore.QPointF()  # in the window's coordinates
         self.end = ARROW
-        self.span = WHOLE  # of a bracket above or below (``settings.SPAN``)
         self._bracket = QtCore.QLineF()  # along the edge of the target
 
     def head(self) -> float:
@@ -240,7 +239,7 @@ class Tether(Through):
     def _along(self, b: QtCore.QPointF, tip: tuple[int, int], at: Rect) -> QtCore.QLineF:
         """The bracket along the edge of the target that the line comes to (``lines.bracket`` says
         how much of it), as far off that edge as the line ends."""
-        (x, y), (x2, y2) = bracket(tip, at, self.span)
+        (x, y), (x2, y2) = bracket(tip, at)
         if x == x2:
             return QtCore.QLineF(b.x(), y, b.x(), y2)
         return QtCore.QLineF(x, b.y(), x2, b.y())

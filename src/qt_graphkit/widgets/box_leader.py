@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from qt_graphkit.widgets.guide import GuideDisplay
 
 PANELS = (FloatingCard, MWidgetCardBody, Panel, QtWidgets.QDockWidget)  # what is one thing
-LINES = frozenset((S.END.name, S.START.name, S.SPAN.name))  # seen at once (D108)
+LINES = frozenset((S.END.name,))  # seen at once (D108)
 LEISURE = 3.2  # times the pointer's glide: what the paces are measured against (``moving``)
 JUMPS = 24  # px: a correction this small is not worth a glide
 MOST_NODES = 1500  # looked at: of more, each is too small to matter
@@ -83,6 +83,7 @@ class BoxLeader(QtCore.QObject):
         self._looks.timeout.connect(self._look_again)
         box = self.box
         box.grabs, box.drags, box.drops = self.grab, self.drag, self.drop
+        box.asks = lambda: self.referred.turn_settings()  # Ctrl + right-click on it (D106)
         self.referred = Referred(self)  # the labels, the veil over the rest, the options (D104)
         self.set_look(D.PATH_LOOK)
 
@@ -98,6 +99,14 @@ class BoxLeader(QtCore.QObject):
         self.box.dress(self.display.guide.scripted)
         self.tether.update()
 
+    def wear(self) -> None:
+        """The look as the person set it (``settings.LOOK``)."""
+        if (look := self._chosen(S.LOOK)) != self.look:
+            self.set_look(look)
+            for label in self.referred.labels:
+                label.line.look = self.tether.look
+                label.line.update()
+
     @property
     def moving(self) -> bool:
         return self.travels or self._leg > 0 or self._mends.state() == RUNS
@@ -111,10 +120,6 @@ class BoxLeader(QtCore.QObject):
     def off(self) -> tuple[float, float]:
         """How far from its target it should stand, to the side and up or down, in inches."""
         return float(self._chosen(S.ACROSS)), float(self._chosen(S.DOWN))
-
-    def how(self) -> str:
-        """Where a line may leave the box, or a label (``settings.START``)."""
-        return self._chosen(S.START)
 
     # ---- the person drags it (D107) ------------------------------------------------------------
     def grab(self) -> bool:
@@ -206,7 +211,7 @@ class BoxLeader(QtCore.QObject):
 
     def line(self, box: QtCore.QRect, target: QtCore.QRect) -> tuple[L.Point, L.Point]:
         """The line from the box, or from a label, to its target (``lines.line``)."""
-        return L.line(plain(box), plain(target), self.how(), self.things)
+        return L.line(plain(box), plain(target), self.things)
 
     def _nodes(self) -> list[QtCore.QRect]:
         graph = self.display._graph
@@ -287,7 +292,7 @@ class BoxLeader(QtCore.QObject):
             last = P.kept_at(self.at, size, self.start)
         screen = self.measure(name)
         self._stood_off = self.off()
-        there = P.stand(screen, size, last, reads, self._stood_off, self.how())
+        there = P.stand(screen, size, last, reads, self._stood_off)
         self.at, self.start, self._tip = there.at, there.start, there.tip
         self._places[self._stood_off] = self.at, self.start
         self._to = QtCore.QPointF(there.at.x, there.at.y)
@@ -311,7 +316,6 @@ class BoxLeader(QtCore.QObject):
         end = L.end_for(plain(rect), around, self._chosen(S.END))
         if end == L.BRACKET and not there:
             end = L.ARROW  # it closes around it on arrival
-        line.span = self._chosen(S.SPAN)
         line.go(start, tip, end, plain(rect), around)
         light.outline(end != L.BRACKET)
 
@@ -427,11 +431,12 @@ class BoxLeader(QtCore.QObject):
             self.point()
         elif name in FORMS:
             self.dress_small()
+        elif name == S.LOOK.name:
+            self.wear()
 
     def dress_small(self) -> None:
         """The small form as the person picked it."""
-        size, shows = float(self._chosen(S.SIZE)), self._chosen(S.SHOWS)
-        if self.box.small_as(size, shows) and self.box.isVisible() and not self.moving:
+        if self.box.small_shows(self._chosen(S.SHOWS)) and self.box.isVisible() and not self.moving:
             self.display._place_callout()
 
     def _end_tour(self) -> None:

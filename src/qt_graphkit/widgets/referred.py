@@ -35,7 +35,7 @@ from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colo
 if TYPE_CHECKING:
     from qt_graphkit.widgets.box_leader import BoxLeader
 
-FORMS = frozenset((S.SIZE.name, S.SHOWS.name))  # of the small form
+FORMS = frozenset((S.SHOWS.name,))  # of the small form
 OFFS = frozenset((S.ACROSS.name, S.DOWN.name))  # how far it stands
 TOURS = FORMS | OFFS | {S.PACE.name, S.WAY.name}  # seen only as it goes
 TICKED_MS = 300  # the tick is seen before its label goes
@@ -115,6 +115,8 @@ class Referred(QtCore.QObject):
         self.got: set[str] = set()  # ticked in this step
         self._last: tuple[R.Around, set[str]] | None = None  # as it was before a pause
         self._beside: Rect | None = None  # where the box was when the labels got their places
+        # the box's own settings are folded out, in place of what the step asks (D106)
+        self.settings = False
         self._was: object = None  # what the veil was open for
 
     def refer(self, around: R.Around) -> None:
@@ -136,14 +138,32 @@ class Referred(QtCore.QObject):
             self._fill()
 
     def _fill(self) -> None:
-        """What is asked now, in its present round."""
-        choices = self.display.options
+        """What is asked now, in its present round; or the box's own settings."""
+        choices, font = self.display.options, self.leader.box.font()
+        if self.settings:
+            names = [s.name for s in S.OF_THE_BOX if s.name in choices.spreads]
+            self.bubble.fill(names, choices, bool(TOURS & set(names)), font, rounds=False)
+            return
         names = choices.open(self.around.options)
-        self.bubble.fill(names, choices, bool(TOURS & set(names)), self.leader.box.font())
+        self.bubble.fill(names, choices, bool(TOURS & set(names)), font)
+
+    def turn_settings(self) -> None:
+        """The person's own settings of the box fold out of it, or away again (Ctrl +
+        right-click on the box, as on all that floats; D106): how it moves, where its line ends,
+        what its small form shows, and the look. No step of a script offers these."""
+        box = self.leader.box
+        if self.display.options is None or not (self._leads and box.isVisible()):
+            return
+        self.settings = not self.settings
+        if self.settings or box.has_options:
+            self._fill()
+        self._fold()
 
     def next_round(self) -> None:
         """The person has seen what they picked."""
         choices = self.display.options
+        if self.settings:  # a setting is not asked in rounds
+            return
         if any([choices.next_round(n) for n in choices.open(self.around.options) if n in TOURS]):
             self._fill()
 
@@ -185,7 +205,7 @@ class Referred(QtCore.QObject):
     def _drop(self) -> None:
         for label in self.labels:
             label.away()
-        self.labels, self._beside = [], None
+        self.labels, self._beside, self.settings = [], None, False
         self.bubble.hide()
         self.leader.box.has_options = False
 
@@ -216,7 +236,7 @@ class Referred(QtCore.QObject):
     def point(self) -> None:
         d, box = self.display, self.display.speaking_box
         stands = self._leads and box.isVisible() and not self.leader.moving
-        folded_out = box.has_options and box.options.isChecked()
+        folded_out = self.settings or (box.has_options and box.options.isChecked())
         placed = self._beside == plain(box.geometry())
         folds = folded_out and not self.bubble.isVisible()
         if stands and (folds or not placed and (self.labels or folded_out)):
@@ -250,7 +270,7 @@ class Referred(QtCore.QObject):
         first, each on the side of its target, and the options take what is left (D108)."""
         d, box = self.display, plain(self.display.speaking_box.geometry())
         self._beside = box
-        screen, how = self.leader.measure(d._at), self.leader.how()
+        screen = self.leader.measure(d._at)
         places: list[Rect] = []
         lines: list[tuple[L.Point, L.Point]] = []
         if self.labels:
@@ -264,7 +284,7 @@ class Referred(QtCore.QObject):
             ]
             gaps = [x.apart for x in self.labels]
             off, start = self.leader.off(), self.leader.start
-            places = R.snuggle(box, sizes, screen, start, gaps, (), off, how)
+            places = R.snuggle(box, sizes, screen, start, gaps, (), off)
             for label, at in zip(self.labels, places, strict=True):
                 label.move(at.x, at.y)
             lines = [self.leader.line(drawn(at), r) for at, r in zip(places, rects, strict=True)]
@@ -272,7 +292,7 @@ class Referred(QtCore.QObject):
             size = self.bubble.inside.width(), self.bubble.inside.height()
             edge = 2 * D.BORDER["thick"]
             size = size[0] + edge, size[1] + edge
-            at = P.beside(box, size, screen, self.leader.start, places, how, lines)
+            at = P.beside(box, size, screen, self.leader.start, places, lines)
             self.bubble.unfold(drawn(at), drawn(box), FOLDS_MS if d.glide_ms > 0 else 0)
             self.bubble.raise_()
 

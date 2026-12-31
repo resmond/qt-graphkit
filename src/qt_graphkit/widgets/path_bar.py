@@ -11,7 +11,7 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.sequence import Strip
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
-from qt_graphkit.widgets.look import follow, wear_icon
+from qt_graphkit.widgets.look import follow, scheme_at, wear_icon
 from qt_graphkit.widgets.scriptpath import ScriptpathControl, shade
 
 ICON = 1.4  # em
@@ -87,6 +87,10 @@ class FoldedPath(QtWidgets.QFrame):
     def on_a_button(self, spot: QtCore.QPoint) -> bool:
         """``spot``: in this one's coordinates."""
         return any(b.rect().contains(b.mapFrom(self, spot)) for b in self.buttons.values())
+
+    def wear(self) -> None:
+        """The control has another look."""
+        self._draw(scheme_at())
 
     def _draw(self, scheme: str) -> None:
         blue = D.swatch_colour(D.STRIP.swatch, scheme)
