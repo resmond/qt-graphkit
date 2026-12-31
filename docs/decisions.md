@@ -3705,3 +3705,21 @@ repeat left something out. A rehearsal can be run as a repeat pass.
 It does not compare pictures, and they are not the same from run to run. It needs KWin for the invisible desktop.
 
 **Takes the place of** D94, and of D93 as far as it is about the rehearsal.
+
+## D118. The Explorer's section Frontiers is called Workshop — 2026-12-28 (written 2026-12-31)
+
+**Context.** On 2026-12-28 the owner took the word Frontier back for work at the leading edge, ours or others' (cadcam-kg glossary,
+Maturity; ADR 0008's note of that day). The place where experiments live, and the Explorer's section that gathers unfinished work
+(D82, points 5 and 6), needed another name.
+
+**Decision.**
+1. **The section is called Workshop.** A rename only: what it lists, what each line opens and every shortcut stay as they are.
+2. **D82's points 5 and 6 are read with Workshop for Frontiers** from now on. D82 keeps its words.
+3. **In graphkit-core** (`projection.app_sections`, `projection.sections`): `WORKSHOP`, `WorkshopPiece`, `workshop_rows`,
+   `Sections(workshop=...)`; the acts `open-workshop` and `choose-workshop`; the rows' keys `workshop|<key>`.
+4. **The old names stay only until qt-graphkit-app has followed:** `FRONTIERS`, `Frontier` and `frontier_rows` as aliases, and for a
+   host that still passes its pieces as `frontiers` the acts and row keys it answers to. The last step of the app's brief of
+   2026-12-28 takes them out.
+5. **A section left unfolded and saved as `"frontiers"` is read as `"workshop"`** (`sections.kept_sections`), and this stays: it is a
+   person's saved state, not a name in code. Only the new key is written.
+6. **`frontier` for the edge of a search** in a graph walk is the ordinary word and is left alone.
