@@ -3754,33 +3754,45 @@ nothing said so, and it was typed again at the next step.
 - **They fold out of the box by themselves,** when the question is asked, above any pick that is adjusted. This is an exception, for
   answers only, to "a step folds nothing out by itself" (D114): an answer behind the menu would be more work than typing it.
   Settings stay behind the menu.
-- **A plain one is kept with one click and the script goes on:** one click for every yes.
-- **One that takes a comment** is the same entry with a small pencil after its words. The click keeps it and puts the answer box in
-  use; what is typed then is kept with it.
+- **One click keeps an answer and the script goes on:** one click for every yes.
 - **The button Next reads Save once an answer is typed,** keeps it on a click without going on, and reads Next again.
+- **After the live review of the first cut** (the same day), where one answer had a pencil after its words and took a comment:
+  - **The pencil is a button of its own beside the answers, and it toggles.** While it is on, the answer that is clicked is kept, the
+    answer box is put in use, and the step stays; what is typed then is kept with the answer. It is off again at each question. A
+    script no longer says which answer takes a comment. What is typed without clicking an answer is the whole answer.
+  - **What folds out of the box stands below it,** at its left end or its right end, else beside it, and not above. Answers and picks
+    alike.
+  - **The line comes out of the box one and a half times as fast.** The box's own travel is right as it is.
 
 **How.**
-1. **A step names its answers among its options:** `{ kind = "answer", says = "No", comment = true }` (graphkit-core
-   `options.entries`; the kind is built now). An answer needs a question, and no two say the same. They are no setting: not asked in
-   rounds, not remembered from step to step.
+1. **A step names its answers among its options:** `{ kind = "answer", says = "No" }` (graphkit-core `options.entries`; the kind is
+   built now). An answer needs a question, and no two say the same. They are no setting: not asked in rounds, not remembered from
+   step to step. An entry with `comment` is refused, with the reason.
 2. **Only where the box takes the answer itself** (`speaking_box.offers`): a host keeps answers, and no other window has the question.
    While the presenter's window is open none are offered.
 3. **What is kept** (`sequence.answers`): a line of the answers file as before, with two more fields, `chosen` and `comment`; `answer`
-   is both, as a person would write it ("No: the letters are too small"). A typed note has neither field. A choice is kept when it
+   is both, as a person would write it ("No: the letters are too small"). A typed note has neither field. An answer is kept when it
    is clicked, and again with its comment when that is kept, so nothing is lost if the script is left between the two; the last
    line counts, as with typed notes.
-4. **The step stays** after an answer with a comment, and after a plain one where the step waits for something else than Next.
+4. **The step stays** after an answer with the pencil on, and where the step waits for something else than Next.
 5. **Save** (`speaking_box.notes`): the button reads it while the answer box holds words that are not kept. It is as wide for either
    word. Every other way of going on keeps what was typed, as before. The presenter's window had this rule already (D100), in its
    own words, and is left as it is.
 6. **The chosen answer is marked,** in the colour of what it folds out of, also when the person comes back to the step.
-7. **A rehearsal can be run in one window** (`--one-window` with `--screen`): only then the box has the questions. It checks that
-   the answers fold out by themselves with a place of their own, that each is kept as it says, that one with a comment puts the
-   answer box in use, and the three states of the button. The stand-in takes the first plain answer, as a person who says yes does.
+7. **Where it stands** (`options.fold`): below the box; beside it where below is outside the window, on a label or a line, or over
+   more than a little of what is there, and there not higher than the box; above it only at the last, where below and beside would
+   lie on a line or on something that is meant.
+8. **The line** (`speaking_box.travel.COMES_OUT`): two elevenths of the whole time, which is two ninths of the time the box travels;
+   it was a third of that.
+9. **A rehearsal can be run in one window** (`--one-window` with `--screen`): only then the box has the questions. It checks that
+   the answers fold out by themselves, with a place of their own and not above the box, that each is kept as it says, that the
+   pencil puts the answer box in use and goes off again, and the three states of the button. The stand-in takes the first answer,
+   as a person who says yes does.
 
-**What it does not do.** No offered answers in the presenter's window. "More about this" and jumps are still data only. What folds
-out moves to a new place when the box changes its size, as the options always did; with an answer box that opens under a click
-this is seen more often.
+**What it does not do.** No offered answers in the presenter's window. "More about this" and jumps are still data only. A fold-out
+as wide as the box ("across the bottom") is not built: nothing says yet when it would be that and not at one end. The owner's
+thought of a whole card of answers (radio buttons, check boxes) is an idea for later.
 
-**Provisional** until the owner has been through its live review (`examples/speaking-box/scripts/offered-answers.toml`).
-**Amends** D114 (what folds out by itself; the button of the answer box) and D116 (answers are built).
+**Provisional** until the owner has been through its live review once more (`examples/speaking-box/scripts/offered-answers.toml`).
+**Amends** D114 (what folds out by itself, where it stands, the button of the answer box, the time the line takes to come out)
+and D116 (answers are built).

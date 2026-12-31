@@ -24,7 +24,7 @@ the box. That code is fenced in `widgets/guide.py` and is the first thing named 
 | `also = [{ target, says, kind, tick }]` | Up to three more targets, each with a label. `kind`: `together` (with the main target), `instead` (several equal ones, numbered; the step has no `target`) or `standing` (it stays from step to step until it is ticked; two at most in a script) |
 | `dim = 0.3` | How strongly the rest is dimmed, 0 to 0.6. A step that refers to nothing in the window dims nothing |
 | `options = ["pace"]` | The open picks that a step is about (`pace`, `across`, `down`). The box's menu marks them; nothing folds out by itself |
-| `options = [{ kind = "answer", says = "Yes" }, { kind = "answer", says = "No", comment = true }]` | Answers that the step offers to its `question`. They fold out of the box by themselves, where the box takes the answer. `comment = true` gives one room for a comment. They may stand beside picks in the same list |
+| `options = [{ kind = "answer", says = "Yes" }, { kind = "answer", says = "No" }]` | Answers that the step offers to its `question`. They fold out of the box by themselves, where the box takes the answer. They may stand beside picks in the same list |
 | `spoken`, `spoken_question` | The voice's words. They glide in the box; the question stands in the presenter's window while that is open |
 | `<first>...</first>` in `text`, `spoken`, `spoken_more` | What is said on the first pass only. On a repeat it is left out, and the box offers **Explain again** |
 
@@ -55,13 +55,16 @@ offers an answer at a step without a question, and one with two answers that say
   the button. The button is as wide for either word, so nothing moves under the hand. Every other way of
   going on (the scriptpath, the space bar, the script by itself) keeps what was typed, as before.
 - **Click an answer that the step offers.** They fold out of the box with the question, by themselves,
-  under the words "Your answer" and above any pick that is adjusted. A plain one is kept with one click,
-  as if it had been typed and kept with Enter, and the script goes on at once; where the step waits for
-  something else it is only kept, and marked. One with a small pencil after its words takes a comment:
-  the click keeps it, marks it and puts the answer box in use, empty. What is typed and kept then is
-  kept with it ("No: the letters are too small"). Going on without typing leaves the choice alone. The
-  one that counts is marked when the person comes back to the step. They are offered only where the box
-  takes the answer itself: while the presenter's window has the question, none are.
+  under the words "Your answer" and above any pick that is adjusted. One click keeps an answer, as if
+  it had been typed and kept with Enter, and the script goes on at once; where the step waits for
+  something else it is only kept, and marked. The one that counts is marked when the person comes back
+  to the step. They are offered only where the box takes the answer itself: while the presenter's
+  window has the question, none are.
+- **Say more with the pencil.** Beside the answers stands a round pencil button. Turned on, the answer
+  that is clicked next is kept and marked, the answer box is put in use, empty, and the step stays.
+  What is typed and kept then is kept with the answer ("No: the letters are too small"); going on
+  without typing leaves the answer alone. The pencil is off again at each question. What is typed into
+  the answer box without clicking an answer is the whole answer, as before.
 - **Fold the options away** and out again with the box's Options button. In the options: a pick counts at
   once and moves nothing under the hand; **Show me** shows it (the box goes away and comes back);
   **Compare the last two** shows the pick before and then this one; **Settled** makes room for the next
@@ -82,7 +85,7 @@ window (`screen_map`) that the display measures anew at each step.
 
 - **Its lines are calm while it moves.** The lines of the step before go at once when it sets out, only
   the target is lit on the way, and its line comes out to the target once the box stands, as it will
-  stay (the last quarter of the time). A box that is small on its way has its line when it opens. "Line
+  stay (the last two elevenths of the time: two ninths of the time the box travels). A box that is small on its way has its line when it opens. "Line
   first" goes as "Glides" does: what made it differ is what made the line restless.
 - **It stands at one of the four corners around its target,** so far to the side and so far above or
   below: two distances (1.5 and 0.75 inch to begin with). It takes the corner that faces away from the
@@ -119,9 +122,14 @@ One widget (`widgets.options.Options`) for two owners: the speaking box and the 
   drawer of its own, so nothing else changes when the next kind is built.
 - **Offered answers stand first, in one row,** all at once: they are not asked in rounds, are no
   setting of the person's, and nothing of them is remembered from step to step. The widget says that
-  one was clicked (`answered`); what that means is its owner's (`SpeakingBox.choose`), who also says
-  what stands on each and which one is chosen. The chosen one has the colour of what it folds out of,
-  and is as large as the others.
+  one was clicked (`answered`), or the pencil beside them (`refining`); what that means is its owner's
+  (`SpeakingBox.choose`, `refine`), who also says what stands on each, which one is chosen and whether
+  the pencil is on. The chosen one has the colour of what it folds out of, and is as large as the
+  others. A script does not say which answer takes a comment: that is the person's.
+- **It stands below the box,** at its left end or at its right end; beside the box where below is
+  outside the window, on a label or a line, or over more than a little of what is there, and there not
+  higher than the box if it can help it; above the box only at the last, where below and beside would
+  lie on a line or on something that is meant (`graphkit_core.options.fold`). Answers and picks alike.
 - **Rounds.** A spread that is a scale offers its last pick in the middle and one option to either
   side. After "Show me" the next round is around the pick. Two spreads are asked at a time; "Settled"
   brings in the next one.
