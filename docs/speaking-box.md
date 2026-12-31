@@ -72,7 +72,9 @@ offers an answer at a step without a question, and one with two answers that say
   question.
 - **Select the nodes a question asks for.** The nodes to select from are lit and the rest is dimmed. A
   click on one selects it and puts the next letter on it, in a circle; a click on it again takes it
-  back, and the others keep their letters. No more are taken than are asked for. The answer typed in
+  back, and the others keep their letters. Each selected node also has a label close against the box,
+  with a line to it: its letter, a bracket and its name ("a) Shapes"), and a cross that takes it back.
+  No more are taken than are asked for. The answer typed in
   the answer box refers to the nodes by their letters ("a hides b"), and is kept with which letter
   stood for which node. Next goes on once as many are selected as are asked for; before that it says
   what is asked.

@@ -71,6 +71,29 @@ def test_a_click_on_a_lit_node_selects_it_with_the_next_letter(w, qtbot):
     assert d.select_node("node:n1") and d.selected() == {"b": "node:n3", "c": "node:n1"}
 
 
+def test_each_selected_node_has_a_label_at_the_box_with_a_cross_that_takes_it_back(w, qtbot):
+    from qt_graphkit.widgets.referred import Chosen
+
+    d, referred = w.display, w.display.leader.referred
+    d.select_node("node:n2")
+    d.select_node("node:n3")
+    d.leader.settle()
+    labels = [x for x in referred.labels if isinstance(x, Chosen)]
+    assert [x.tick.text() for x in labels] == ["a) N2", "b) N3"]
+    box = d.speaking_box.geometry()
+    for label in labels:
+        assert label.isVisible() and label.line.isVisible()  # close against the box, with a line
+        assert not label.geometry().intersects(box) and w.rect().contains(label.geometry())
+    assert not labels[0].geometry().intersects(labels[1].geometry())
+    labels[0].cross.click()  # changed their mind about the first one
+    assert d.selected() == {"b": "node:n3"} and referred.letters.at("node:n2") is None
+    left = [x for x in referred.labels if isinstance(x, Chosen)]
+    assert [x.tick.text() for x in left] == ["b) N3"] and d.guide.state == "driving"
+    w.run.go("end")
+    at(w, qtbot, "end")
+    assert not [x for x in referred.labels if isinstance(x, Chosen)]
+
+
 def test_the_script_goes_on_only_when_so_many_are_selected(w, qtbot):
     d = w.display
     d.select_node("node:n1")

@@ -3837,6 +3837,8 @@ the screen and words about them, asked for by a guide script's question.
 - **One question of a script asks the person to select nodes** from a list the script gives, and those nodes are lit.
 - **Exactly so many** as the script says, and the script goes on only then.
 - **Each node that is selected has its letter in a circle,** the emblem of D121, and the answer refers to the nodes by letter.
+- **Each selected node also has a label close against the speaking box** (added while the first cut was reviewed): on the side of
+  its node, with a line to it, reading its letter, a bracket and its name ("a) Shapes"), and a cross that takes that one back.
 
 **How.**
 1. **In a step:** `select = { of = ["node:shapes", "node:sketch", "node:paths"], count = 2 }` (graphkit-core
@@ -3851,6 +3853,9 @@ the screen and words about them, asked for by a guide script's question.
 5. **What is kept** (`sequence.answers`): the answer's line has `selected`, letter to node. A host is told when the selection changes
    (`GuideDisplay.on_selected`) and asks what is selected (`selected`, `selected_says`); a stand-in selects through the same door
    (`selectable`, `select_node`).
+
+6. **The labels** are a step's labels (D104) of one more kind (`widgets.referred.Chosen`): they have their places with the others,
+   before the options, and a click on one does not pause the script.
 
 **What it does not do.** Only nodes can be selected, not rows or buttons. Nothing but the dimmed rest marks a node that may be
 selected. A letter typed in the answer is not checked against the letters that exist.

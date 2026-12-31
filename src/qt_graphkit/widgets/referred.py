@@ -113,6 +113,27 @@ class GotIt(QtWidgets.QFrame):
             part.deleteLater()
 
 
+class Chosen(GotIt):
+    """The label of a node that is selected for the step's question (D122): its letter, a bracket
+    and its name, close against the box with a line to the node, and a cross that takes it back."""
+
+    def __init__(self, window: QtWidgets.QWidget, target: str, says: str, back) -> None:
+        super().__init__(window, R.Also(target, says, tick=False), lambda: None)
+        self.cross = QtWidgets.QToolButton()
+        self.cross.setObjectName("guide-chosen-cross")
+        self.cross.setText(C.REMOVE)
+        self.cross.setToolTip(C.REMOVE_TIP)
+        self.cross.setAccessibleName(C.REMOVE_TIP)
+        self.cross.setAutoRaise(True)
+        self.cross.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.cross.clicked.connect(lambda _=False: back())
+        self.layout().addWidget(self.cross)
+
+    def fit(self, font: QtGui.QFont) -> None:
+        self.cross.setFont(font)
+        super().fit(font)
+
+
 class Referred(QtCore.QObject):
     def __init__(self, leader: BoxLeader) -> None:
         super().__init__(leader)
@@ -211,7 +232,21 @@ class Referred(QtCore.QObject):
         return True
 
     def _letter(self) -> None:
-        self.letters.show(self.selecting.letters() if self.selecting is not None else {})
+        """The letters on what is selected, and a label for each at the box."""
+        letters = self.selecting.letters() if self.selecting is not None else {}
+        self.letters.show(letters)
+        for label in [x for x in self.labels if isinstance(x, Chosen)]:
+            self.labels.remove(label)
+            label.away()
+        for target, at in letters.items():
+            found = self.display.guide.display.target(target)
+            name = found.title if found is not None else target.partition(":")[2]
+            says = C.label(at, name)
+            self.labels.append(
+                Chosen(self.display.window, target, says, lambda t=target: self.select(t))
+            )
+        self._beside = None  # all that stands at the box gets its place anew
+        self.point()
 
     def menu(self) -> QtWidgets.QMenu:
         """What the box's "⋯" offers: each pick that is still open (ticked: it is folded out;
