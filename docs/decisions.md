@@ -1565,7 +1565,7 @@ window, so point 4's pointer no longer wakes it: a click on its line, Alt+T, a g
 on the panel or its line only keeps it open. A second click on the line rests it; so that there is a line to click,
 it stays and the panel stands above it (below it, at the window's top), also at the place the person gave it. Other cards still open as the pointer comes near.
 
-## D49. Sequences: one cursor, a strip of steps, a presenter's window, guide scripts (PROPOSED) — 2026-12-12
+## D49. Sequences: one cursor, a strip of steps, a presenter's window, guide scripts (accepted; replaced by D109 and D110) — 2026-12-12
 
 **Context.** The second screen so far has only the backstage window. A demo needs a place that shows the one
 who presents where they are, what comes next and the words. Separately, a guided display (D39) should be something
@@ -3067,7 +3067,7 @@ layer that wraps, and 25 random graphs. On the imports between this package's ow
 and none do now (`docs/pictures/clear-links-*.png`). At 1,000 nodes and 2,000 links, offscreen, a layout takes 0.45 to 0.6 s with it, and
 under 0.02 s without when nothing moves; turning it on takes 0.6 to 0.9 s and off 0.15 to 0.4 s.
 
-## D93. What a live review needs of a guide (provisional) — 2026-12-28
+## D93. What a live review needs of a guide (replaced by D109 and D117) — 2026-12-28
 
 A live review is a person looking at something new in the running app and saying what they think of it. The first one, of the Clear links
 tick (D92), went by a panel of written instructions, and the person got lost: they hid the row they were looking for, took the card's
@@ -3097,7 +3097,7 @@ editor for its settings, and could not see what Step back had done. Now it is a 
 **What it does not do.** `differ` sees that something changed, not that it is the right thing: somebody looks at the rehearsal's pictures.
 Of the ways to get lost, only those four are noticed.
 
-## D94. A rehearsal checks the voice too (provisional) — 2026-12-28
+## D94. A rehearsal checks the voice too (replaced by D117) — 2026-12-28
 
 A live review (D93) may be read aloud by a voice of the settings (D42). If that voice fails, the next one speaks, and at the last this
 computer's own. That is right while a person listens, but a rehearsal is silent and would pass.
@@ -3131,7 +3131,7 @@ cover as little of the graph as possible.
 
 **Changes:** D74, point 5, for the right zone (the left zone is as it was), and the order in D75, point 1.
 
-## D96. The presenter's window: one thing is amber, and the space bar goes on (provisional) — 2026-12-29
+## D96. The presenter's window: one thing is amber, and the space bar goes on (replaced by D110) — 2026-12-29
 
 **Context.** In the live review of D95 the person kept the presenter's window (D49) and its steps along the top, and asked for more: the
 answer box was narrow, the moves were small and far apart, and nothing showed whether to listen, to answer or to go on.
@@ -3153,7 +3153,7 @@ answer box was narrow, the moves were small and far apart, and nothing showed wh
 5. **The amber is the guide's own colour** (`agent` in the design table), which has a darker one for the light scheme.
 6. The window opens in a size that follows its text, and the words always keep four lines. In a narrow window the moves are as large as fits, and they stay where they are while the words between them change.
 
-## D97. The scriptpath-control is a card of its own (provisional) — 2026-12-29
+## D97. The scriptpath-control is a card of its own (replaced by D112) — 2026-12-29
 
 **Context.** In the live review of D96 the size of the moves was fine, but the top of the presenter's window was loose parts: a line of
 title and time, the steps, their names, the moves.
@@ -3180,7 +3180,7 @@ title and time, the steps, their names, the moves.
 - **The whole title bar has one size, the timer's,** with the coloured mark of the talk family at its left.
 - **The moves are about 30% smaller** than D96 had them: 1.4 times the path's text. Their box is sunk to the shade of the window's ground.
 
-## D98. The word that is heard is lit (provisional) — 2026-12-29
+## D98. The word that is heard is lit (replaced by D111) — 2026-12-29
 
 **Context.** While the voice reads, the presenter's window shows the words in amber (D96). The person wants to follow along word by word.
 Speech servers that tell when each word is said are asked for it since D53, and the times are kept with the recording.
@@ -3202,7 +3202,7 @@ Speech servers that tell when each word is said are asked for it since D53, and 
 
 **What it does not do.** The callout in the main window is as it was. The delay of a loudspeaker is not measured, but set by hand.
 
-## D99. The emphasis glides, two lanes again, and colour (provisional) — 2026-12-29
+## D99. The emphasis glides, two lanes again, and colour (replaced by D111 and D112) — 2026-12-29
 
 **Context.** In the live review of D98 the lit word was exactly on time. The person asked for a softer movement, for the two lanes they had
 liked, and for more than one colour: the window looked "overly antiseptic".
@@ -3225,7 +3225,7 @@ liked, and for more than one colour: the window looked "overly antiseptic".
    choice. A click on one leaves the space bar with the window.
 5. **A step tells its lane by its place too,** and a done one by its tick, never by colour alone.
 
-## D100. A longer trail, a button that saves first, a wider control bar (provisional) — 2026-12-29
+## D100. A longer trail, a button that saves first, a wider control bar (replaced by D110 to D112) — 2026-12-29
 
 **Context.** The live review of D99. The gliding words and the lanes were liked; what was left were finer points.
 
@@ -3247,7 +3247,7 @@ liked, and for more than one colour: the window looked "overly antiseptic".
 4. **Where the window is narrow** the control bar first gives up its extra width, and only then its size.
 5. **Leaving a step** still keeps what was typed (as before), so nothing is lost by going on another way.
 
-## D101. The voice's words glide in the main window (provisional) — 2026-12-29
+## D101. The voice's words glide in the main window (replaced by D111 and D114) — 2026-12-29
 
 **Context.** The words of the voice glide in the presenter's window (D98 to D100), so the eye is there and not on what is explained. The box
 in the main window showed a text of its own. It is to grow, in small steps, into a speaking avatar: an anchor for an explanation
@@ -3268,7 +3268,7 @@ that speaks, and that reveals and stresses things as it goes.
 5. **`widgets.spoken.Page`** is the page of text of both windows. In the box it lets clicks through, and a very long text scrolls along.
 6. **A rehearsal shows the words** in its pictures if it is given voices, and fails if the box then covers what it points at.
 
-## D102. The box says who speaks, and a mark moves with the voice (provisional) — 2026-12-29
+## D102. The box says who speaks, and a mark moves with the voice (replaced by D111 and D114) — 2026-12-29
 
 **Context.** The second step of the speaking avatar (D101): the box becomes a speaking card.
 
@@ -3285,7 +3285,7 @@ that speaks, and that reveals and stresses things as it goes.
    computer's own has no name of a person: the box says "Guide", as the lane does.
 5. **`Speaker.who`** gives the name to the box and to the lane.
 
-## D103. The speaking box moves, points and shrinks, on a map of the window (provisional) — 2026-12-29
+## D103. The speaking box moves, points and shrinks, on a map of the window (replaced by D113, D114 and D116) — 2026-12-29
 
 **Context.** The third step of the speaking avatar (D101, D102). In the live review the box was liked, but not where it stood, and it held
 an explanation and a question at once.
@@ -3317,7 +3317,7 @@ an explanation and a question at once.
 only: a program is not always told where its windows stand, so no line goes from one to the other. A target that lies under a card
 is not noticed.
 
-## D104. What a step refers to, and the rest dimmed (provisional) — 2026-12-29
+## D104. What a step refers to, and the rest dimmed (replaced by D112 and D115) — 2026-12-29
 
 **Context.** In the live review of D103 the box stood where it should. Several things at once could not be pointed at, a whole graph was
 framed by its window, and the small form still held too much.
@@ -3345,7 +3345,7 @@ framed by its window, and the small form still held too much.
 5. **Five schemes for the strip** (`design.STRIP_LOOKS`): as now, teal, blue, violet, lines only. None is amber, which says where to look.
 6. **A rehearsal checks the labels:** each has a place of its own, a tick takes away that one only, and the rest is dimmed as the step says.
 
-## D105. How the box goes is picked in the box, and the scriptpath is in the main window too (provisional) — 2026-12-29
+## D105. How the box goes is picked in the box, and the scriptpath is in the main window too (replaced by D112 and D114 to D116) — 2026-12-29
 
 **Context.** In the live review of D104 the box still went far too fast to follow. One kind of label had three uses. The strip's colours were
 settled (blue), so there was room for the next thing to choose.
@@ -3374,7 +3374,7 @@ settled (blue), so there was room for the next thing to choose.
 6. **Moved by the person, the box goes on from where it was.** Before this, a click on the strip put it away and it appeared at the next step.
 7. **`PathPanel` leaves the question in the box.** Only the presenter's window takes the question over.
 
-## D106. Options in rounds, ends of the line, and one set of mouse moves for what floats (provisional) — 2026-12-29
+## D106. Options in rounds, ends of the line, and one set of mouse moves for what floats (replaced by D112 and D114 to D116) — 2026-12-29
 
 **Context.** The live review of D105. The options beside the box were liked, with a wish to go on choosing on the spot. The line needed an end
 that fits what it leads to. The scriptpath in the main window was there to try out windows that move, scale and let things show through.
@@ -3401,7 +3401,7 @@ that fits what it leads to. The scriptpath in the main window was there to try o
 6. **While it gives way, clicks and the wheel go to what is under it.** The mouse has to rest on it before the moves above work.
 7. **It begins at the bottom left of the graph,** and stays where it was dragged, in the same share of a window of another size.
 
-## D107. Two distances, a box that can be dragged, and a scriptpath that folds to a bar (provisional) — 2026-12-30
+## D107. Two distances, a box that can be dragged, and a scriptpath that folds to a bar (replaced by D112 and D114 to D116) — 2026-12-30
 
 **Context.** The live review of D106. The bracket was liked best, but the distance from a target was one slanted length. The scriptpath took
 much room for what is needed most of the time. And things moved when nobody expected it: letting go of the scriptpath on the speaking box
@@ -3432,7 +3432,7 @@ made the box jump, and letting go of it on a label or on the options left them l
 7. **Done leaves the script;** it can be taken up again. The panel only says so (`PathPanel.done`), the host does it.
 8. **The options try more places:** where no corner of the box is free, the bubble slides along its sides.
 
-## D108. A line leaves the box where it is cleanest, a bracket lies along the whole edge, and labels come before options (provisional) — 2026-12-30
+## D108. A line leaves the box where it is cleanest, a bracket lies along the whole edge, and labels come before options (replaced by D114 to D116) — 2026-12-30
 
 **Context.** The live review of D107. The folding bar was liked as it is. Three things about the lines were not right. A line began only
 at a corner of the box, where the middle of a side would often have looked better. A bracket above or below a box was a short piece near
@@ -3466,3 +3466,242 @@ the speaking box, so that a label for a target below it stood beside the options
    and options keep their places until the next step.
 7. **A rehearsal checks the lines** (`script_check.lines_that_fail`): each leaves where it should, runs over neither the box nor a label
    nor the options, and its bracket has the length the rule gives.
+
+## D109. Guide scripts and their run: rehearsed, told for a level and a pass — 2026-12-31
+
+D109 to D117 are the nine units of the promotion of 30 and 31 December: one text per unit, each the end state. What grew in the
+live reviews of D93 to D108 was built again where it stood beside the component patterns (D88 to D90), with its behaviour kept,
+and merged on 31 December. The brief and the build's report are in qt-graphkit-app
+(`docs/briefs/2026-12-30-live-reviews-promoted.md` and the folder of that name). "Decided by the owner" holds what the owner
+decided; what grew while building is under "How". D95 is not about live reviews and is not touched by any of them.
+
+**Context.** D49 proposed sequences and guide scripts, and D93 made every live review a rehearsed guide script. Both were
+tried in nine walkthroughs.
+
+**Decided by the owner.**
+- **D49 is accepted as proposed,** all eight points. An agent does not ask for the lead while a script runs: the person
+  leaves the script first.
+- **Every live review is a guide script,** rehearsed before the person is asked. Each step says what should be seen to
+  change. Detours are noticed, with the way back. The answers are typed in the presenter's window, or in the speaking box
+  where no presenter's window is open.
+- **A step names the picks it is about and folds nothing out.** It names only picks that are still open. A script that
+  names a fixed pick or a person's setting is refused when it is read, with the file, the step and the reason.
+- **A step's `options` are entries.** Four kinds are defined as data: a setting; an offered answer, with room for a
+  comment; "more about this"; a jump to a document, a view or another script. Only settings are built; naming another
+  kind is refused with "not built yet".
+- **A script is told for a comprehension level and a pass.** The level is one of `pleb`, `able-seaman`, `journeyman`,
+  `shipwright`; a script says for whom it was written, and whoever runs it says who is there. It is only labelled: nothing
+  follows from it yet. The pass is about the work the script is a part of, not about the person: the context above the
+  script says whether this is the first trip through it or a repeat.
+- **What explains is marked for the first pass only,** where it is written. A repeat leaves it out, and the person can
+  ask to have a step explained again.
+- **Three modes are named and nothing is built for them:** review, tutoring, rehearsal. The pass is the first thing that
+  tells two runs of a script apart.
+
+**How.** graphkit-core `sequence/` (the script, the run, the track), `sequence/telling.py` (`read_script` takes what the
+context above says, `Telling`) and `options/entries.py`. A script marks what only a first pass says with
+`<first>...</first>`.
+
+**What it does not do.** Only four ways of getting lost are noticed. The run is one class and is not split yet.
+
+**Takes the place of** D49 (no longer proposed) and D93 (no longer provisional). **Amends** D105, point 5: a pick that is
+not open is refused when the script is read, not when its step is reached.
+
+## D110. The presenter's window is for the second screen — 2026-12-31
+
+**Context.** D49 proposed it; D96 and D100 shaped it in live reviews.
+
+**Decided by the owner.**
+- **It is for the second screen** and is never drawn on the main window: the scriptpath, the present step with its words,
+  what comes next, the voice's words, the time, the answer box. It has no button for a verdict.
+- **One thing is amber at a time:** the words while they are read, then what is to be done or the question with its
+  answer box, then the button that goes on.
+- **A large button goes on, and so does the space bar,** except in the answer box. The button does not hurry who types,
+  and saves first while something typed is not saved. "Clear comment" empties the box.
+- **A step with a question stands in the person's lane.**
+- **The switch for the quiet zones is here for now.** The menu of the speaking box has one too (D114), and both say the
+  same.
+
+**How.** graphkit-core `sequence/presenting.py` (the attention, the button's times); qt-graphkit `widgets/presenter.py`;
+the host opens it. Its card wears the look the person chose, the same as the box (chosen in the build). There are no radio
+buttons for it.
+
+**What it does not do.** It was not tried on a real second screen yet.
+
+**Takes the place of** D49, point 4, D96 and D100. **Amends** D99 and D103: the look is a person's setting, reached from
+the options of the box or of the scriptpath.
+
+## D111. Words that follow the voice — 2026-12-31
+
+**Context.** D98 to D102 grew this in five steps.
+
+**Decided by the owner.**
+- **The emphasis glides with the voice:** the next word rises, the heard one is strongest, and three behind it sink.
+- **The voice's own words glide in the box in the main window,** where the eye belongs. In the presenter's window they
+  are smaller, for reference.
+- **The box says who speaks, and a mark moves with the voice.**
+- **Amber is only for where to look.**
+
+**How.** graphkit-core `talk/` (timing, emphasis, loudness) and `speaking_box/forms.py` (the bars of the small form).
+qt-graphkit `widgets/spoken.py` and `voice_mark.py`. Letters are thickened where they stand, so no line shifts. A voice
+that tells no word times is followed sentence by sentence.
+
+**What it does not do.** The delay of a loudspeaker is set by hand, not measured.
+
+**Takes the place of** D98, D99 (the emphasis), D100 (the strengths), D101 and D102.
+
+## D112. The scriptpath in both windows, a described component in the main window — 2026-12-31
+
+**Context.** D97 made the top of the presenter's window one card; D105 to D107 put it into the main window, let it show
+through, and folded it. There it was built beside the component patterns (D88 to D90).
+
+**Decided by the owner.**
+- **One card, the scriptpath,** in both windows: a title bar, two lanes (the voice's and the person's), the names of the
+  steps, the moves in a box of their own. The strip is blue.
+- **In the main window it is a described component** of the kind floating panel. It has three levels: hidden, a narrow
+  bar (icon, "step 3 [12]", Prev, Next, Done), and open. It begins as the bar.
+- **A resting pointer opens it,** not one that passes by. It folds when the pointer has left. A click on free ground
+  pins it open; the icon folds it.
+- **In the way, it lets what is behind show through, blurred.** "Always in front" and "behind the boxes of the graph" are
+  a person's setting.
+- **One set of mouse moves for what floats:** drag places it, Ctrl + wheel scales it, Alt + wheel sets how much shows
+  through, Ctrl + right-click shows its options.
+
+**How.** The spec is the host's (`mwidgets/scriptpath.yaml`). qt-graphkit `widgets/path_panel.py` goes by it, with
+`path_bar.py` and the card `scriptpath.py`. The rules are graphkit-core's (`floating`, `see_through`). Each mouse move is
+an ask through its one door, by the hand. It tells on the one channel, has no timer of its own, and what the person set
+is a value set by hand until asked again. The pointer rests 0.35 s before it opens, and not on Prev, Next or Done; it
+folds 0.8 s after the pointer has left. Done leaves the script, which can be taken up again. It begins at the bottom
+left of the graph.
+
+**What it does not do.** The engine's operations do not run on it. Its lengths are its own, not the desk's one glide.
+
+**Takes the place of** D97, D99 (the lanes and the looks), D100 (the control bar), D104 and D105 (the strip's colour, the
+scriptpath in the main window), D106 (the mouse moves and the depths) and D107 (the fold). **Amends** D88 to D90: a
+description can say what a component does in the way and that it opens on a resting pointer.
+
+## D113. The screen map — 2026-12-31
+
+**Context.** D103 made a map of the window part of the architecture.
+
+**Decided by the owner.**
+- **A map of the window is part of the architecture:** panels, elements, what is in focus and in scope, and the quiet
+  zones. It is used wherever it gives value, and its limits are mended as they are met.
+- **The layer that shows the quiet zones stays.** Its switch is in the presenter's window for now.
+
+**How.** graphkit-core `screen_map.py`, with no toolkit. The display measures the window anew at each step.
+
+**What it does not do.** It is of one window. A target under a card is not noticed. Quiet zones are the largest free
+rectangles on a grid; tiling was never compared with that.
+
+**Takes the place of** D103, as far as it is about the map.
+
+## D114. The speaking box — 2026-12-31
+
+**Context.** D101 to D108 grew the box in live reviews, each amending the last.
+
+**Decided by the owner.**
+- **One name: the speaking box.** It goes along with a script from step to step, never while the person reads, and
+  covers nothing in scope. It holds the explanation. The question stands in the presenter's window while that is open,
+  and in the box otherwise.
+- **It stands at a corner around its target,** the one that faces away from the window's edges, at two distances: to the
+  side and above or below.
+- **Its line leaves where it is cleanest,** of eight places, and meets a side sooner than the top or bottom. A bracket
+  above or below lies along the whole width. Both are fixed.
+- **Its lines are calm while it moves.** The lines of the step before go when it sets out, only the target is lit on the
+  way, and its line comes out once it stands. This holds inside each way of moving.
+- **The person can shrink it** to a face and a few bars that move with the voice. Its size is fixed.
+- **Still open, and offered in rounds:** the pace (0.45 times as long) and the two distances (1.5 and 0.75 inch).
+- **It has a menu,** where the person says what folds out of it: the picks that are still open, and the quiet zones.
+- **A person's settings,** opened with Ctrl + right-click on the box: how it moves (four ways; "line first" and "glides"
+  are the same now), where its line ends (a bracket), what the small form shows (face and bars), and the look (rich).
+- **It takes the answer itself** where no presenter's window has the question: one line until it is clicked, then three,
+  with the line below the typed one kept empty and the Clear button in it. While an answer is typed the box is twice as
+  wide and stays where it is, and the script waits until Enter or Clear. Enter keeps the answer and puts the answer box
+  away, which then says "Saved"; taken up again it is empty, for another note.
+- **It offers "Explain again"** at a step that left out what only a first pass says.
+- **It can be dragged,** and stays where it was put until the next step. This is as built and not yet reviewed.
+- **Scripts only.** An agent's own guiding keeps its loose pointer and its older placing. That code is fenced, not
+  promoted, and first to retire.
+
+**How.** The rules are graphkit-core's package `speaking_box/`, one module per thing: `stand`, `lines`, `travel`,
+`forms`, `settings`, `notes`. In qt-graphkit the box is `widgets/speaking_box.py`, with its answer box in
+`widgets/script_notes.py`, and `widgets/box_leader.py` leads it against a small interface of the display
+(`widgets/scene.py`). Its travel is the arranger's. The line takes the last quarter of the time to come out
+(`travel.COMES_OUT`).
+
+**What it does not do.** It has no spec: it stays a part of the guide's display. The weights of its placing were tuned
+against rehearsal pictures and are not decided one by one. A rehearsal does not show its answer box, since a rehearsal
+always has both windows.
+
+**Takes the place of** D103 (the box), D105 (pace and way), D106 (the ends), D107 (two distances, dragging) and D108 (the
+lines), and of D101 and D102 as far as they name the box.
+
+## D115. What a step refers to — 2026-12-31
+
+**Context.** D104 to D108 added labels for what a step refers to beside its main target, and dimmed the rest as a trial.
+
+**Decided by the owner.**
+- **A secondary target has a label close against the box,** with its own line. There are three kinds: with the main
+  target; equal ones in its place, numbered and strong; standing apart, calm and dotted.
+- **A check box only where it is needed.** A tick means "got it": label and line go. A label that stands apart stays
+  from step to step until it is ticked.
+- **What is not referred to is dimmed.** This is a rule, no longer a trial. A script can turn it down or off for a step.
+- **All of a graph has a frame around its nodes.**
+- **Labels have their places before the options that the person has folded out,** each on the side of its own target.
+
+**How.** graphkit-core `speaking_box/referred.py` (the kinds, where labels stand, what is dimmed, which are ticked).
+qt-graphkit `widgets/referred.py` and `pointing.py` (the veil, the frame, the lines). A tick is no gate, and what was
+ticked stays ticked over a pause. A step has at most three labels. Without a word of the script the rest is dimmed by 0.3.
+What the person adjusts stays with the box from step to step (`Referred.adjust`), and a step's own `options` only mark
+the menu.
+
+**What it does not do.** The second use of a check box, choosing things, is not built.
+
+**Takes the place of** D104, and of D105 to D108 as far as they are about labels.
+
+## D116. Options fold out of what they belong to, in rounds — 2026-12-31
+
+**Context.** D103 found a look in rounds; D105 and D106 put that into options that fold out of the box.
+
+**Decided by the owner.**
+- **Options fold out of what they belong to:** the speaking box or the scriptpath. One kind of component for both.
+- **What is still being found out is asked in rounds,** when the person chooses it in the menu of the box; a step names
+  the picks it is about. After "Show me" there is a new range around the pick. "Settled" closes one and folds it away;
+  the menu asks it again. The last two picks can be compared.
+- **An option says what it does,** and not only a value and a unit: a pace against the one it began with, a distance
+  with its direction.
+- **Each pick has one of three ends:** open, fixed, or a person's setting.
+- **They hold entries of four kinds;** settings are built.
+
+**How.** graphkit-core's package `options/`: `rounds` (spreads and what is picked), `fold` (where it stands), `showing`
+("Show me" and "Compare", once for both owners), `entries`. qt-graphkit `widgets/options.py`, a described component of
+the kind fold-out with the host's spec (`mwidgets/options.yaml`). The host keeps the picks. A pick moves nothing
+under the hand. A person's settings have "Show me" and "Compare", and no "Settled".
+
+**What it does not do.** No answers, no "more about this", no jumps yet.
+
+**Takes the place of** D105 (the bubble) and D106 (the rounds), and of D103, D107 and D108 as far as they are about
+options. **Amends** D88: the kind fold-out.
+
+## D117. The rehearsal: one check per unit — 2026-12-31
+
+**Context.** D93 and D94 made the rehearsal the check before a person is asked. One check was added per round of
+reviews, in one tool.
+
+**Decided by the owner.**
+- **A live review is rehearsed** at the size of the person's screen, hidden, by a stand-in, in a play-pen only.
+- **It checks the voice:** every line is recorded ahead, said by the chosen voice, and heard back.
+- **One check per unit:** the box, its lines, the labels, the options, the scriptpath and its fold, dragging, the mouse
+  moves, the voice. A check asks only what a component offers in public.
+
+**How.** The app's package `rehearsal/` (the tool, the play-pen, the stand-in, `checks/`); `python -m
+qt_graphkit_app.script_check` starts it as before. The rules of the voice check are graphkit-core's (`talk/proof.py`).
+At a step that names picks the stand-in chooses them in the menu of the box, as a person does, and it fails where
+options are folded out that nobody asked for. At each step it looks whether the box offers "Explain again" where a
+repeat left something out. A rehearsal can be run as a repeat pass.
+
+**What it does not do.** It sees that something changed, not that it is the right thing: somebody looks at the pictures.
+It does not compare pictures, and they are not the same from run to run. It needs KWin for the invisible desktop.
+
+**Takes the place of** D94, and of D93 as far as it is about the rehearsal.

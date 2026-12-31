@@ -6,7 +6,7 @@ says waits there for Go, D51), ``MakeRoom`` (panels give way
 to the one in focus, D43), ``Crumbs`` (the line of stages, D47) and
 ``Accordion`` (lists that fold once something is picked, D46), ``MWidgets`` (malleable bars
 the person rearranges in place, D63). ``SequenceStrip`` (steps in a
-line, and where one is) and ``PresenterWindow`` (for the second screen) are proposed (D49).
+line, and where one is, D109) and ``PresenterWindow`` (for the second screen, D110).
 ``RevelationView`` paints code from the core's reveal state (the Revelation-renderer, D66).
 ``AuthoringView`` authors a query on the schema with cards, snuggles and phantoms, with its
 ``Overview`` (mini-map) and ``FocusSteps`` (D67). ``UnfoldingBody`` and ``CursorBody`` draw an
