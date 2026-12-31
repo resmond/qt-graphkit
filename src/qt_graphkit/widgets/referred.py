@@ -394,7 +394,7 @@ class Referred(QtCore.QObject):
         what is selected, and the veil."""
         self.point()
         self.dim()
-        self.letters.place()
+        self.letters.place()  # and above the veil
 
     def point(self) -> None:
         d, box = self.display, self.display.speaking_box
@@ -422,6 +422,7 @@ class Referred(QtCore.QObject):
                     part.raise_()
         if stands and self.labels:
             box.raise_()
+        self.letters.place()  # the letters above the lines that end at their nodes
 
     @property
     def parts(self) -> tuple[QtWidgets.QWidget, ...]:
