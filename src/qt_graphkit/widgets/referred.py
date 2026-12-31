@@ -31,13 +31,12 @@ from graphkit_core.speaking_box import settings as S
 from graphkit_core.speaking_box import stand as P
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets import arranger
 from qt_graphkit.widgets.options import Options
 from qt_graphkit.widgets.pointing import RING, Light, Tether, Veil, drawing_colour, drawn, plain
 
 if TYPE_CHECKING:
     from qt_graphkit.widgets.box_leader import BoxLeader
-
-TICKED_MS = 300  # the tick is seen before its label goes
 
 
 class GotIt(QtWidgets.QFrame):
@@ -179,8 +178,9 @@ class Referred(QtCore.QObject):
 
     def _label(self, also: R.Also, number: int) -> GotIt:
         def got() -> None:
-            if self.display.glide_ms > 0:
-                QtCore.QTimer.singleShot(TICKED_MS, label, lambda: self._relax(label))
+            if self.display.glide_ms > 0:  # the tick is seen before its label goes
+                ms = D.LENGTHS_MS["tick is seen"]
+                arranger.later(label, "ticked", ms, lambda: self._relax(label))
             else:
                 self._relax(label)
 
@@ -240,13 +240,13 @@ class Referred(QtCore.QObject):
         if not stands or not folded_out:
             self.options.away()
         for label in self.labels:
-            rect = d._rect(label.also.target)
+            rect = d.where(label.also.target)
             shown = stands and rect is not None
             new = shown and not label.isVisible()
             if shown:
                 start, tip = self.leader.line(label.geometry(), rect)
                 self.leader.lead(label.line, label.light, start, tip, label.also.target, rect)
-                ring, open_at = d._ring(label.also.target, rect)
+                ring, open_at = d.ring_of(label.also.target, rect)
                 calm = label.also.kind == R.STANDING
                 label.light.around(ring, frozenset() if calm and open_at is None else open_at)
             for part in label.parts:
@@ -266,7 +266,7 @@ class Referred(QtCore.QObject):
         first, each on the side of its target, and the options take what is left (D108)."""
         d, box = self.display, plain(self.display.speaking_box.geometry())
         self._beside = box
-        screen = self.leader.measure(d._at)
+        screen = self.leader.measure(d.spoken_of)
         places: list[Rect] = []
         lines: list[tuple[L.Point, L.Point]] = []
         if self.labels:
@@ -274,7 +274,7 @@ class Referred(QtCore.QObject):
             for label in self.labels:
                 label.line.look = self.leader.tether.look
                 label.fit(d.speaking_box.font())
-                rects.append(d._rect(label.also.target) or d.speaking_box.geometry())
+                rects.append(d.where(label.also.target) or d.speaking_box.geometry())
             sizes = [
                 ((x.width(), x.height()), plain(r)) for x, r in zip(self.labels, rects, strict=True)
             ]
@@ -307,7 +307,7 @@ class Referred(QtCore.QObject):
         d, room = self.display, self.display.window.rect()
         seen = [p for p in self.parts if p.isVisible()]
         taken = [r for where in d.keep_off if (r := where()) is not None]
-        taken += [r for r in map(d._rect, self.names()) if r is not None and not d.is_large(r)]
+        taken += [r for r in map(d.where, self.names()) if r is not None and not d.is_large(r)]
         if any(
             not room.contains(p.geometry()) or any(p.geometry().intersects(r) for r in taken)
             for p in seen
@@ -319,7 +319,8 @@ class Referred(QtCore.QObject):
     def names(self) -> list[str]:
         """What is referred to now."""
         d = self.display
-        some = ([d._at] if d._at is not None else []) + list(d._keep) + list(self.around.names)
+        at = [d.spoken_of] if d.spoken_of is not None else []
+        some = at + list(d.scope) + list(self.around.names)
         return self.ticks.meant(some)
 
     def dim(self) -> None:
@@ -339,14 +340,13 @@ class Referred(QtCore.QObject):
         d, out = self.display, QtGui.QRegion()
         room = M.area(plain(d.window.rect()))
         for name in names:
-            rect = d._rect(name)
+            rect = d.where(name)
             if rect is None:
                 continue
-            pages = d._pages(d._meant(name))
-            if pages is not None and (frame := pages.frame(d._meant(name))) is not None:
+            if (frame := d.frame_of(name)) is not None:  # a place on a page: with its panel
                 rect = rect.united(frame)
-            out += d._ring(name, rect)[0].adjusted(-RING, -RING, RING, RING)
-            if name == d._at:  # with the panel it is in, unless that is large itself
+            out += d.ring_of(name, rect)[0].adjusted(-RING, -RING, RING, RING)
+            if name == d.spoken_of:  # with the panel it is in, unless that is large itself
                 for panel in d.panels():
                     at = QtCore.QRect(panel.mapTo(d.window, QtCore.QPoint(0, 0)), panel.size())
                     if at.contains(rect) and M.area(plain(at)) < M.LARGE * room:

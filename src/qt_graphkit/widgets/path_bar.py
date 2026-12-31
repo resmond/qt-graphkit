@@ -99,9 +99,9 @@ class FoldedPath(QtWidgets.QFrame):
             f"border: {D.BORDER['thick']}px solid {blue}; "
             f"border-radius: {D.RADII['xlarge']}px; }}"
         )
-        self.box.setStyleSheet(self.control._strip_sheet(scheme))
+        self.box.setStyleSheet(self.control.strip_sheet(scheme))
         look = D.PATH_LOOKS[self.control.look]
-        self.buttons["next"].setStyleSheet(self.control._next_sheet(scheme, look))
+        self.buttons["next"].setStyleSheet(self.control.next_sheet(scheme, look))
 
 
 __all__ = ["FoldedPath", "fit_icon", "path_icon"]

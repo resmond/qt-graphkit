@@ -179,3 +179,14 @@ def test_an_owner_destroyed_as_its_share_runs_is_forgotten(win):
     QTest.mouseClick(win, LEFT, pos=QtCore.QPoint(500, 300))  # nothing is paused
     settle()
     assert not arranger._glides().now
+
+
+def test_a_wait_under_a_name_of_its_own_can_be_forgotten(win, qtbot):
+    done = []
+    arranger.later(win, "after:1", 20, lambda: done.append(1), precise=True)
+    arranger.later(win, "after:2", 20, lambda: done.append(2))
+    assert arranger.waits(win, "after:1") and arranger.waits(win, "after:2")
+    arranger.forget(win, "after:1")  # it does not come, and nothing is kept of it
+    assert not arranger.waits(win, "after:1") and "arrange:after:1" not in vars(win)
+    qtbot.waitUntil(lambda: done == [2], timeout=2000)
+    arranger.forget(win, "after:9")  # one that was never asked for

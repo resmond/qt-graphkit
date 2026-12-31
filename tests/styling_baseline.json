@@ -80,9 +80,9 @@
   },
   "qt_graphkit/widgets/guide.py": {
    "colour": 0,
-   "px": 2,
-   "margins": 2,
-   "radius": 1
+   "px": 0,
+   "margins": 1,
+   "radius": 0
   },
   "qt_graphkit/widgets/marks.py": {
    "colour": 2,
@@ -125,6 +125,12 @@
    "px": 0,
    "margins": 0,
    "radius": 3
+  },
+  "qt_graphkit/widgets/speaking_box.py": {
+   "colour": 0,
+   "px": 2,
+   "margins": 1,
+   "radius": 1
   },
   "qt_graphkit/widgets/stage.py": {
    "colour": 0,

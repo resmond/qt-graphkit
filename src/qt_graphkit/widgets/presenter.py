@@ -58,8 +58,8 @@ from graphkit_core.talk import Aloud
 from graphkit_core.talk.controls import SAYING, SILENT
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets, Signal
-from qt_graphkit.widgets.guide import markdown_html
 from qt_graphkit.widgets.look import scheme_at
+from qt_graphkit.widgets.markdown import markdown_html
 from qt_graphkit.widgets.scriptpath import ScriptpathControl, ground
 from qt_graphkit.widgets.sequence import blend
 from qt_graphkit.widgets.spoken import BEAT_MS, BRIGHTER, Page

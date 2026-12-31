@@ -453,7 +453,7 @@ class SequenceStrip(QtWidgets.QWidget):
             b["next"].setEnabled(strip.can_next)
             b["next"].setText(strip.next_says)
             b["end"].setEnabled(bool(strip.marks) and strip.number != len(strip.marks))
-            self._fit()
+            self.fit()
         self.changed.emit()
 
     # ---- how large the moves are ----------------------------------------------------------------
@@ -461,9 +461,9 @@ class SequenceStrip(QtWidgets.QWidget):
         """The line's text, and the moves ``larger`` than it."""
         self.line.setFont(font)
         self.larger = larger
-        self._fit()
+        self.fit()
 
-    def _fit(self) -> None:
+    def fit(self) -> None:
         """As large as asked for, or as the width allows; as wide as the longest words they get."""
         line, strip = self.line.font(), self.line.strip
         size = line.pointSizeF()
@@ -511,11 +511,11 @@ class SequenceStrip(QtWidgets.QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
-        self._fit()
+        self.fit()
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().showEvent(event)
-        self._fit()  # in the sheet of the window it is in now
+        self.fit()  # in the sheet of the window it is in now
 
     def move_by(self, move: str) -> None:
         """One of the four moves, if it can be made now."""

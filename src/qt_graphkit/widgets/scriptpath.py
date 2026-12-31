@@ -146,8 +146,8 @@ class ScriptpathControl(QtWidgets.QFrame):
             f"border-radius: {D.BORDER['thick']}px; }}"
         )
         self.bar.setStyleSheet(self._bar_sheet(scheme, look))
-        self.strip.moves.setStyleSheet(self._strip_sheet(scheme))
-        self.strip.buttons["next"].setStyleSheet(self._next_sheet(scheme, look))
+        self.strip.moves.setStyleSheet(self.strip_sheet(scheme))
+        self.strip.buttons["next"].setStyleSheet(self.next_sheet(scheme, look))
         blur, down, alpha = D.shadow(1, scheme)
         self._shadow.setBlurRadius(blur)
         self._shadow.setOffset(0, down)
@@ -166,7 +166,7 @@ class ScriptpathControl(QtWidgets.QFrame):
             f"border-top-right-radius: {round_}px; }}"
         )
 
-    def _strip_sheet(self, scheme: str) -> str:
+    def strip_sheet(self, scheme: str) -> str:
         """The band at the card's foot, the strip on it, and the strip's buttons."""
         s = D.STRIP
         own = QtGui.QColor(D.swatch_colour(s.swatch, scheme))
@@ -189,7 +189,7 @@ class ScriptpathControl(QtWidgets.QFrame):
             f"#sequence-moves QPushButton:disabled {{ color: {off.name()}; }}"
         )
 
-    def _next_sheet(self, scheme: str, look: D.PathLook) -> str:
+    def next_sheet(self, scheme: str, look: D.PathLook) -> str:
         """The move that goes on, in the strip's own colour at full strength."""
         if not look.moves:
             return ""

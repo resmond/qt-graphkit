@@ -420,7 +420,7 @@ class PathPanel(QtWidgets.QWidget):
             for part in (control, strip, strip.moves, strip.box):
                 part.layout().activate()
             if not again:
-                strip._fit()
+                strip.fit()
         return control.sizeHint().height()
 
     def _begins(self, size: QtCore.QSize) -> tuple[float, float]:

@@ -2,14 +2,21 @@
 points at it with a line of its own, and glides there from step to step.
 
 Where it stands is graphkit-core's (``speaking_box.stand``), on a map of the window
-(``screen_map``) that is measured here each time a step begins. ``GuideDisplay`` has one
-``BoxLeader`` and asks it whenever a script leads (``leads``). An agent's callout, and a place on a
-page of code or text, still have the loose pointer.
+(``screen_map``) that the display measures each time a step begins. ``GuideDisplay`` has one
+``BoxLeader`` and asks it whenever a script leads (``leads``). An agent's own guiding, and a place
+on a page of code or text, still have the loose pointer.
+
+**It knows the display only by what that offers in public** (``widgets.scene.Scene``): where a
+named target is, the room, the graph, what must be kept clear, the text size, whether things
+glide. **It has no timer and no animation:** its travel, the mending while a step is on, the tour
+of "Show me" and the looks while the zones are shown are the arranger's (``widgets.arranger``).
+Where a dragged box stays, and what "Show me" and "Compare" show, it asks graphkit-core.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -25,21 +32,19 @@ from graphkit_core.speaking_box import stand as P
 from graphkit_core.speaking_box import travel as T
 
 from qt_graphkit._qt import QtCore, QtWidgets
+from qt_graphkit.widgets import arranger
 from qt_graphkit.widgets.overlays import room_above
 from qt_graphkit.widgets.pointing import Light, Tether, ZoneLayer, drawn, plain
 from qt_graphkit.widgets.referred import Referred
 
 if TYPE_CHECKING:
-    from qt_graphkit.widgets.guide import GuideDisplay
+    from qt_graphkit.widgets.scene import Scene
 
-LEISURE = 3.2  # times the pointer's glide: what the paces are measured against (``moving``)
-JUMPS = 24  # px: a correction this small is not worth a glide
-RUNS = QtCore.QAbstractAnimation.State.Running
-LOOKS_MS = 1000  # between two looks at the window while the zones are shown
+TRAVEL, MEND, TOUR, ZONES = "travel", "mend", "tour", "zones"  # what the arranger runs for it
 
 
 class BoxLeader(QtCore.QObject):
-    def __init__(self, display: GuideDisplay) -> None:
+    def __init__(self, display: Scene) -> None:
         super().__init__(display)
         self.display, self.box = display, display.speaking_box
         self.tether, self.layer = Tether(display.window), ZoneLayer(display.window)
@@ -48,7 +53,6 @@ class BoxLeader(QtCore.QObject):
         self.next: tuple | None = None  # what the box holds when it arrives (``prepare``)
         self._from = self._to = QtCore.QPointF()
         self.travels = False
-        self._mends = QtCore.QVariantAnimation(self)  # to a better place while a step is on
         self.before: Rect | None = None  # where it stood at the last step
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = T.GLIDE  # how it goes now
@@ -58,16 +62,9 @@ class BoxLeader(QtCore.QObject):
         self._places: dict[
             tuple[float, float], tuple
         ] = {}  # at this step: where it stood for each of these
-        self._tour = QtCore.QVariantAnimation(self)
-        self._tour.setStartValue(0.0)
-        self._tour.setEndValue(1.0)
-        self._tour.valueChanged.connect(self.moved)
-        self._tour.finished.connect(self._next_leg)
-        self._mends.valueChanged.connect(self.moved)
-        self._mends.finished.connect(self._mended)
-        self._looks = QtCore.QTimer(self)
-        self._looks.setInterval(LOOKS_MS)
-        self._looks.timeout.connect(self._look_again)
+        # between two looks at the window while the zones are shown: the arranger's, as its
+        # travel, the mending while a step is on and the tour are
+        self._looks = arranger.every(self, ZONES, D.LOOKS_MS["zones"], self._look_again)
         box = self.box
         box.grabs, box.drags, box.drops = self.grab, self.drag, self.drop
         box.asks = lambda: self.referred.turn_settings()  # Ctrl + right-click on it (D106)
@@ -77,7 +74,7 @@ class BoxLeader(QtCore.QObject):
     def leads(self, name: str | None) -> bool:
         """Whether the box goes along to this target (None: it has none)."""
         d = self.display
-        return d.guide.scripted and (name is None or d._pages(d._meant(name)) is None)
+        return d.guide.scripted and (name is None or not d.is_place(name))
 
     def set_look(self, name: str) -> None:
         """One of ``design.PATH_LOOKS``, the same as the card's in the presenter's window."""
@@ -102,7 +99,7 @@ class BoxLeader(QtCore.QObject):
 
     @property
     def moving(self) -> bool:
-        return self.travels or self.showing.touring or self._mends.state() == RUNS
+        return self.travels or self.showing.touring or arranger.running(self, MEND)
 
     def _chosen(self, spread: Spread) -> str:
         """What the person picked, where the host lets them pick."""
@@ -117,7 +114,7 @@ class BoxLeader(QtCore.QObject):
     # ---- the person drags it (D107) ------------------------------------------------------------
     def grab(self) -> bool:
         """The mouse goes down on it; whether it can be dragged now."""
-        if not self.leads(self.display._beside) or self.travels or self.showing.touring:
+        if not self.leads(self.display.stands_beside) or self.travels or self.showing.touring:
             return False
         self.stop()
         self.at, self._held = plain(self.box.geometry()), True
@@ -193,13 +190,13 @@ class BoxLeader(QtCore.QObject):
         self.before = was if seen else None
         coming, self.next = self.next, None
         if coming is not None:
-            text, choices, question, d._keep, around = coming
+            text, choices, question, d.scope, around = coming
             self.referred.refer(around)
             box.travel(False)
             box.say(text, choices, False, None, question)
-            d._speak()
+            d.speak()
         else:
-            d._keep = ()
+            d.scope = ()
             self.referred.refer(R.ALONE)
             box.travel(True)
         self.referred.follow()
@@ -216,10 +213,23 @@ class BoxLeader(QtCore.QObject):
         self.moved(0.0)
         return self._time()
 
+    def travel(self, name: str, arrived: Callable[[], object]) -> None:
+        """It sets out to ``name`` and goes there in its own time and way; then ``arrived()``.
+        At once where nothing glides, or where the window is not seen."""
+        d = self.display
+        ms = self.set_out(name)
+        if d.glide_ms <= 0 or not d.window.isVisible():
+            ms = 0
+        arranger.run(self, TRAVEL, ms, self.moved, arrived, within=d.window)
+
+    def halt(self) -> None:
+        """It goes no further: something else was asked of the display."""
+        arranger.cancel(self, TRAVEL)
+
     def _time(self) -> int:
         d, way = self.display, self._to - self._from
         across = math.hypot(d.window.width(), d.window.height())
-        short, pace = LEISURE * d.glide_ms / 1000, T.PACES[self._chosen(S.PACE)]
+        short, pace = T.LEISURE * d.glide_ms / 1000, T.PACES[self._chosen(S.PACE)]
         if 0 < d.glide_ms < d.USUAL_MS:  # a host in a hurry: a rehearsal
             pace = replace(pace, fastest=pace.fastest * d.USUAL_MS / d.glide_ms)
         inch = M.inch_of(d.window.screen().physicalDotsPerInch())
@@ -255,7 +265,7 @@ class BoxLeader(QtCore.QObject):
     ) -> None:
         """This line to that target, with the end that fits it. ``there``: it has got to it."""
         d = self.display
-        around = d._meant(name) == d.ALL_NODES
+        around = d.meant(name) == d.ALL_NODES
         end = L.end_for(plain(rect), around, self._chosen(S.END))
         if end == L.BRACKET and not there:
             end = L.ARROW  # it closes around it on arrival
@@ -276,14 +286,13 @@ class BoxLeader(QtCore.QObject):
 
     def _reach(self, much: float) -> None:
         """The line goes ahead of the box."""
-        rect = self.display._rect(self.display._at) if self.display._at is not None else None
+        d = self.display
+        rect = d.where(d.spoken_of) if d.spoken_of is not None else None
         if rect is None or self.start is None:
             return
         (x, y), (x2, y2) = self.line(self.box.geometry(), rect)
         to = round(x + (x2 - x) * much), round(y + (y2 - y) * much)
-        self.lead(
-            self.tether, self.display.light, (x, y), to, self.display._at, rect, there=much >= 1
-        )
+        self.lead(self.tether, d.light, (x, y), to, d.spoken_of, rect, there=much >= 1)
         if not self.tether.isVisible():
             self.tether.show()
             self.tether.raise_()
@@ -301,7 +310,7 @@ class BoxLeader(QtCore.QObject):
             if (known := self._places.get(self.off())) is not None:
                 (self.at, self.start), self._stood_off = known, self.off()
             else:
-                self._decide(d._beside, reads=False, last=None)
+                self._decide(d.stands_beside, reads=False, last=None)
         self._home = QtCore.QPointF(self.at.x, self.at.y)
         room = plain(room_above(d.window))
         size = box.width(), box.height()
@@ -326,8 +335,8 @@ class BoxLeader(QtCore.QObject):
 
     def _start_leg(self, way: str, a: QtCore.QPointF, b: QtCore.QPointF) -> None:
         self._way, self._from, self._to = way, a, b
-        self._tour.setDuration(self._time())
-        self._tour.start()
+        window = self.display.window
+        arranger.run(self, TOUR, self._time(), self.moved, self._next_leg, within=window)
 
     def _next_leg(self) -> None:
         if self.showing.turn():
@@ -354,12 +363,12 @@ class BoxLeader(QtCore.QObject):
     def dress_small(self) -> None:
         """The small form as the person picked it."""
         if self.box.small_shows(self._chosen(S.SHOWS)) and self.box.isVisible() and not self.moving:
-            self.display._place_callout()
+            self.display.place_box()
 
     def _end_tour(self) -> None:
         if not self.showing.home():
             return
-        self._tour.stop()
+        arranger.cancel(self, TOUR)
         self._to = self._from = self._home
         if self._small:
             self.box.travel(False)
@@ -369,7 +378,7 @@ class BoxLeader(QtCore.QObject):
     def stop(self) -> None:
         """What it only shows is over."""
         self.referred.options.end()
-        self._mends.stop()
+        arranger.cancel(self, MEND)
         self._end_tour()
 
     def arrived(self) -> None:
@@ -390,16 +399,13 @@ class BoxLeader(QtCore.QObject):
             return
         last = plain(box.geometry()) if box.isVisible() else None
         self._places = {}
-        stays = self._decide(d._beside, reads=True, last=last)
+        stays = self._decide(d.stands_beside, reads=True, last=last)
         way = self._to - QtCore.QPointF(box.pos())
-        far = math.hypot(way.x(), way.y()) > JUMPS
+        far = math.hypot(way.x(), way.y()) > T.JUMPS
         if box.isVisible() and d.glide_ms > 0 and far and not stays:
             self._from = QtCore.QPointF(box.pos())
             self.tether.hide()
-            self._mends.setDuration(self._time())
-            self._mends.setStartValue(0.0)
-            self._mends.setEndValue(1.0)
-            self._mends.start()
+            arranger.run(self, MEND, self._time(), self.moved, self._mended, within=d.window)
             self.referred.point()  # the labels wait until it stands
             return
         self._from = self._to
@@ -408,8 +414,8 @@ class BoxLeader(QtCore.QObject):
 
     def settle(self) -> None:
         """At once where it is going (a picture is wanted)."""
-        if self._mends.state() == RUNS:
-            self._mends.stop()
+        if arranger.running(self, MEND):
+            arranger.cancel(self, MEND)
             self._mended()
         self.referred.options.settle_down()
         self.referred.veil.settle()
@@ -425,13 +431,13 @@ class BoxLeader(QtCore.QObject):
 
     def _point(self) -> None:
         d = self.display
-        rect = d._rect(d._at) if d._at is not None else None
+        rect = d.where(d.spoken_of) if d.spoken_of is not None else None
         framed = self.start is None
         if (
             rect is None
             or self.moving
             or framed
-            or not self.leads(d._at)
+            or not self.leads(d.spoken_of)
             or not self.box.isVisible()
             or rect.intersects(self.box.geometry())  # dragged onto it
         ):
@@ -439,7 +445,7 @@ class BoxLeader(QtCore.QObject):
             d.light.outline(True)
             return
         self.start, tip = self.line(self.box.geometry(), rect)
-        self.lead(self.tether, d.light, self.start, tip, d._at, rect)
+        self.lead(self.tether, d.light, self.start, tip, d.spoken_of, rect)
         if not self.tether.isVisible():  # a card may have come in front since
             self.tether.show()
             self.tether.raise_()
@@ -469,7 +475,7 @@ class BoxLeader(QtCore.QObject):
 
     def _look_again(self) -> None:
         if not self.travels:
-            self._show_zones(self.measure(self.display._at))
+            self._show_zones(self.measure(self.display.spoken_of))
 
     def _show_zones(self, screen: M.ScreenMap) -> None:
         if self.layer.isVisible():

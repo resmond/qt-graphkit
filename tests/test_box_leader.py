@@ -136,7 +136,7 @@ def test_the_question_stands_in_the_window_that_leads(led, qtbot):
     box = led.display.speaking_box
     assert box.question.isVisible()  # no window leads: else nobody would see it
     led.beside.show()
-    box._fit()
+    box.fit()
     assert not box.question.isVisible() and not box.line.isVisible() and box.words.isVisible()
     led.talk.voice.done("")  # now it is asked, and the box keeps to what it explains
     assert led.talk.aloud().asks and led.talk.voice.said[-1] == "Is it clear to you?"
@@ -157,7 +157,7 @@ def test_shrunk_to_bars_and_back_by_the_person(led, qtbot, monkeypatch):
     assert plain(box.geometry()) == d.leader.at
     assert box.buttons["Next"].isVisible()  # no other window has a way on
     led.beside.show()
-    box._fit()
+    box.fit()
     assert not box.buttons["Next"].isVisible()
     said = box.speaks
     monkeypatch.setattr(led.talk, "aloud", lambda: Aloud("saying", said, loud=0.8))

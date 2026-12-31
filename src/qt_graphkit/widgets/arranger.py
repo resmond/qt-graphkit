@@ -2,7 +2,7 @@
 it here and keep no timer or animation of their own.
 
 - ``later`` and ``soon`` (once the event at hand is over): one wait for each name an owner gives,
-  so many asks in a burst lead to one act. It ends with its owner.
+  so many asks in a burst lead to one act. It ends with its owner. ``forget`` gives a name back.
 - ``every``: something is looked at again and again, such as the pointer near a card.
 - ``when_free``: moves things only when nothing keeps them where they are (``space.may_move``: a
   pressed mouse, a key in a box for typing), else tries again a moment later.
@@ -55,10 +55,16 @@ def _wait(owner: QtCore.QObject, name: str) -> _Wait:
     return kept(owner, f"arrange:{name}", lambda: _Wait(owner))
 
 
-def later(owner: QtCore.QObject, name: str, ms: int, act: Callable[[], object]) -> None:
+def later(
+    owner: QtCore.QObject, name: str, ms: int, act: Callable[[], object], precise: bool = False
+) -> None:
+    """``act()`` once, after ``ms``. ``precise``: to the millisecond, for what goes along with a
+    voice."""
     wait = _wait(owner, name)
     wait.act = act
     wait.setSingleShot(True)
+    if precise:
+        wait.setTimerType(Qt.TimerType.PreciseTimer)
     wait.start(ms)
 
 
@@ -83,6 +89,14 @@ def cancel(owner: QtCore.QObject, name: str) -> None:
         wait.stop()
     if (move := kept(owner, RUN + name)) is not None:
         _halt(move)
+
+
+def forget(owner: QtCore.QObject, name: str) -> None:
+    """What waits under that name does not come, and the name is free again: for one who asks
+    under ever new names."""
+    cancel(owner, name)
+    if (wait := vars(owner).pop(f"arrange:{name}", None)) is not None:
+        wait.deleteLater()
 
 
 def waits(owner: QtCore.QObject, name: str) -> bool:
@@ -307,6 +321,7 @@ __all__ = [
     "cancel",
     "every",
     "finish",
+    "forget",
     "glide",
     "gliding",
     "halt",

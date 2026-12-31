@@ -3,6 +3,8 @@ line from the speaking box to it, the layer that shows the quiet zones (D103), a
 what is not referred to (D104).
 
 Where they are is graphkit-core's (``speaking_box``, ``screen_map``); here they are only drawn.
+What fades or flashes does so by the arranger (``widgets.arranger``): none of them has a timer or
+an animation of its own.
 """
 
 from __future__ import annotations
@@ -15,13 +17,14 @@ from graphkit_core.space import Rect
 from graphkit_core.speaking_box.lines import ARROW, BALL, BRACKET, bracket
 
 from qt_graphkit._qt import Qt, QtCore, QtGui, QtWidgets
+from qt_graphkit.widgets import arranger
 from qt_graphkit.widgets.look import scheme_at
 
 RING = 6  # px: the light around the target begins so far from it, and the arrow ends there
 HALO = 3  # px: the ground's colour around the line, so that it shows on anything
 DASHES = (5.0, 3.0)  # of the frame around many things, against its line
 DOTS = (0.1, 3.0)  # a line with round ends that is all dots
-FADE_MS = 260  # the veil, from step to step
+FADE = "fade"  # what the arranger runs for the veil
 ZONE, PART, SCOPE = 0.16, 0.10, 0.22  # how clearly the boxes of the zone layer are seen
 
 
@@ -78,7 +81,7 @@ class Light(Through):
     def flash(self) -> None:
         self.thick = True
         self.update()
-        QtCore.QTimer.singleShot(350, self, self._plain)
+        arranger.later(self, "plain", D.LENGTHS_MS["light flashes"], self._plain)
 
     def _plain(self) -> None:
         self.thick = False
@@ -118,14 +121,10 @@ class Veil(Through):
     def __init__(self, window: QtWidgets.QWidget) -> None:
         super().__init__(window)
         self.setObjectName("guide-veil")
-        self.fade_ms = FADE_MS
+        self.fade_ms = D.LENGTHS_MS["veil fades"]  # from one state to the next
         self.level, self.openings = 0.0, QtGui.QRegion()
         self._before = 0.0, QtGui.QRegion()
         self._share = 1.0
-        self._fade = QtCore.QVariantAnimation(self)
-        self._fade.setStartValue(0.0)
-        self._fade.setEndValue(1.0)
-        self._fade.valueChanged.connect(self._faded)
 
     def cover(self, level: float, openings: QtGui.QRegion, fades: bool) -> bool:
         """``fades``: something else is referred to now; else the same things have moved. Whether
@@ -145,17 +144,13 @@ class Veil(Through):
         self.level, self.openings = level, openings
         self.setVisible(True)
         if self._share == 0.0:
-            self._fade.stop()
-            self._fade.setDuration(max(self.fade_ms, 1))
-            self._fade.start()
-            if self.fade_ms <= 0:
-                self.settle()
+            arranger.run(self, FADE, self.fade_ms, self._faded)
         self.update()
         return came
 
     def settle(self) -> None:
         """At once as it will be."""
-        self._fade.stop()
+        arranger.cancel(self, FADE)
         self._faded(1.0)
 
     def _faded(self, share) -> None:
@@ -165,7 +160,7 @@ class Veil(Through):
         self.update()
 
     def off(self) -> None:
-        self._fade.stop()
+        arranger.cancel(self, FADE)
         self.level, self._share, self.openings = 0.0, 1.0, QtGui.QRegion()
         self.hide()
 
