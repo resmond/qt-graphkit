@@ -31,6 +31,10 @@ def test_a_circle_stands_on_the_corner_of_its_thing_and_follows_it(window):
     assert window.rect().contains(b) and b.topLeft() == QtCore.QPoint(0, 0)  # whole at the edge
     assert layer.at("node:Gone") is None  # it is not on the screen: no circle
     assert layer.drawn["node:Sketch"].letter == "a" and a.width() == a.height()
+    text = QtGui.QFontInfo(window.font()).pointSizeF()  # its letter is 3/4 bigger than the text
+    assert QtGui.QFontInfo(layer.drawn["pace"].font()).pointSizeF() == pytest.approx(
+        1.75 * text, 0.1
+    )
     assert layer.drawn["pace"].testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     places["node:Sketch"] = QtCore.QRect(500, 400, 160, 60)  # the graph was moved
     layer.place()
@@ -98,5 +102,12 @@ def test_what_a_note_is_about_has_letters_on_the_card_on_the_screen_and_in_the_n
     card.edit(saved[0])  # taken up again: it goes on from the letters it had
     card.toggle_target("pace")
     assert card.nodes.text() == "📎 ⓐ Sketch, ⓒ Paths, ⓓ Revelation Pace"
+    told = []
+    card.resized.connect(lambda: told.append(card.nodes.heightForWidth(card.nodes.width())))
+    one = card.nodes.heightForWidth(card.nodes.width())
+    for name in ("authoring-tuning/a-long-name-of-a-field", "another-card/with-a-long-name-too"):
+        card.toggle_target(name)  # more than a line of them: its host gives the card more room
+    card.toggle_target("a-third-card/and-one-more-long-name-of-a-field-on-it")
+    assert told and told[-1] > one
     card.hide()  # the note is put away: no circle stays on the window
     assert not card.layer.drawn

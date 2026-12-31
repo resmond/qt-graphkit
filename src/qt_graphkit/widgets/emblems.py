@@ -30,6 +30,7 @@ class Emblem(QtWidgets.QWidget):
     def fit(self, font: QtGui.QFont) -> None:
         bold = QtGui.QFont(font)
         bold.setBold(True)
+        bold.setPointSizeF(QtGui.QFontInfo(bold).pointSizeF() * D.EMBLEM_TEXT)
         self.setFont(bold)
         high = round(D.EMBLEM_EM * QtGui.QFontMetrics(bold).height())
         wide = max(high, QtGui.QFontMetrics(bold).horizontalAdvance(self.letter) + high // 2)

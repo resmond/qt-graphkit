@@ -209,6 +209,7 @@ class NoteCard(QtWidgets.QFrame):
         self.layer = EmblemLayer(parent.window())
         self.layer.where = lambda thing: self.where(thing)
         self._lettered: dict[str, str] = {}
+        self._attached_high: int | None = None  # of the list of what is attached, when last set
         self._looks = arranger.every(self, "emblems", LOOKS_MS, self._look_again)
         self._reset()
 
@@ -515,6 +516,11 @@ class NoteCard(QtWidgets.QFrame):
             "📎 "
             + (", ".join(attached) if attached else "nothing attached: select nodes to attach them")
         )
+        high = self.nodes.heightForWidth(max(self.nodes.width(), 1))
+        if high != self._attached_high:  # the list takes more lines, or fewer: the card follows
+            grew, self._attached_high = self._attached_high is not None, high
+            if grew and self.isVisible() and not self.big:
+                self.resized.emit()
         activity = c.get("activity")
         doing = " → ".join(activity.last(3)) if activity else ""
         state = c.get("state", {})
