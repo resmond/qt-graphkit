@@ -17,9 +17,9 @@ from qt_graphkit.widgets.look import scheme_at
 
 class ScriptNotes(QtWidgets.QPlainTextEdit):
     """``kept``: Enter was pressed, with what was in it; it is then empty, one line, and says
-    "Saved". ``cleared``: the person emptied it with its button. ``folded``: it is one line or
-    three now, or an answer is being typed or no longer (``typing``), so what holds it has
-    another size."""
+    "Saved". Taken up again it is empty and says nothing: each Enter is another note.
+    ``cleared``: the person emptied it with its button. ``folded``: it is one line or three now,
+    or an answer is being typed or no longer (``typing``), so what holds it has another size."""
 
     kept = Signal(str)
     cleared = Signal()
@@ -29,7 +29,7 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
         self.setObjectName("guide-notes")
         self.open = False
         self.typing = False  # an answer is being typed: what holds it is wider meanwhile
-        self.saved = ""  # the answer that is kept, while the box is put away
+        self.saved = ""  # the answer that is kept: the box says so while it is put away
         self.folded: Callable[[], None] = lambda: None
         self.setPlaceholderText(N.WAITS)
         self.setTabChangesFocus(True)
@@ -87,6 +87,7 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
     def set_open(self, on: bool) -> None:
         if on != self.open:
             self.open = on
+            self.setPlaceholderText(N.says(self.saved, on))
             self.fit()
             self.folded()
 
@@ -109,23 +110,17 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
         """What is kept for the question that is asked now: the box is put away, and says so."""
         self.saved, self.typing = text.strip(), False
         self._put("")
-        self.setPlaceholderText(N.says(self.saved))
         self.open = False
+        self.setPlaceholderText(N.says(self.saved, self.open))
         self.fit()
         self.folded()
 
     def _take_up(self) -> None:
-        """It is in use: three lines, with the kept answer in it to change."""
-        if not self.open and self.saved and not self.toPlainText():
-            self._put(self.saved)
-            cursor = self.textCursor()
-            cursor.movePosition(cursor.MoveOperation.End)
-            self.setTextCursor(cursor)
+        """It is in use: three lines, empty, for a note; it no longer says that one is kept."""
         self.set_open(True)
 
     def _clear(self) -> None:
-        self.saved = ""
-        self.setPlaceholderText(N.says(""))
+        """What is typed goes; a note that was kept stays kept."""
         self.clear()
         self.cleared.emit()
         self.setFocus()

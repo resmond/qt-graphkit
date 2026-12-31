@@ -58,6 +58,7 @@ class BoxLeader(QtCore.QObject):
         self._left = False  # it was put away, and goes on from there to what comes next
         self._way = T.GLIDE  # how it goes now
         self._lined = True  # its line comes out where this leg ends (not where it only goes away)
+        self._stays: QtCore.QPoint | None = None  # where it stays while the person types in it
         # told whether the quiet zones are shown: more than one switch may turn them on and off
         self.zone_watchers: list[Callable[[bool], None]] = []
         self._stood_off = P.OFF  # how far off it was asked to stand
@@ -145,6 +146,28 @@ class BoxLeader(QtCore.QObject):
             self.put.let_go(self._under())
             self.referred.tidy()
 
+    def stay(self, on: bool) -> None:
+        """The person types an answer in the box (True), or is done with it (False). Meanwhile
+        it stays where it is, whatever its size becomes and whatever it then lies on, whole in
+        the window; afterwards it is where it was."""
+        if on:
+            if not (self.travels or self.showing.touring) and self.box.isVisible():
+                self.stop()
+                self._stays = self.box.pos()
+        elif self._stays is not None:
+            self.box.move(self._stays)
+            self._stays = None
+
+    def _stay(self) -> None:
+        """Where it stays while they type, as near to that as the window lets it."""
+        room, box = room_above(self.display.window), self.box
+        x = max(min(self._stays.x(), room.right() + 1 - box.width()), room.left())
+        y = max(min(self._stays.y(), room.bottom() + 1 - box.height()), room.top())
+        box.move(x, y)
+        self.at = plain(box.geometry())
+        self._from = self._to = QtCore.QPointF(box.pos())
+        self.point()
+
     def _under(self) -> list[Rect]:
         """What is in use and lies under it."""
         some = [r for where in self.display.keep_off if (r := where()) is not None]
@@ -188,7 +211,7 @@ class BoxLeader(QtCore.QObject):
         self._held = False
         self.put.release()  # the work moves on: it stands by the rules again
         self.travels, self._way, self._places = True, self._chosen(S.WAY), {}
-        self._lined = True
+        self._lined, self._stays = True, None
         self.tether.hide()
         seen, self._left = box.isVisible() or self._left, False
         was, corner = plain(box.geometry()), self.start
@@ -401,6 +424,9 @@ class BoxLeader(QtCore.QObject):
         d, box = self.display, self.box
         if self.travels or self._held:
             return
+        if self._stays is not None:
+            self._stay()
+            return
         self.stop()
         if self._stays_put():
             self.moved(1.0)
@@ -467,7 +493,7 @@ class BoxLeader(QtCore.QObject):
         self.tether.hide()
         self.referred.off()
         self.travels, self.next, self.at, self.start = False, None, None, None
-        self._left = False
+        self._left, self._stays = False, None
         self.before = None
         self.box.travel(False)
 

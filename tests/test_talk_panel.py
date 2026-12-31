@@ -714,22 +714,34 @@ def test_the_answer_box_is_one_line_until_it_is_clicked_and_then_three(window):
     assert notes.saved == answer and not notes.hasFocus()
     QTest.keyClick(notes, Qt.Key.Key_Return)  # nothing is typed: nothing is kept again
     assert kept == [answer]
-    click(window, notes.viewport())  # a click takes it up again, with the kept answer to change
-    assert notes.open and notes.toPlainText() == answer and not notes.typing
+    click(window, notes.viewport())  # a click takes it up for another note: empty, and it
+    assert notes.open and notes.toPlainText() == "" and not notes.typing  # says nothing
+    assert notes.placeholderText() == ""
+    typed(window, notes, "a second note")
     cleared = []
     notes.cleared.connect(lambda: cleared.append(True))
-    notes.clear_button.click()
-    assert notes.toPlainText() == "" and cleared == [True] and notes.saved == ""
+    notes.clear_button.click()  # only what is typed goes: the kept note stays kept
+    assert notes.toPlainText() == "" and cleared == [True] and notes.saved == answer
+    assert not notes.typing
     window.button.setFocus()
     QtWidgets.QApplication.processEvents()
     assert not notes.open and notes.height() == folded and told[-1] is False
-    assert notes.placeholderText() == "Leave a comment"
+    assert notes.placeholderText() == "Saved"
+    typed(window, notes, "")  # nothing
+    click(window, notes.viewport())
+    typed(window, notes, "a second note")
+    QTest.keyClick(notes, Qt.Key.Key_Return)
+    assert kept == [answer, "a second note"] and notes.toPlainText() == ""  # each Enter, a note
+    notes.show_text("")  # another question, with nothing kept for it
+    assert notes.placeholderText() == "Leave a comment" and not notes.open
 
 
 def test_the_box_takes_the_answer_where_it_shows_the_question(led):
-    box, noted = led.display.speaking_box, []
+    box, noted, waits = led.display.speaking_box, [], []
     assert box.question.isVisible() and not box.notes.isVisible()  # no host keeps answers
     box.takes_notes, box.noted = True, noted.append
+    attend = box.attends
+    box.attends = lambda on: (waits.append(on), attend(on))  # as the display hears it
     box.fit()
     assert box.notes.isVisible() and not box.notes.open
     assert box.rect().contains(box.notes.geometry())
@@ -738,19 +750,29 @@ def test_the_box_takes_the_answer_where_it_shows_the_question(led):
     click(led, box.notes.viewport())
     assert box.notes.open and box.height() > high  # the box grows with it
     assert led.rect().contains(box.geometry())
-    usual = box.width()
+    usual, stood = box.width(), box.pos()
+    assert waits == []  # a click is not typing yet
     typed(led, box.notes, "It is clear.")
-    assert box.unkept() == "It is clear." and led.display.guide.state == DRIVING  # no pause
+    assert box.unkept() == "It is clear." and led.display.guide.state == DRIVING
     assert box.width() > usual and box.notes.width() > usual  # typing: twice the room
     assert led.rect().contains(box.geometry())
+    # the script waits and the box stays where it is, whatever it lies on now
+    assert waits == [True] and not led.display.leader.moving
+    there = box.pos()
+    assert there.y() == stood.y() and there.x() <= stood.x()  # only as the window lets it
+    typed(led, box.notes, " And calm.")
+    assert box.pos() == there and waits == [True]
     QTest.keyClick(box.notes, Qt.Key.Key_Return)
-    assert noted == ["It is clear."]
+    assert noted == ["It is clear. And calm."] and waits == [True, False]
     assert box.width() == usual and box.height() == high  # put away, at its own size again
     assert box.notes.placeholderText() == "Saved" and box.unkept() == ""
-    click(led, box.notes.viewport())
-    assert box.notes.toPlainText() == "It is clear." and box.unkept() == ""  # it is kept
-    box.notes.clear_button.click()
-    assert noted == ["It is clear.", ""] and box.unkept() == ""
+    assert box.pos() == stood and not led.display.leader.moving  # and where it was
+    click(led, box.notes.viewport())  # another note: the box is empty and says nothing
+    assert box.notes.toPlainText() == "" and box.notes.placeholderText() == ""
+    typed(led, box.notes, "x")
+    box.notes.clear_button.click()  # only what is typed goes, and the script goes on
+    assert noted == ["It is clear. And calm."] and box.unkept() == ""
+    assert waits == [True, False, True, False]
     box.show_note("Kept before.")  # what a host has for this question
     assert box.notes.toPlainText() == "" and box.notes.placeholderText() == "Saved"
     assert not box.notes.open and box.notes.saved == "Kept before."

@@ -165,15 +165,17 @@ class SpeakingBox(Part):
         self.question.setWordWrap(True)
         self.asked = ""  # the question as the agent wrote it
         # the answer to it is typed here, where the question stands here and a host keeps answers
-        # (``speaking_box.notes``); told: this answer is kept ("": the kept one is taken back)
+        # (``speaking_box.notes``); told: this answer is kept
         self.notes = ScriptNotes()
         self.notes.hide()
         self.takes_notes = False
         self.noted: Callable[[str], None] = lambda _text: None
         self.resized: Callable[[], None] = lambda: None  # told: it is another size, by itself
         self.notes.kept.connect(lambda text: self.noted(text.strip()))
-        self.notes.cleared.connect(lambda: self.noted(""))
         self.notes.folded = self._notes_folded
+        # told: the person types an answer here (True), or is done with it (False)
+        self.attends: Callable[[bool], None] = lambda _on: None
+        self._attended = False
         self.options = QtWidgets.QPushButton("Options")  # they fold out of the box (D105)
         self.options.setCheckable(True)
         self.options.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -394,6 +396,9 @@ class SpeakingBox(Part):
         return text if text != self.notes.saved else ""
 
     def _notes_folded(self) -> None:
+        if self.notes.typing != self._attended:  # first: what follows may depend on it
+            self._attended = self.notes.typing
+            self.attends(self._attended)
         if self.isVisible():
             self.fit()
             self.resized()

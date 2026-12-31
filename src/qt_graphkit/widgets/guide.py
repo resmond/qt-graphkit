@@ -668,6 +668,7 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self.speaking_box.elsewhere = self._led_elsewhere
         self.speaking_box.formed = self._formed
         self.speaking_box.resized = self._place_callout
+        self.speaking_box.attends = self._attend
         # told whether the person has shrunk the callout: the words then glide only in the window
         # that leads (D103)
         self.shrinks: list[Callable[[bool], None]] = []
@@ -819,6 +820,13 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self._place_callout()
         for told in self.shrinks:
             told(self.speaking_box.shrunk)
+
+    def _attend(self, on: bool) -> None:
+        """The person types an answer in the box, or is done with it: the box stays where it is,
+        and the script waits meanwhile (``speaking_box.notes``)."""
+        if self.leader.leads(self._beside):
+            self.leader.stay(on)
+        self.guide.attend(on)
 
     def _led_elsewhere(self) -> bool:
         return self.guide.scripted and any(w.isVisible() for w in self._asking)
