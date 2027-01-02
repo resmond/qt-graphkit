@@ -273,10 +273,10 @@ class ClauseCard(QtWidgets.QFrame):
         pad = f"padding: {D.SPACE[0]}px {D.SPACE[1]}px"
         here = "#clause-slot, #clause-choice, #clause-plain, #clause-accept"
         self.setStyleSheet(
-            f"#{NAME} {{ background: {c['surface-raised']}; border: {thin}px solid {c['border']}; "
+            f"#{NAME} {{ background: {c['design-surface']}; border: {thin}px solid {c['accent']}; "
             f"border-radius: {D.RADII['large']}px; }}"
-            f"#clause-palette {{ background: {c['surface-raised']}; }}"
-            f"QScrollArea {{ background: {c['surface-raised']}; }}"
+            f"#clause-palette {{ background: {c['design-surface']}; }}"
+            f"QScrollArea {{ background: {c['design-surface']}; }}"
             f"#clause-title, #clause-part {{ color: {c['title']}; font-weight: bold; }}"
             f"#clause-note {{ color: {c['text-dim']}; }}"
             f"{here} {{ background: transparent; color: {c['text']}; {pad}; text-align: left; "

@@ -30,6 +30,7 @@ called, and what can be pressed.
 | `surface` | panels and cards | `#1c1c1b` | `#fcfcfb` |
 | `surface-raised` | menus, folded headers, controls that are not available | `#262625` | `#f5f4f2` |
 | `input` | text fields, lists to type in | `#242423` | `#ffffff` |
+| `design-surface` (new) | the ground of what is open in design mode: the clause card | `#1f2739` | `#edf3fe` |
 | `border` / `border-strong` | faint line / line of a group | `#2d2d2b` / `#41403e` | `#e4e3e0` / `#d0cfcb` |
 | `control-edge` (new) | the edge of a tick box or a round choice | `#7c7b77` | `#878682` |
 | `title` / `text` / `text-dim` | labels / normal / quiet | `#f2f1ee` / `#d9d8d5` / `#9a9995` | `#1a1a19` / `#2a2a29` / `#6b6a67` |
