@@ -318,6 +318,24 @@ Provisional (D70). "Arrangement" here clashes with D25's (the dimension bound to
 | **emphasis** | How a node stands out besides colour: strong border, halo, dashed border, bold name. | highlight (a different thing) | D33 |
 | **guidepost** | A button around the selected card of a backstage window: a way on to another part, or a quick setting. | | D33 |
 
+## Cascades
+
+What a panel's rows are built from, and editing it on the panel. How it works: `cascades.md`.
+
+| Term | Definition | Avoid | Source |
+|---|---|---|---|
+| **cascade** | An ordered set of clauses for one panel, and the working out of it. | style sheet, rule set (that is a perspective's) | cascades.md |
+| **clause** | One rule of a cascade: which rows it takes, what it sets, what it adds, the clause it stands under, and who wrote it. | phrase, rule (alone) | cascades.md |
+| **template**, **slot**, **part**, **choice** | What may be chosen: a template has slots, a slot has parts, a part has a palette of choices. A part holds one thing or several. | spec (that says which controls a component has) | cascades.md |
+| **instance** | One panel's cascade of one template. | copy | cascades.md |
+| **traversal** | The order in which a cascade visits the rows: each once, a row after its parent, depth first or breadth first. | walk (that is the graph's), traversal plan (a job's) | cascades.md |
+| **piece**, **place** | What stands on a row (its mini-id, a mark), and where: far left, gutter, before the label, after it, the row's end. | the anchor side of a row | cascades.md |
+| **mini-id** | A row's short name, such as C. | mark (numbers) and emblem (a letter in a circle), which are on nodes | cascades.md |
+| **design anchor** | The @ on a panel where a clause can be edited. Always two words. | anchor (alone: the desk's, or a lens's review anchors) | cascades.md |
+| **design mode** | The state of a panel whose design anchors are on: all its activity is paused. | edit mode | cascades.md |
+| **clause card** | The card beside a panel in which one clause is edited, until it is accepted or cancelled. | template editor | cascades.md |
+| **tab-size** | How many characters a tier stands further in when rows are rendered as text: 4, unless said. | indent width | cascades.md |
+
 ## Live reviews
 
 The terms of the live reviews as they were promoted on 2026-12-30: the presenter's window with the
