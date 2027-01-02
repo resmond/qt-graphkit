@@ -26,6 +26,7 @@ from graphkit_core.mwidget import design as D
 from graphkit_core.mwidget.placing import beside
 from graphkit_core.outline.file import DraftFile
 from graphkit_core.outline.panel import Outline
+from graphkit_core.outline.state import WORDS
 
 from qt_graphkit._qt import Qt, QtCore, QtWidgets, Signal
 from qt_graphkit.widgets import arranger
@@ -283,14 +284,21 @@ class OutlinePanel(QtWidgets.QWidget):
     # ---- its parts, for who points at them
     def spot(self, name: str) -> tuple[QtWidgets.QWidget, QtCore.QRect] | None:
         """A part by its name, and where it is in the widget that paints it: ``head`` (the "@" in
-        the head), or a row by its key or its mini-id, with a piece of it: ``b``, ``b/fold``,
-        ``b/anchor``."""
+        the head), or a row by its key, its words or its mini-id, with a piece of it: ``b``,
+        ``b/fold``, ``b/anchor``."""
         if name == HEAD:
             return (self.at, self.at.rect()) if self.at.isVisible() else None
-        key, _, role = name.partition("/")
-        row = self.outline.state.named(key) if self.outline is not None else None
-        rect = self.rows.spot(row.key, role or R.ROW) if row is not None else QtCore.QRect()
+        key, role = self.named(name)
+        rect = self.rows.spot(key, role) if key else QtCore.QRect()
         return (self.rows.viewport(), rect) if not rect.isEmpty() else None
+
+    def named(self, name: str) -> tuple[str, str]:
+        """The key of a shown row that is called so, and the piece of it ("": no such row)."""
+        row, _, role = name.rpartition("/")
+        if role not in (*R.ROLES, R.ROW, WORDS):
+            row, role = name, R.ROW
+        found = self.outline.state.named(row) if self.outline is not None else None
+        return (found.key if found is not None else ""), role
 
     # ---- Qt's
     def _dress(self, scheme: str) -> None:

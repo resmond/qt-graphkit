@@ -238,3 +238,10 @@ def test_the_rows_make_no_decision_that_the_state_could_make(name):
             if isinstance(node, ast.Attribute) and node.attr in ACTIONS:
                 found.append(f"{node.lineno}: what a click does: {node.attr}")
     assert not found, found
+
+
+def test_it_says_where_its_words_are(view):
+    words = view.words()
+    assert len(words) == len(view.order) == 5
+    for key, rect in zip(view.order, words, strict=True):
+        assert rect.contains(view.spot(key, R.ID)) and rect.right() < view.viewport().width()

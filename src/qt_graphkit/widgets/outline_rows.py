@@ -306,6 +306,10 @@ class OutlineRows(GlidingRows[str]):
     def _again(self) -> None:
         self.set_state(self.state, seen=False)
 
+    def press(self, key: str, role: str = R.ROW, shift: bool = False, ctrl: bool = False) -> None:
+        """As a click on that piece."""
+        self.pressed.emit(key, role, shift, ctrl)
+
     # ---- where things are
     def spot(self, key: str, role: str = R.ROW) -> QtCore.QRect:
         """A piece of a row in the viewport, where it is or glides to; ``ROW``: the whole row. An
@@ -316,6 +320,22 @@ class OutlineRows(GlidingRows[str]):
             return self.part_rect(key)
         found = next(self.items[key].spots_of(role), None)
         return self.part_rect(key, found) if found is not None else QtCore.QRect()
+
+    def words(self) -> list[QtCore.QRect]:
+        """Where there is something to read: each row that is in sight, in the viewport, from its
+        first piece to the end of its words."""
+        out, port = [], self.viewport().rect()
+        for key in self.order:
+            item = self.items[key]
+            left = min((s.x for s in item.spots), default=item.label_x)
+            part = QtCore.QRectF(left, 0, item.after_x - left, item.height)
+            out.append(self.part_rect(key, part).intersected(port))
+        return [r for r in out if not r.isEmpty()]
+
+    def name_at(self, at: QtCore.QPoint) -> str:
+        """The row at a point of the viewport, in words (its mini-id and its label; "": none)."""
+        row = self.state.row(self.key_at(at) or "")
+        return row.name if row is not None else ""
 
     # ---- Qt's
     def changeEvent(self, e) -> None:  # noqa: N802 - Qt's name

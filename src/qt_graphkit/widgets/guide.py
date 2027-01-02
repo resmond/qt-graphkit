@@ -275,6 +275,7 @@ class _Entry:
     checked: Callable[[], bool] | None = None  # whether it is so already; else the button says
     stands: str = ""  # what stands in the way of using it (``graphkit_core.guide.STANDS``)
     mend: tuple[str, Callable[[], None]] | None = None
+    part: QtCore.QRect | None = None  # of the widget, which paints it itself
 
 
 @dataclass(frozen=True)
@@ -292,6 +293,10 @@ class Found:
     # for what is no button and yet the person's to press (a card's label): what a press does, and
     # the signal that says it was pressed
     hand: tuple[Callable[[], None], QtCore.SignalInstance] | None = None
+    # of a widget that paints its parts itself: where this one is in it, and, as its signal tells
+    # of all of them, whether what it told was a press of this one
+    part: QtCore.QRect | None = None
+    meant: Callable[..., bool] | None = None
 
 
 # ==================================================================================================
@@ -693,6 +698,8 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         self.keep_off: list[Callable[[], QtCore.QRect | None]] = []
         # where one of them opens, which is free until then: the box does not stand there (D107)
         self.kept_free: list[Callable[[], QtCore.QRect | None]] = []
+        # where a widget that paints its text itself has words, in the window
+        self.painted: list[Callable[[], Iterable[QtCore.QRect]]] = []
         self.options: Choices | None = None  # what a person may choose at a step (``offer``)
         self.presser = W.HAND  # who presses, while a target is pressed (``press``)
         self.things: tuple[Rect, ...] = ()  # what a line should not run over, when last measured
@@ -758,7 +765,9 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         elif press is None and isinstance(f.widget, QtWidgets.QAbstractButton):
             press = f.widget.click
         safe = f.press is not None
-        return _Entry(name, f.title, "row", safe, f.widget, press, checked, f.stands, f.mend)
+        return _Entry(
+            name, f.title, "row", safe, f.widget, press, checked, f.stands, f.mend, f.part
+        )
 
     def remove(self, name: str) -> None:
         """``name`` is no target any more."""
@@ -854,6 +863,7 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         for name in self._lists:
             if (r := self._rect(name)) is not None:
                 out.append(r)
+        out += [r for where in self.painted for r in where()]
         out += self._labels()
         return out
 
@@ -1066,7 +1076,10 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
         if entry is None or entry.stands in (HIDDEN, CLOSED) or not self._drawn(entry.widget):
             return None
         w = entry.widget
-        return QtCore.QRect(w.mapTo(self.window, QtCore.QPoint(0, 0)), w.size())
+        rect = w.rect() if entry.part is None else entry.part.intersected(w.rect())
+        if rect.isEmpty() and entry.part is not None:
+            return None  # scrolled out of sight
+        return QtCore.QRect(w.mapTo(self.window, rect.topLeft()), rect.size())
 
     def _around_nodes(self) -> tuple[QtCore.QRect, frozenset[str]] | None:
         """The frame around all the nodes, and the sides at which they go on beyond the view."""
@@ -1562,8 +1575,11 @@ class GuideDisplay(OwnGuiding, QtCore.QObject):
             else:
                 raise ValueError(f"{name} is not something the person can press")
 
-            def heard(*_) -> None:
-                pressed()
+            meant = found.meant if found is not None else None
+
+            def heard(*told) -> None:
+                if meant is None or meant(*told):
+                    pressed()
 
         signal.connect(heard)
 
