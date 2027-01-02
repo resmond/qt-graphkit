@@ -17,7 +17,9 @@ MWidget card the unfolding way; ``NoteCard`` takes quick notes (with ``Bubbles``
 ``ExplorerPanel`` lists the person's repositories, one card open; ``LookInside`` shows the start of
 a file beside its row, and ``DiffPanel`` a file's difference.
 ``ApprovalCard`` asks the person what a model may do, without blocking the window; ``WaitingItem``
-is its place in a bar, and ``ask`` the dialog for a question after the person's own click (D80)."""
+is its place in a bar, and ``ask`` the dialog for a question after the person's own click (D80).
+``OutlinePanel`` shows a draft as rows drawn from a cascade (``OutlineRows``, on ``GlidingRows``),
+with design anchors, whose clauses are edited in a ``ClauseCard`` beside it."""
 
 from qt_graphkit.widgets.accordion import Accordion
 from qt_graphkit.widgets.approval import ApprovalCard, WaitingItem, ask, dialog_buttons
@@ -28,6 +30,7 @@ from qt_graphkit.widgets.bottom import Bottom
 from qt_graphkit.widgets.capture import CaptureBar
 from qt_graphkit.widgets.card import MWidgetCard
 from qt_graphkit.widgets.change import ChangeWindow, ChangeWindows
+from qt_graphkit.widgets.clause_card import ClauseCard
 from qt_graphkit.widgets.diff_panel import DiffPanel
 from qt_graphkit.widgets.evidence import EvidenceWindow, EvidenceWindows
 from qt_graphkit.widgets.explorer import ExplorerPanel
@@ -37,6 +40,8 @@ from qt_graphkit.widgets.hinted_list import HintedList
 from qt_graphkit.widgets.look_inside import LookInside
 from qt_graphkit.widgets.mpanels import MPanels, TextControls, ZoomControls
 from qt_graphkit.widgets.mwidget import MWidgetBar, MWidgetEditor, MWidgetMenuBar, MWidgets
+from qt_graphkit.widgets.outline_panel import OutlinePanel
+from qt_graphkit.widgets.outline_rows import OutlineRows
 from qt_graphkit.widgets.path_panel import PathPanel
 from qt_graphkit.widgets.presenter import PresenterWindow
 from qt_graphkit.widgets.property_panel import PropertyPanel
@@ -50,6 +55,9 @@ from qt_graphkit.widgets.supernotes import SuperPanels
 from qt_graphkit.widgets.unfolding import CursorBody, UnfoldingBody
 
 __all__ = [
+    "ClauseCard",
+    "OutlinePanel",
+    "OutlineRows",
     "ApprovalCard",
     "WaitingItem",
     "ask",
