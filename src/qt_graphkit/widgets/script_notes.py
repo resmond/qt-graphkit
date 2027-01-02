@@ -17,12 +17,14 @@ from qt_graphkit.widgets.look import scheme_at
 
 class ScriptNotes(QtWidgets.QPlainTextEdit):
     """``kept``: Enter was pressed, with what was in it; it is then empty, one line, and says
-    "Saved". Taken up again it is empty and says nothing: each Enter is another note.
+    "Saved"; ``done`` tells that it is. Taken up again it is empty and says nothing: each Enter
+    is another note.
     ``cleared``: the person emptied it with its button. ``folded``: it is one line or three now,
     or an answer is being typed or no longer (``typing``), so what holds it has another size.
     ``keep`` is Enter for who has a button for it; ``take_up`` puts it in use, empty."""
 
     kept = Signal(str)
+    done = Signal()
     cleared = Signal()
 
     def __init__(self) -> None:
@@ -141,6 +143,7 @@ class ScriptNotes(QtWidgets.QPlainTextEdit):
         self.kept.emit(text)
         self.clearFocus()
         self.show_text(text)
+        self.done.emit()  # last: who hears it may go on to the next question
         return True
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override

@@ -9,6 +9,8 @@ from graphkit_core.speaking_box import offers as O
 from graphkit_core.speaking_box import settings as S
 from test_box_leader import at, led  # noqa: F401 - the fixture
 
+from qt_graphkit._qt import Qt
+
 SCRIPT = """
 kind = "guide script"
 title = "A tour"
@@ -138,16 +140,16 @@ def test_with_the_pencil_on_an_answer_puts_the_answer_box_in_use_and_both_are_ke
     assert w.kept == [("No", "")] and w.run.cursor.at == "one"  # kept, and the step stays
     assert bubble.answers["No"].isChecked() and box.notes.open and not box.notes.toPlainText()
     box.notes.setPlainText("the letters are too small")
-    box.notes.keep()  # Enter
-    assert w.kept[-1] == ("No", "the letters are too small") and box.notes.saved
+    assert box.keep_typed()  # the host keeps it: the step stays
+    assert w.kept[-1] == ("No", "the letters are too small") and w.run.cursor.at == "one"
     box.notes.setPlainText("and too pale")  # another note goes with the same choice
-    assert box.keep_typed() and w.kept[-1] == ("No", "and too pale")
-    w.display.choose("Next")
+    box.notes.keep()  # Enter: it is kept, and it goes on
+    assert w.kept[-1] == ("No", "and too pale")
     at(w, qtbot, "press")  # another question: the pencil is off again
     assert not box.refines and not bubble.pencil.isChecked()
     box.notes.setPlainText("nothing")  # and what is typed is a note of its own, the whole answer
-    box.notes.keep()
-    assert w.kept[-1] == "nothing"
+    box.notes.keep()  # this step waits for a press: the answer is kept, and it stays
+    assert w.kept[-1] == "nothing" and w.run.cursor.at == "press" and box.notes.saved
 
 
 def test_nothing_is_offered_while_another_window_has_the_question(w, qtbot):
@@ -170,16 +172,22 @@ def test_the_button_that_goes_on_reads_save_while_an_answer_is_typed(w, qtbot):
     box.notes.setPlainText("It is clear, mostly.")
     assert go_on.text() == "Save" and box.saves and go_on.toolTip()
     wide = go_on.width()
-    go_on.click()  # it keeps the note, as Enter does, and does not go on
-    assert w.kept == ["It is clear, mostly."] and w.run.cursor.at == "one"
-    assert go_on.text() == "Next" and box.notes.saved and not box.notes.open
-    assert go_on.width() == wide  # nothing moved under the hand
-    box.notes.setPlainText("And the rest?")
-    assert go_on.text() == "Save"
-    box.notes.setPlainText("")  # emptied again: it goes on
-    assert go_on.text() == "Next"
-    box.notes.setPlainText("It is clear, mostly.")  # what is kept already is nothing to save
-    assert go_on.text() == "Next"
-    go_on.click()
-    at(w, qtbot, "press")
+    box.notes.setPlainText("")  # emptied again: nothing to save
+    assert go_on.text() == "Next" and go_on.width() == wide  # nothing moved under the hand
+    box.notes.setPlainText("It is clear, mostly.")
+    go_on.click()  # it keeps the note, as Enter does, and goes on, as Enter does
     assert w.kept == ["It is clear, mostly."]
+    at(w, qtbot, "press")
+
+
+def test_enter_keeps_the_answer_and_goes_on_to_the_next_step(w, qtbot):
+    box = w.display.speaking_box
+    box.notes.take_up()
+    qtbot.keyClicks(box.notes, "It is clear.")
+    qtbot.keyClick(box.notes, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    assert w.kept == [] and w.run.cursor.at == "one"  # Shift+Enter: a new line
+    qtbot.keyClicks(box.notes, "Mostly.")
+    qtbot.keyClick(box.notes, Qt.Key.Key_Return)
+    assert w.kept == ["It is clear.\nMostly."]
+    at(w, qtbot, "press")
+    assert not box.notes.open and not box.notes.toPlainText()  # put away, with nothing typed

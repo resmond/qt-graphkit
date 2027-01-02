@@ -3800,6 +3800,13 @@ with a switch for it in the menu of the box.
 **Amends** D114 (what folds out by itself, where it stands, the button of the answer box, the time the line takes to come out)
 and D116 (answers are built).
 
+**Changed by the owner (2027-01-02), after a live review in one window:** Enter on a typed answer keeps it and goes on to the next
+step, and a click on Save does the same ("the save button still moves you to next"). This replaces "keeps it on a click without
+going on" above. Where the step waits for something else than Next (a press in the window), the answer is kept and the step
+stays, as point 4 says. With the pencil on, the step stays after the click on the answer and goes on at Enter or Save on the
+comment. The rule is `speaking_box.notes.goes_on`. The presenter's window is not changed: there Enter and Save keep the answer
+and the space bar goes on.
+
 ## D121. A letter in a circle on each thing a quick note is about — 2026-12-31
 
 **Context.** A quick note takes several things with it: the nodes selected in the graph, and the parts of the window that were

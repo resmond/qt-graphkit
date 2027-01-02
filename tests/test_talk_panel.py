@@ -740,6 +740,7 @@ def test_the_box_takes_the_answer_where_it_shows_the_question(led):
     box, noted, waits = led.display.speaking_box, [], []
     assert box.question.isVisible() and not box.notes.isVisible()  # no host keeps answers
     box.takes_notes, box.noted = True, noted.append
+    box.notes.done.disconnect()  # Enter does not go on here: the box itself is looked at
     attend = box.attends
     box.attends = lambda on: (waits.append(on), attend(on))  # as the display hears it
     box.fit()

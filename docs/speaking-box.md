@@ -51,9 +51,10 @@ offers an answer at a step without a question, and one with two answers that say
   it up for another note, empty and without that word; the last note is the answer that counts, and every
   note is kept. Clear only empties what is typed.
 - **See that a typed answer is not kept yet:** while the answer box holds words that are not kept, the
-  button that goes on reads **Save**. A click on it keeps them as Enter does and stays at the step; the
-  answer box says "Saved", and the button reads **Next** again. Emptying the answer box does the same to
-  the button. The button is as wide for either word, so nothing moves under the hand. Every other way of
+  button that goes on reads **Save**. A click on it keeps them and goes on to the next step, as Enter
+  does (the owner, 2027-01-02; before that both stayed at the step). At a step that waits for something
+  else, such as a press in the window, the answer is kept and the step stays: the answer box says
+  "Saved", and the button reads as before. Emptying the answer box makes the button read **Next** again. The button is as wide for either word, so nothing moves under the hand. Every other way of
   going on (the scriptpath, the space bar, the script by itself) keeps what was typed, as before.
 - **Click an answer that the step offers.** They fold out of the box with the question, by themselves,
   under the words "Your answer" and above any pick that is adjusted. One click keeps an answer, as if

@@ -175,6 +175,7 @@ class SpeakingBox(Part):
         self.noted: Callable[[str], None] = lambda _text: None
         self.resized: Callable[[], None] = lambda: None  # told: it is another size, by itself
         self.notes.kept.connect(lambda text: self._kept(text.strip()))
+        self.notes.done.connect(self._entered)
         self.notes.folded = self._notes_folded
         self.notes.textChanged.connect(self._word_go_on)
         # an offered answer was chosen (``speaking_box.offers``); told: it is kept, with the
@@ -449,6 +450,12 @@ class SpeakingBox(Part):
             self._mark("")  # a typed answer counts now
             self.noted(text)
 
+    def _entered(self) -> None:
+        """Enter, or the button while it reads Save: the answer is kept and the answer box put
+        away, and it goes on where the box offers that (``speaking_box.notes``)."""
+        if N.goes_on(self._offers, NEXT) and self.answer is not None:
+            self._answered("choice", NEXT)
+
     def keep_typed(self) -> bool:
         """What is typed and not kept is kept now, for a host that does so before the question
         goes. False: there was nothing."""
@@ -652,7 +659,7 @@ class SpeakingBox(Part):
     def _chosen(self, choice: str) -> None:
         if self._early:  # when it was pressed counts, not when it was let go
             return
-        if choice == NEXT and self.saves:  # it reads Save: the note is kept, and it stays
+        if choice == NEXT and self.saves:  # it reads Save: the note is kept, and it goes on
             self.notes.keep()
             return
         self._answered("choice", choice)
